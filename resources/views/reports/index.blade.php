@@ -12,8 +12,7 @@
         </h2>
 
         <div class="flex justify-center items-center float-right">
-            <a href="{{ route('dashboard') }}"
-                class="inline-flex items-center ml-2 px-4 py-2 bg-blue-950 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-green-800 focus:bg-green-800 active:bg-green-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150">
+            <a href="{{ route('dashboard') }}" class="nexus-toolbar-action" aria-label="Back to dashboard" title="Back to dashboard">
                 <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
                     stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -23,49 +22,6 @@
 
         </div>
     </x-slot>
-
-    <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
-        <div class="bg-white dark:bg-gray-800 overflow-hidden shadow-xl sm:rounded-lg" id="filters"
-            style="display: none">
-            <div class="p-6">
-                <form method="GET" action="{{ route('branch-targets.index') }}">
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div>
-                            <x-label for="branch_id" value="{{ __('Branch') }}" />
-                            <select name="filter[branch_id]" id="branch_id"
-                                class="select2 border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 focus:border-indigo-500 dark:focus:border-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-600 rounded-md shadow-sm block mt-1 w-full">
-                                <option value="">Select a branch</option>
-                                @foreach (\App\Models\Branch::all() as $branch)
-                                    <option value="{{ $branch->id }}" {{ request('filter.branch_id') == $branch->id ? 'selected' : '' }}>
-                                        {{ $branch->code . ' - ' . $branch->name }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div>
-                            <x-label for="fiscal_year" value="{{ __('Fiscal Year') }}" />
-                            <select name="filter[fiscal_year]" id="fiscal_year"
-                                class="select2 border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 focus:border-indigo-500 dark:focus:border-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-600 rounded-md shadow-sm block mt-1 w-full">
-                                <option value="">Select a branch</option>
-                                @for ($i = 2025; $i <= 2099; $i++)
-                                    <option value="{{ $i }}" {{ request('filter.fiscal_year') == $i ? 'selected' : '' }}>
-                                        {{ $i }}
-                                    </option>
-                                @endfor
-                            </select>
-                        </div>
-                        <div></div>
-                    </div>
-
-                    <div class="mt-4">
-                        <x-button class="mc-bg-blue text-white hover:bg-green-800">
-                            {{ __('Apply Filters') }}
-                        </x-button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
 
     <div class="py-6">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
@@ -136,73 +92,4 @@
     </div>
 
 
-    <div id="filters">
-        <!-- Content for filters -->
-    </div>
-
-    <button id="toggle"></button>
-
-
-    @push('modals')
-        <script>
-            document.addEventListener("DOMContentLoaded", function () {
-                const targetDiv = document.getElementById("filters");
-                const btn = document.getElementById("toggle");
-
-                if (!targetDiv || !btn) {
-                    console.error("Elements not found in the DOM.");
-                    return;
-                }
-
-                function showFilters() {
-                    targetDiv.style.display = 'block';
-                    targetDiv.style.opacity = '0';
-                    targetDiv.style.transform = 'translateY(-20px)';
-                    setTimeout(() => {
-                        targetDiv.style.opacity = '1';
-                        targetDiv.style.transform = 'translateY(0)';
-                    }, 10);
-                }
-
-                function hideFilters() {
-                    targetDiv.style.opacity = '0';
-                    targetDiv.style.transform = 'translateY(-20px)';
-                    setTimeout(() => {
-                        targetDiv.style.display = 'none';
-                    }, 300);
-                }
-
-                btn.onclick = function (event) {
-                    event.stopPropagation();
-                    if (targetDiv.style.display === "none") {
-                        showFilters();
-                    } else {
-                        hideFilters();
-                    }
-                };
-
-                // Hide filters when clicking outside
-                document.addEventListener('click', function (event) {
-                    if (targetDiv.style.display === 'block' && !targetDiv.contains(event.target) && event
-                        .target !== btn) {
-                        hideFilters();
-                    }
-                });
-
-                // Prevent clicks inside the filter from closing it
-                targetDiv.addEventListener('click', function (event) {
-                    event.stopPropagation();
-                });
-
-                // Add CSS for smooth transitions
-                const style = document.createElement('style');
-                style.textContent = `
-                        #filters {
-                            transition: opacity 0.3s ease, transform 0.3s ease;
-                        }
-                    `;
-                document.head.appendChild(style);
-            });
-        </script>
-    @endpush
 </x-app-layout>

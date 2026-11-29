@@ -4,7 +4,7 @@
     $showDashboard = $dashboardService->isVisibleTo(auth()->user());
     $homeUrl = $showDashboard || ! auth()->user() ? route('dashboard') : $dashboardService->landingUrl(auth()->user());
 @endphp
-<nav x-data="{ open: false }" class="bg-white border-b border-gray-100 print:hidden">
+<nav x-data="{ open: false }" aria-label="Main navigation" class="nexus-navigation print:hidden">
     <!-- Primary Navigation Menu -->
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex justify-between h-16">
@@ -20,7 +20,7 @@
                 <!-- Navigation Links -->
                 @if ($showDashboard)
                     <div class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex">
-                        <x-nav-link href="{{ route('dashboard') }}" :active="request()->routeIs('dashboard')">
+                        <x-nav-link href="{{ route('dashboard') }}" :active="request()->routeIs('dashboard', 'dashboard.section')">
                             {{ __('Dashboard') }}
                         </x-nav-link>
                     </div>
@@ -171,7 +171,7 @@
 
             <!-- Hamburger -->
             <div class="-me-2 flex items-center sm:hidden">
-                <button @click="open = ! open"
+                <button type="button" aria-label="Toggle navigation" :aria-expanded="open" aria-controls="nexus-mobile-navigation" @click="open = ! open"
                     class="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 focus:text-gray-500 transition duration-150 ease-in-out">
                     <svg class="size-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">
                         <path :class="{'hidden': open, 'inline-flex': ! open }" class="inline-flex"
@@ -186,13 +186,30 @@
     </div>
 
     <!-- Responsive Navigation Menu -->
-    <div :class="{'block': open, 'hidden': ! open}" class="hidden sm:hidden">
+    <div id="nexus-mobile-navigation" :class="{'block': open, 'hidden': ! open}" class="hidden sm:hidden">
         <div class="pt-2 pb-3 space-y-1">
             @if ($showDashboard)
-                <x-responsive-nav-link href="{{ route('dashboard') }}" :active="request()->routeIs('dashboard')">
+                <x-responsive-nav-link href="{{ route('dashboard') }}" :active="request()->routeIs('dashboard', 'dashboard.section')">
                     {{ __('Dashboard') }}
                 </x-responsive-nav-link>
             @endif
+            @canany(['view aksics', 'view aksic claims', 'view file management systems', 'view account openings'])
+                <x-responsive-nav-link href="{{ route('product.index') }}" :active="request()->is('product*')">
+                    {{ __('Product') }}
+                </x-responsive-nav-link>
+            @endcanany
+
+            @can('view reports')
+                <x-responsive-nav-link href="{{ route('reports.index') }}" :active="request()->is('reports*')">
+                    {{ __('Reports') }}
+                </x-responsive-nav-link>
+            @endcan
+
+            @can('view settings')
+                <x-responsive-nav-link href="{{ route('settings.index') }}" :active="request()->is('settings*')">
+                    {{ __('Settings') }}
+                </x-responsive-nav-link>
+            @endcan
         </div>
 
         <!-- Responsive Settings Options -->

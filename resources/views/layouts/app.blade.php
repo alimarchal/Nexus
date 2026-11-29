@@ -8,9 +8,6 @@
 
     <title>{{ config('app.name', 'Laravel') }}</title>
 
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
     <script src="{{ url('apexcharts/apexcharts.js') }}"></script>
     <link href="{{ url('select2/select2.min.css') }}" rel="stylesheet" />
     <link rel="stylesheet" href="{{ url('jsandcss/daterangepicker.min.css') }}">
@@ -86,16 +83,16 @@
     @livewireStyles
 </head>
 
-<body class="font-sans antialiased">
+<body class="nexus-workspace antialiased">
     <x-banner />
 
-    <div class="min-h-screen bg-gray-100">
+    <div class="min-h-screen">
         @livewire('navigation-menu')
 
         <!-- Page Heading -->
         @if (isset($header))
-        <header class="bg-white shadow print:hidden">
-            <div class="max-w-7xl mx-auto py-4 px-4 sm:px-6 lg:px-8">
+        <header class="nexus-page-header print:hidden">
+            <div class="max-w-7xl mx-auto py-5 px-4 sm:px-6 lg:px-8">
                 {{ $header }}
             </div>
         </header>

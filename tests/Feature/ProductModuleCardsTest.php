@@ -41,3 +41,19 @@ test('user with no module permission sees an empty state and no Product link', f
         ->assertSee('No module has been enabled for your role yet.')
         ->assertDontSee('href="'.route('product.index').'"', false);
 });
+
+test('mobile navigation shows only modules the user can access', function (): void {
+    $this->role->givePermissionTo('view aksics');
+    $this->role->givePermissionTo(Permission::firstOrCreate(['name' => 'view reports']));
+
+    $response = $this->actingAs($this->user)->get(route('product.index'));
+
+    $response->assertOk();
+    $document = new DOMDocument;
+    $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+    $links = new DOMXPath($document)->query('//*[@id="nexus-mobile-navigation"]//a/@href');
+    $urls = array_map(fn (DOMNode $link): string => $link->nodeValue, iterator_to_array($links));
+
+    expect($urls)->toContain(route('product.index'), route('reports.index'))
+        ->not->toContain(route('settings.index'));
+});
