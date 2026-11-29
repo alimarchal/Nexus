@@ -1,3 +1,7 @@
+# Primary coding workflow
+
+Use [karpathy-guidelines](.agents/skills/karpathy-guidelines/SKILL.md) as the default workflow when writing, reviewing, or refactoring code. Read it before starting, define how to verify the requested change, and keep the diff focused. Apply the relevant domain-specific skills and project rules alongside it.
+
 <laravel-boost-guidelines>
 === foundation rules ===
 
