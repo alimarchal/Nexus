@@ -5,8 +5,8 @@
 ])
 
 <div class="{{ $maxWidth }} mx-auto mt-4 sm:px-6 lg:px-8 mb-4">
-    <div class="nexus-module-card bg-white dark:bg-gray-800" id="filters" @if (! request()->filled('filter')) hidden @endif>
-        <div class="p-6">
+    <div class="nexus-filter-surface print:hidden" id="filters" data-filter-panel @if (! request()->filled('filter')) hidden @endif>
+        <div>
             <form method="{{ $method }}" action="{{ $action }}">
                 @if ($method !== 'GET')
                     @csrf
@@ -15,43 +15,8 @@
 
                 {{ $slot }}
 
-                @if ($method === 'GET')
-                    <div class="mt-4 flex flex-wrap gap-2">
-                        <button type="submit" class="nexus-toolbar-action nexus-toolbar-primary">Apply Filters</button>
-                        <a href="{{ request()->fullUrlWithoutQuery(['filter', 'page']) }}" class="nexus-toolbar-action px-4 text-sm font-medium">Clear Filters</a>
-                    </div>
-                @else
-                    <x-submit-button />
-                @endif
+                <x-submit-button :clear-url="$method === 'GET' ? request()->fullUrlWithoutQuery(['filter', 'page']) : null" />
             </form>
         </div>
     </div>
 </div>
-
-@push('modals')
-    <script>
-        (() => {
-            const panel = document.getElementById('filters');
-            const button = document.getElementById('toggle');
-
-            if (!panel || !button) {
-                return;
-            }
-
-            const setOpen = (open) => {
-                panel.hidden = !open;
-                button.setAttribute('aria-expanded', String(open));
-            };
-
-            setOpen(!panel.hidden);
-            button.addEventListener('click', () => setOpen(panel.hidden));
-
-            panel.addEventListener('keydown', (event) => {
-                if (event.key === 'Escape' && !event.defaultPrevented) {
-                    setOpen(false);
-                    button.focus();
-                }
-            });
-        })();
-    </script>
-@endpush

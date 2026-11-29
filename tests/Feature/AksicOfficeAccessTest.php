@@ -101,3 +101,15 @@ test('aksic list only shows the branch user own cases', function (): void {
         ->assertSee($this->caseA1->name)
         ->assertDontSee($this->caseB1->name);
 });
+
+test('the branch filter lists and returns only branches allowed by the region user', function (): void {
+    $user = officeUser('region', ['region_id' => $this->regionA->id]);
+
+    $response = $this->actingAs($user)->get(route('aksic.index', [
+        'filter' => ['branch_id' => $this->branchA2->id],
+    ]));
+
+    $response->assertOk();
+    expect($response->viewData('branches')->modelKeys())->toEqualCanonicalizing([$this->branchA1->id, $this->branchA2->id]);
+    expect($response->viewData('aksics')->getCollection()->modelKeys())->toBe([$this->caseA2->id]);
+});

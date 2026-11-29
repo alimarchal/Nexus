@@ -112,3 +112,91 @@
 .nexus-toolbar-primary:hover {
     background: var(--nexus-navy-hover);
 }
+
+.nexus-workspace select + .select2-container {
+    display: inline-block;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.nexus-workspace .select2-container .select2-selection {
+    min-height: 2.625rem;
+    border: 1px solid #cbd5e1;
+    border-radius: .625rem;
+    background: #f0f0f3;
+}
+
+.nexus-workspace .select2-container .select2-selection--single {
+    display: flex;
+    align-items: center;
+    padding-inline: .75rem 1.75rem;
+}
+
+.nexus-workspace .select2-container .select2-selection__rendered {
+    min-width: 0;
+    flex: 1;
+    padding-inline: 0;
+    line-height: 1.35;
+}
+
+.nexus-workspace .select2-container .select2-selection__arrow {
+    top: 50%;
+    right: .4rem;
+    transform: translateY(-50%);
+}
+
+.nexus-workspace .select2-container .select2-selection:focus-visible,
+.nexus-workspace .select2-container--focus .select2-selection {
+    outline: 2px solid var(--nexus-navy);
+    outline-offset: 2px;
+}
+
+.nexus-workspace .select2-container--disabled .select2-selection {
+    opacity: .65;
+}
+
+.nexus-workspace .select2-dropdown {
+    border-color: #cbd5e1;
+    border-radius: .625rem;
+    box-shadow: var(--nexus-shadow);
+    overflow: hidden;
+}
+
+.nexus-workspace .select2-results__option--highlighted[aria-selected] {
+    background: var(--nexus-navy);
+}
+
+.nexus-filter-surface {
+    min-width: 0;
+    padding: 1rem;
+    border: 1px solid #e1e2e7;
+    border-radius: var(--nexus-radius);
+    background: #fff;
+    box-shadow: var(--nexus-shadow);
+}
+
+.nexus-filter-surface :is(input:not([type="checkbox"]):not([type="radio"]), select):not(.select2-hidden-accessible) {
+    max-width: 100%;
+    min-height: 2.625rem;
+    border-radius: .625rem;
+    background-color: #f0f0f3;
+}
+
+@media (pointer: coarse) {
+    .nexus-workspace .select2-search__field,
+    .nexus-workspace .select2-selection__rendered,
+    .nexus-filter-surface input {
+        font-size: 1rem;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .nexus-filter-reveal {
+        animation: nexus-filter-reveal 150ms ease-out;
+    }
+
+    @keyframes nexus-filter-reveal {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+}

@@ -2,6 +2,12 @@
 
 Use [karpathy-guidelines](.agents/skills/karpathy-guidelines/SKILL.md) as the default workflow when writing, reviewing, or refactoring code. Read it before starting, define how to verify the requested change, and keep the diff focused. Apply the relevant domain-specific skills and project rules alongside it.
 
+## Dropdowns and filters
+
+Use Select2 for form dropdowns and filter dropdowns. Keep the underlying labeled `<select>` for form submission and use the shared initializer in `resources/js/select2.js`. Use buttons and links for action menus.
+
+Use the shared filter disclosure and workspace styles for Product, Reports, and Settings. One Filters button should reveal every available field. Follow the Apple Design and Animate skills for accessible controls, responsive layout, and reduced-motion support.
+
 <laravel-boost-guidelines>
 === foundation rules ===
 

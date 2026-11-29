@@ -40,8 +40,6 @@
         'branch_id' => $branchNames[$value] ?? $value,
         default => $value,
     };
-    $advancedKeys = ['request_date_from', 'request_date_to', 'branch_id'];
-    $advancedCount = collect($advancedKeys)->filter(fn ($k) => isset($filters[$k]))->count();
     $sortNames = ['request_date' => 'Request date', 'request_number' => 'Request no', 'status' => 'Status', 'created_at' => 'Date added'];
     $sortField = ltrim($sort, '-');
     $customerName = fn ($request) => $request->customer?->displayName() ?: ($request->paperForm?->display_name ?: 'Not captured yet');
@@ -58,6 +56,7 @@
                 <p class="ak-sub">Customer information, account details and due diligence for every new account.</p>
             </div>
             <div class="ak-head-actions">
+                <x-filter-toggle panel="list-filters" :open="(bool) $chips" />
                 <a href="{{ route('product.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back</a>
                 <button type="button" class="ak-btn ak-btn-outline" onclick="window.print()">Print</button>
                 @can('create account openings')
@@ -123,6 +122,69 @@
             </a>
         </section>
 
+        <form method="GET" action="{{ route('account-openings.index') }}" id="list-filters" data-filter-panel class="nexus-filter-surface print:hidden" @if (! $chips) hidden @endif
+            x-data="{ busy: false }" @submit="busy = true" @pageshow.window="busy = false">
+            @if ($tab !== '') <input type="hidden" name="filter[status]" value="{{ $tab }}"> @endif
+            @if (request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
+            @if (request('per_page')) <input type="hidden" name="per_page" value="{{ request('per_page') }}"> @endif
+
+            <div class="ak-filter-row">
+                <div class="ak-field ak-field-search">
+                    <label for="f_search">Search</label>
+                    <div class="ak-search">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
+                        <input id="f_search" type="search" name="filter[search]" value="{{ $filters['search'] ?? '' }}" autocomplete="off"
+                            placeholder="Request no, CIF, customer name or account no" x-ref="search"
+                            @keydown.window.slash="if ($refs.search.getClientRects().length && ! ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) { $event.preventDefault(); $refs.search.focus(); }">
+                        <kbd aria-hidden="true">/</kbd>
+                    </div>
+                </div>
+                <div class="ak-field">
+                    <label for="f_form">Form</label>
+                    <select id="f_form" name="filter[aof_form_type]">
+                        <option value="">All forms</option>
+                        @foreach ($formNames as $value => $label)
+                            <option value="{{ $value }}" @selected(($filters['aof_form_type'] ?? '') === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_edition">Old / New</label>
+                    <select id="f_edition" name="filter[form_edition]">
+                        <option value="">Old and new</option>
+                        @foreach ($editionNames as $value => $label)
+                            <option value="{{ $value }}" @selected(($filters['form_edition'] ?? '') === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-filter-buttons">
+                    <button type="submit" class="nexus-toolbar-action nexus-toolbar-primary" :disabled="busy">
+                        <span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Searching…</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="aof-advanced" class="ak-filter-advanced">
+                <div class="ak-field">
+                    <label for="f_from">Request dated from</label>
+                    <input id="f_from" type="date" name="filter[request_date_from]" value="{{ $filters['request_date_from'] ?? '' }}">
+                </div>
+                <div class="ak-field">
+                    <label for="f_to">Request dated to</label>
+                    <input id="f_to" type="date" name="filter[request_date_to]" value="{{ $filters['request_date_to'] ?? '' }}">
+                </div>
+                <div class="ak-field">
+                    <label for="f_branch">Branch</label>
+                    <select id="f_branch" name="filter[branch_id]">
+                        <option value="">All branches</option>
+                        @foreach ($branches as $branch)
+                            <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branchNames[$branch->id] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+        </form>
+
         <section class="ak-card" aria-label="Account opening requests">
             <div class="ak-tabs" role="tablist">
                 <a href="{{ $tabUrl('') }}" role="tab" aria-selected="{{ $tab === '' ? 'true' : 'false' }}" class="ak-tab {{ $tab === '' ? 'is-active' : '' }}">All <span class="ak-count">{{ number_format($stats['total']) }}</span></a>
@@ -134,71 +196,6 @@
             </div>
 
             {{-- Filters --}}
-            <form method="GET" action="{{ route('account-openings.index') }}" class="ak-filters"
-                x-data="{ advanced: {{ $advancedCount ? 'true' : 'false' }}, busy: false }" @submit="busy = true">
-                @if ($tab !== '') <input type="hidden" name="filter[status]" value="{{ $tab }}"> @endif
-                @if (request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
-                @if (request('per_page')) <input type="hidden" name="per_page" value="{{ request('per_page') }}"> @endif
-
-                <div class="ak-filter-row">
-                    <div class="ak-field ak-field-search">
-                        <label for="f_search">Search</label>
-                        <div class="ak-search">
-                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
-                            <input id="f_search" type="search" name="filter[search]" value="{{ $filters['search'] ?? '' }}" autocomplete="off"
-                                placeholder="Request no, CIF, customer name or account no" x-ref="search"
-                                @keydown.window.slash="if (! ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) { $event.preventDefault(); $refs.search.focus(); }">
-                            <kbd aria-hidden="true">/</kbd>
-                        </div>
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_form">Form</label>
-                        <select id="f_form" name="filter[aof_form_type]">
-                            <option value="">All forms</option>
-                            @foreach ($formNames as $value => $label)
-                                <option value="{{ $value }}" @selected(($filters['aof_form_type'] ?? '') === $value)>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_edition">Old / New</label>
-                        <select id="f_edition" name="filter[form_edition]">
-                            <option value="">Old and new</option>
-                            @foreach ($editionNames as $value => $label)
-                                <option value="{{ $value }}" @selected(($filters['form_edition'] ?? '') === $value)>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="ak-filter-buttons">
-                        <button type="button" class="ak-btn ak-btn-ghost" @click="advanced = !advanced" :aria-expanded="advanced" aria-controls="aof-advanced">
-                            More filters @if ($advancedCount)<span class="ak-count ak-count-dark">{{ $advancedCount }}</span>@endif
-                        </button>
-                        <button type="submit" class="ak-btn ak-btn-primary" :disabled="busy">
-                            <span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Searching…</span>
-                        </button>
-                    </div>
-                </div>
-
-                <div id="aof-advanced" class="ak-filter-advanced" x-show="advanced" x-cloak x-transition>
-                    <div class="ak-field">
-                        <label for="f_from">Request dated from</label>
-                        <input id="f_from" type="date" name="filter[request_date_from]" value="{{ $filters['request_date_from'] ?? '' }}">
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_to">Request dated to</label>
-                        <input id="f_to" type="date" name="filter[request_date_to]" value="{{ $filters['request_date_to'] ?? '' }}">
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_branch">Branch</label>
-                        <select id="f_branch" name="filter[branch_id]">
-                            <option value="">All branches</option>
-                            @foreach ($branches as $branch)
-                                <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branchNames[$branch->id] }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                </div>
-            </form>
 
             @if ($chips)
                 <div class="ak-chips" aria-label="Active filters">

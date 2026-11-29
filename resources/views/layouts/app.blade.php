@@ -16,67 +16,6 @@
     <script src="{{ url('jsandcss/daterangepicker.min.js') }}" defer></script>
     @stack('header')
 
-    <style>
-        .select2 {
-            /*width:100%!important;*/
-            width: auto !important;
-            display: block;
-        }
-
-        .select2-container .select2-selection--single {
-            height: auto;
-            /* Reset the height if necessary */
-            padding: 0.63rem 1rem;
-            margin-top: 0.25rem;
-            /* This should match Tailwind's py-2 px-4 */
-            line-height: 1.25;
-            /* Adjust based on Tailwind's line height for consistency */
-            /*font-size: 0.875rem; !* Matches Tailwind's text-sm *!*/
-            border: 1px solid #d1d5db;
-            /* Tailwind's border-gray-300 */
-            border-radius: 0.375rem;
-            /* Tailwind's rounded-md */
-            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-            /* Tailwind's shadow-sm */
-        }
-
-        .select2-container .select2-selection--single .select2-selection__rendered {
-            line-height: 1.25;
-            /* Aligns text vertically */
-            padding-left: 0;
-            /* Adjust if needed */
-            padding-right: 0;
-            /* Adjust if needed */
-        }
-
-        /*.select2-selection__arrow*/
-        .select2-container .select2-selection--single {
-            height: auto;
-            /* Ensure the arrow aligns with the adjusted height */
-            right: 0.5rem;
-            /* Align the arrow similarly to Tailwind's padding */
-
-        }
-
-        .select2-selection__arrow {
-            top: 8px !important;
-            right: 10px !important;
-        }
-
-        .select2-container .select2-selection--single .select2-selection__clear {
-            color: #dc2626 !important;
-            font-size: 1.25rem !important;
-            font-weight: 700 !important;
-            line-height: 1 !important;
-            height: auto !important;
-            margin-top: 0 !important;
-            padding: 0 !important;
-        }
-
-        .select2-container .select2-selection--single .select2-selection__clear:hover {
-            color: #991b1b !important;
-        }
-    </style>
     <!-- Scripts -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <!-- Styles -->
@@ -107,49 +46,6 @@
     <script src="{{ url('select2/jquery-3.5.1.js') }}"></script>
     <script src="{{ url('select2/select2.min.js') }}" defer></script>
     <script>
-        $(document).ready(function () {
-            window.initializeSelect2 = function (scope) {
-                const $scope = scope ? $(scope) : $(document);
-
-                $scope.find('select.select2').addBack('select.select2').each(function () {
-                    const $select = $(this);
-
-                    if ($select.hasClass('select2-hidden-accessible')) {
-                        return;
-                    }
-
-                    const hasEmptyOption = $select.find('option[value=""]').length > 0;
-
-                    $select.select2({
-                        placeholder: $select.data('placeholder') || 'Select an option',
-                        allowClear: $select.data('allow-clear') !== undefined ? Boolean($select.data('allow-clear')) : hasEmptyOption,
-                        width: '100%',
-                    });
-                });
-            };
-
-            window.initializeSelect2(document);
-
-            $('label').on('click', function (e) {
-                const forId = $(this).attr('for');
-
-                if (!forId) {
-                    return;
-                }
-
-                const $element = $('#' + forId);
-
-                if ($element.hasClass('select2') || $element.hasClass('select2-hidden-accessible')) {
-                    e.preventDefault();
-                    $element.select2('open');
-                }
-            });
-
-            document.addEventListener('livewire:navigated', function () {
-                window.initializeSelect2(document);
-            });
-        });
-
         $('form').submit(function(){
             // If x-button does not render as a traditional submit button, target it directly by ID or class
             $('#submit-btn').attr('disabled', 'disabled');
