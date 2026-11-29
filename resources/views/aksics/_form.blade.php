@@ -10,29 +10,26 @@
     $isEdit = isset($aksic) && $aksic->exists;
 
     $lbl = 'block text-sm font-medium text-gray-700 dark:text-gray-300';
-    $control = 'mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100';
+    $control = 'mt-1 block w-full min-w-0 rounded-xl border-gray-300 text-base shadow-none focus:border-blue-600 focus:ring-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100';
     $readonly = $control.' bg-gray-100 text-gray-600 dark:bg-gray-950 dark:text-gray-400';
-    $card = 'overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800';
-    $cardHead = 'flex items-center justify-between gap-3 border-b border-gray-200 bg-gray-50 px-5 py-3 dark:border-gray-700 dark:bg-gray-900/40';
-    $cardTitle = 'text-sm font-bold uppercase tracking-wide text-green-800 dark:text-green-400';
+    $card = 'min-w-0 scroll-mt-24 rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800';
+    $cardHead = 'flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-4 sm:px-5 dark:border-gray-700';
+    $cardTitle = 'text-lg font-semibold tracking-tight text-gray-900 dark:text-gray-100';
     $hint = 'mt-1 text-xs text-gray-500 dark:text-gray-400';
 @endphp
 
 <div class="space-y-5">
 
     {{-- 1. Applicant ------------------------------------------------------ --}}
-    <section class="{{ $card }}">
+    <section class="{{ $card }}" id="aksic-applicant" aria-labelledby="aksic-applicant-title">
         <header class="{{ $cardHead }}">
             <div>
-                <h3 class="{{ $cardTitle }}">1. Applicant</h3>
+                <h2 id="aksic-applicant-title" class="{{ $cardTitle }}">1. Applicant</h2>
                 <p class="text-xs text-gray-500 dark:text-gray-400">Identity of the borrower and the quota applied for.</p>
             </div>
-            <span class="rounded-full bg-gray-200 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-gray-700 dark:bg-gray-700 dark:text-gray-200">
-                {{ $isEdit ? 'Editing '.$aksic->application_no : 'New case' }}
-            </span>
         </header>
 
-        <div class="grid grid-cols-1 gap-4 p-5 md:grid-cols-3">
+        <div class="grid grid-cols-1 gap-4 p-4 sm:p-5 md:grid-cols-3">
             <div>
                 <label for="application_no" class="{{ $lbl }}">Application No <span class="text-red-600">*</span></label>
                 <x-input id="application_no" type="text" name="application_no" class="{{ $control }}"
@@ -40,12 +37,14 @@
                 <x-input-error for="application_no" class="mt-1" />
             </div>
 
-            <div>
-                <label for="status_display" class="{{ $lbl }}">Status</label>
-                <x-input id="status_display" type="text" class="{{ $readonly }}"
-                    :value="$aksic->status ?? 'Pending'" readonly />
-                <p class="{{ $hint }}">Set by the system; approval generates the schedule.</p>
-            </div>
+            @if ($isEdit)
+                <div>
+                    <label for="status_display" class="{{ $lbl }}">Status</label>
+                    <x-input id="status_display" type="text" class="{{ $readonly }}"
+                        :value="$aksic->status ?? 'Pending'" readonly />
+                    <p class="{{ $hint }}">Set by the system; approval generates the schedule.</p>
+                </div>
+            @endif
 
             <div>
                 <label for="account_no" class="{{ $lbl }}">Account No</label>
@@ -115,15 +114,15 @@
     </section>
 
     {{-- 2. Business & location -------------------------------------------- --}}
-    <section class="{{ $card }}">
+    <section class="{{ $card }}" id="aksic-business" aria-labelledby="aksic-business-title">
         <header class="{{ $cardHead }}">
             <div>
-                <h3 class="{{ $cardTitle }}">2. Business &amp; Location</h3>
+                <h2 id="aksic-business-title" class="{{ $cardTitle }}">2. Business &amp; Location</h2>
                 <p class="text-xs text-gray-500 dark:text-gray-400">What is being financed, where it operates and which branch books it.</p>
             </div>
         </header>
 
-        <div class="grid grid-cols-1 gap-4 p-5 md:grid-cols-3">
+        <div class="grid grid-cols-1 gap-4 p-4 sm:p-5 md:grid-cols-3">
             <div>
                 <label for="business_name" class="{{ $lbl }}">Business Name</label>
                 <x-input id="business_name" type="text" name="business_name" class="{{ $control }}"
@@ -207,15 +206,15 @@
     </section>
 
     {{-- 3. Financing & security ------------------------------------------- --}}
-    <section class="{{ $card }}">
+    <section class="{{ $card }}" id="aksic-financing" aria-labelledby="aksic-financing-title">
         <header class="{{ $cardHead }}">
             <div>
-                <h3 class="{{ $cardTitle }}">3. Financing &amp; Security</h3>
+                <h2 id="aksic-financing-title" class="{{ $cardTitle }}">3. Financing &amp; Security</h2>
                 <p class="text-xs text-gray-500 dark:text-gray-400">Amount, pricing and the due diligence that must be in place before approval.</p>
             </div>
         </header>
 
-        <div class="grid grid-cols-1 gap-4 p-5 md:grid-cols-3">
+        <div class="grid grid-cols-1 gap-4 p-4 sm:p-5 md:grid-cols-3">
             <div>
                 <label for="principal_amount" class="{{ $lbl }}">Principal Amount <span class="text-red-600">*</span></label>
                 <x-input id="principal_amount" type="number" step="0.01" name="principal_amount" class="{{ $control }}"

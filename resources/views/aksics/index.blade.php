@@ -4,7 +4,7 @@
     $sort = (string) request('sort', '-created_at');
     $tab = $filters['schedule'] ?? '';
     $caseFilters = \Illuminate\Support\Arr::except($filters, 'schedule');
-    $showFilters = $caseFilters || request()->filled('per_page');
+    $showFilters = \Illuminate\Support\Arr::except($caseFilters, 'search') || $perPage !== 10;
 
     $money = fn ($v) => number_format((float) $v, 0);
 
@@ -172,7 +172,7 @@
         }
 
         @media (min-width: 1150px) {
-            .aksic-filter-grid { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1.15fr)) minmax(0, 1.3fr) minmax(0, .65fr) auto; }
+            .aksic-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.5fr) minmax(0, .6fr) auto; }
         }
     </style>
 
@@ -231,14 +231,6 @@
             @endforeach
 
             <div class="aksic-filter-grid">
-                <div class="ak-field">
-                    <label for="f_search">Search</label>
-                    <div class="ak-search">
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
-                        <input id="f_search" type="search" name="filter[search]" value="{{ $filters['search'] ?? '' }}"
-                            placeholder="CNIC, application, account or name" autocomplete="off">
-                    </div>
-                </div>
                 <div class="ak-field">
                     <label for="f_from">Entered from</label>
                     <input id="f_from" type="date" name="filter[date_from]" value="{{ $filters['date_from'] ?? '' }}">
@@ -331,13 +323,26 @@
         </form>
 
         <section class="ak-card" aria-label="Loan cases">
-            {{-- Tabs --}}
-            <div class="ak-tabs" role="group" aria-label="Case status">
-                @foreach (['' => ['All', $stats['cases']], 'pending' => ['Pending approval', $stats['pending']], 'generated' => ['Approved', $stats['generated']]] as $key => [$label, $count])
-                    <a href="{{ $tabUrl($key) }}" @if ($tab === $key) aria-current="page" @endif class="ak-tab {{ $tab === $key ? 'is-active' : '' }}">
-                        {{ $label }} <span class="ak-count">{{ number_format($count) }}</span>
-                    </a>
-                @endforeach
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-4 print:hidden">
+                <div class="ak-tabs !m-0 !max-w-full" role="group" aria-label="Case status">
+                    @foreach (['' => ['All', $stats['cases']], 'pending' => ['Pending approval', $stats['pending']], 'generated' => ['Approved', $stats['generated']]] as $key => [$label, $count])
+                        <a href="{{ $tabUrl($key) }}" @if ($tab === $key) aria-current="page" @endif class="ak-tab {{ $tab === $key ? 'is-active' : '' }}">
+                            {{ $label }} <span class="ak-count">{{ number_format($count) }}</span>
+                        </a>
+                    @endforeach
+                </div>
+
+                <div class="flex min-w-0 grow basis-full items-center gap-2 sm:max-w-sm sm:basis-60">
+                    <label for="f_search" class="sr-only">Search loan cases</label>
+                    <input id="f_search" type="search" name="filter[search]" form="aksic-list-filters"
+                        value="{{ $filters['search'] ?? '' }}" autocomplete="off" placeholder="CNIC, application, account or name"
+                        class="min-h-[42px] min-w-0 flex-1 rounded-xl border-gray-300 bg-gray-50 px-3 text-base focus:border-blue-600 focus:ring-blue-600">
+                    <button type="submit" form="aksic-list-filters" class="nexus-toolbar-action" aria-label="Search loan cases" title="Search loan cases">
+                        <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" />
+                        </svg>
+                    </button>
+                </div>
             </div>
 
             {{-- Table --}}
@@ -451,7 +456,6 @@
                         <a href="{{ route('aksic.index') }}" class="ak-btn ak-btn-outline">Clear all filters</a>
                     @else
                         <h2>No AKSIC cases yet</h2>
-                        @can('create aksics') <a href="{{ route('aksic.create') }}" class="ak-btn ak-btn-primary">＋ New case</a> @endcan
                     @endif
                 </div>
             @endif

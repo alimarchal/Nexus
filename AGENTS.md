@@ -2,6 +2,10 @@
 
 Use [karpathy-guidelines](.agents/skills/karpathy-guidelines/SKILL.md) as the default workflow when writing, reviewing, or refactoring code. Read it before starting, define how to verify the requested change, and keep the diff focused. Apply the relevant domain-specific skills and project rules alongside it.
 
+## UI design
+
+For UI work across Nexus, read the relevant Emil Kowalski skills from `.agents/skills`. Start with Apple Design for layout, interaction, and accessibility, then use Emil Design Engineering or a narrower skill for the component being changed. Check mobile layouts with Mobile Native and use Animate for purposeful motion. Reuse the workspace's shared controls, typography, and surfaces.
+
 ## Dropdowns and filters
 
 Use Select2 for form dropdowns and filter dropdowns. Keep the underlying labeled `<select>` for form submission and use the shared initializer in `resources/js/select2.js`. Use buttons and links for action menus.
