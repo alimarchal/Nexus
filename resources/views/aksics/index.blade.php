@@ -24,14 +24,14 @@
     $sortMark = fn (string $field) => $sort === $field ? "\u{25B2}" : ($sort === '-'.$field ? "\u{25BC}" : '');
 
     $chipLabels = [
-        'search' => 'Search', 'quota' => 'Quota', 'district_id' => 'District', 'business_name' => 'Business',
+        'search' => 'Search', 'quota' => 'Quota', 'district_id' => 'District', 'business_name' => 'Business', 'business_type' => 'Business type',
         'date_from' => 'Entered from', 'date_to' => 'Entered to', 'amount_min' => 'Min principal',
-        'amount_max' => 'Max principal', 'status' => 'Status', 'name' => 'Name', 'cnic' => 'CNIC',
+        'amount_max' => 'Max principal', 'status' => 'Status', 'branch_id' => 'Branch', 'name' => 'Name', 'cnic' => 'CNIC',
         'application_no' => 'Application', 'district_name' => 'District',
     ];
+    $branchNames = $branches->mapWithKeys(fn ($branch) => [$branch->id => $branch->code.' · '.$branch->name]);
     $districtNames = $districts->pluck('name', 'id');
-    $advancedKeys = ['quota', 'business_name', 'amount_min', 'amount_max'];
-    $advancedCount = count(array_intersect_key($filters, array_flip($advancedKeys)));
+    $advancedKeys = ['branch_id', 'quota', 'business_name', 'business_type', 'amount_min', 'amount_max'];
     $clearFiltersUrl = $withFilters($tab !== '' ? ['schedule' => $tab] : []);
     $withoutDates = \Illuminate\Support\Arr::except($filters, ['date_from', 'date_to']);
     $today = today();
@@ -71,12 +71,7 @@
                     </a>
                 @endcan
 
-                <button type="button" id="aksic-filter-toggle" class="nexus-toolbar-action"
-                    aria-controls="aksic-list-filters" aria-expanded="{{ $showFilters ? 'true' : 'false' }}" aria-label="Filters" title="Filters">
-                    <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-                        <path d="M4 6h7m4 0h5M4 12h3m4 0h9M4 18h11m4 0h1M11 4v4m-4 2v4m8 2v4" />
-                    </svg>
-                </button>
+                <x-filter-toggle id="aksic-filter-toggle" panel="aksic-list-filters" :open="$showFilters" />
                 <button type="button" class="nexus-toolbar-action" onclick="window.location.reload()" aria-label="Refresh" title="Refresh">
                     <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M20 7v5h-5M4 17v-5h5m11 0a8 8 0 0 0-14-5m-2 5a8 8 0 0 0 14 5" />
@@ -190,11 +185,15 @@
                 <tr><th>Office</th><td>{{ $office['label'] }}</td><th>Printed</th><td>{{ now()->format('d.m.Y H:i') }} by {{ $user?->name }}</td></tr>
                 <tr><th>Filters</th><td colspan="3">
                     @php
-                        $printFilters = collect($filters)->map(function ($value, $key) use ($chipLabels, $districtNames) {
+                        $printFilters = collect($filters)->map(function ($value, $key) use ($chipLabels, $districtNames, $branchNames) {
                             if ($key === 'schedule') {
                                 return 'Status: '.($value === 'generated' ? 'Approved' : 'Pending approval');
                             }
-                            $shown = $key === 'district_id' ? ($districtNames[$value] ?? $value) : $value;
+                            $shown = match ($key) {
+                                'district_id' => $districtNames[$value] ?? $value,
+                                'branch_id' => $branchNames[$value] ?? $value,
+                                default => $value,
+                            };
 
                             return ($chipLabels[$key] ?? \Illuminate\Support\Str::headline($key)).': '.$shown;
                         })->values();
@@ -222,9 +221,9 @@
             </div>
         @endif
 
-        <form id="aksic-list-filters" method="GET" action="{{ route('aksic.index') }}"
-            class="ak-card print:hidden p-4 sm:p-5" @if (! $showFilters) hidden @endif
-            x-data="{ advanced: @js($advancedCount > 0), busy: false }" @submit="busy = true" @pageshow.window="busy = false">
+        <form id="aksic-list-filters" data-filter-panel method="GET" action="{{ route('aksic.index') }}"
+            class="nexus-filter-surface print:hidden p-4 sm:p-5" @if (! $showFilters) hidden @endif
+            x-data="{ busy: false }" @submit="busy = true" @pageshow.window="busy = false">
             @if ($tab !== '') <input type="hidden" name="filter[schedule]" value="{{ $tab }}"> @endif
             @if (request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
             @foreach (\Illuminate\Support\Arr::except($caseFilters, ['search', 'district_id', 'date_from', 'date_to', ...$advancedKeys]) as $key => $value)
@@ -266,15 +265,22 @@
                     </select>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <button type="button" class="nexus-toolbar-action px-4 text-sm font-medium" @click="advanced = !advanced"
-                        :aria-expanded="advanced" aria-controls="ak-advanced">More filters @if ($advancedCount) ({{ $advancedCount }}) @endif</button>
                     <button type="submit" class="nexus-toolbar-action nexus-toolbar-primary" :disabled="busy">
                         <span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Applying…</span>
                     </button>
                 </div>
             </div>
 
-            <div id="ak-advanced" class="mt-4 grid min-w-0 grid-cols-1 gap-3 border-t border-gray-200 pt-4 sm:grid-cols-2 lg:grid-cols-4" x-show="advanced" x-cloak>
+            <div id="ak-advanced" class="mt-4 grid min-w-0 grid-cols-1 gap-3 border-t border-gray-200 pt-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                <div class="ak-field">
+                    <label for="f_branch">Branch</label>
+                    <select id="f_branch" name="filter[branch_id]">
+                        <option value="">All accessible branches</option>
+                        @foreach ($branchNames as $id => $label)
+                            <option value="{{ $id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $id)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
                 <div class="ak-field">
                     <label for="f_quota">Quota</label>
                     <select id="f_quota" name="filter[quota]" class="select2" data-placeholder="All quotas">
@@ -289,12 +295,21 @@
                     <input id="f_business" type="text" name="filter[business_name]" value="{{ $filters['business_name'] ?? '' }}">
                 </div>
                 <div class="ak-field">
+                    <label for="f_business_type">Business type</label>
+                    <select id="f_business_type" name="filter[business_type]">
+                        <option value="">All business types</option>
+                        @foreach (['Existing', 'New'] as $businessType)
+                            <option value="{{ $businessType }}" @selected(($filters['business_type'] ?? '') === $businessType)>{{ $businessType }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-field">
                     <label for="f_min">Min principal (Rs)</label>
-                    <input id="f_min" type="number" min="0" step="1000" inputmode="numeric" name="filter[amount_min]" value="{{ $filters['amount_min'] ?? '' }}">
+                    <input id="f_min" type="number" min="0" step="0.01" inputmode="decimal" name="filter[amount_min]" value="{{ $filters['amount_min'] ?? '' }}">
                 </div>
                 <div class="ak-field">
                     <label for="f_max">Max principal (Rs)</label>
-                    <input id="f_max" type="number" min="0" step="1000" inputmode="numeric" name="filter[amount_max]" value="{{ $filters['amount_max'] ?? '' }}">
+                    <input id="f_max" type="number" min="0" step="0.01" inputmode="decimal" name="filter[amount_max]" value="{{ $filters['amount_max'] ?? '' }}">
                 </div>
             </div>
 
@@ -442,27 +457,6 @@
             @endif
         </section>
     </div>
-
-    @push('scripts')
-        <script>
-            (() => {
-                const button = document.getElementById('aksic-filter-toggle');
-                const panel = document.getElementById('aksic-list-filters');
-                const setOpen = (open) => {
-                    panel.hidden = !open;
-                    button.setAttribute('aria-expanded', String(open));
-                };
-
-                button.addEventListener('click', () => setOpen(panel.hidden));
-                panel.addEventListener('keydown', (event) => {
-                    if (event.key === 'Escape' && !event.defaultPrevented) {
-                        setOpen(false);
-                        button.focus();
-                    }
-                });
-            })();
-        </script>
-    @endpush
 
     @push('modals')
         @if ($canImport)

@@ -44,8 +44,6 @@
         'access' => $value === 'none' ? 'No role or permission' : $value,
         default => $value,
     };
-    $advancedKeys = ['is_super_admin', 'access', 'branch_id'];
-    $advancedCount = collect($advancedKeys)->filter(fn ($k) => isset($filters[$k]))->count();
     $sortNames = ['name' => 'Name', 'email' => 'Email', 'created_at' => 'Date added'];
     $sortField = ltrim($sort, '-');
     $canBulk = $authUser->can('edit users');
@@ -63,6 +61,7 @@
                 <p class="ak-sub">Who can sign in, their roles and what they can open.</p>
             </div>
             <div class="ak-head-actions">
+                <x-filter-toggle panel="list-filters" :open="(bool) $chips" />
                 <a href="{{ route('user.module') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back</a>
                 @can('view roles')
                     <a href="{{ route('roles.index') }}" class="ak-btn ak-btn-outline">Roles &amp; permissions</a>
@@ -129,6 +128,74 @@
             </a>
         </section>
 
+        <form method="GET" action="{{ route('users.index') }}" id="list-filters" data-filter-panel class="nexus-filter-surface print:hidden" @if (! $chips) hidden @endif
+            x-data="{ busy: false }" @submit="busy = true" @pageshow.window="busy = false">
+            @if ($tab !== '') <input type="hidden" name="filter[is_active]" value="{{ $tab }}"> @endif
+            @if (request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
+
+            <div class="ak-filter-row">
+                <div class="ak-field">
+                    <label for="f_search">Search</label>
+                    <div class="ak-search">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
+                        <input id="f_search" type="search" name="filter[search]" value="{{ $filters['search'] ?? '' }}" autocomplete="off"
+                            placeholder="Name or email" x-ref="search"
+                            @keydown.window.slash="if ($refs.search.getClientRects().length && ! ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) { $event.preventDefault(); $refs.search.focus(); }">
+                        <kbd aria-hidden="true">/</kbd>
+                    </div>
+                </div>
+                <div class="ak-field">
+                    <label for="f_role">Role</label>
+                    <select id="f_role" name="filter[role]">
+                        <option value="">All roles</option>
+                        @foreach ($roles as $role)
+                            <option value="{{ $role->name }}" @selected(($filters['role'] ?? '') === $role->name)>{{ \Illuminate\Support\Str::headline($role->name) }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_per_page">Rows per page</label>
+                    <select id="f_per_page" name="per_page" onchange="this.form.requestSubmit()">
+                        @foreach (\App\Http\Controllers\UserController::PER_PAGE as $n)
+                            <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-filter-buttons">
+                    <button type="submit" class="nexus-toolbar-action nexus-toolbar-primary" :disabled="busy">
+                        <span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Searching…</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="ak-advanced" class="ak-filter-advanced">
+                <div class="ak-field">
+                    <label for="f_super">Super admin</label>
+                    <select id="f_super" name="filter[is_super_admin]">
+                        <option value="">Any</option>
+                        <option value="Yes" @selected(($filters['is_super_admin'] ?? '') === 'Yes')>Yes</option>
+                        <option value="No" @selected(($filters['is_super_admin'] ?? '') === 'No')>No</option>
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_access">Access</label>
+                    <select id="f_access" name="filter[access]">
+                        <option value="">Any</option>
+                        <option value="none" @selected(($filters['access'] ?? '') === 'none')>No role or permission</option>
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_branch">Branch</label>
+                    <select id="f_branch" name="filter[branch_id]">
+                        <option value="">All branches</option>
+                        @foreach ($branches as $branch)
+                            <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branchNames[$branch->id] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+        </form>
+
         <section class="ak-card" aria-label="Users">
             <div class="ak-tabs" role="tablist">
                 @foreach (['' => ['All', $stats['total']], 'Yes' => ['Active', $stats['active']], 'No' => ['Suspended', $stats['inactive']]] as $key => [$label, $count])
@@ -139,76 +206,6 @@
             </div>
 
             {{-- Filters --}}
-            <form method="GET" action="{{ route('users.index') }}" class="ak-filters"
-                x-data="{ advanced: {{ $advancedCount ? 'true' : 'false' }}, busy: false }" @submit="busy = true">
-                @if ($tab !== '') <input type="hidden" name="filter[is_active]" value="{{ $tab }}"> @endif
-                @if (request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
-
-                <div class="ak-filter-row">
-                    <div class="ak-field">
-                        <label for="f_search">Search</label>
-                        <div class="ak-search">
-                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
-                            <input id="f_search" type="search" name="filter[search]" value="{{ $filters['search'] ?? '' }}" autocomplete="off"
-                                placeholder="Name or email" x-ref="search"
-                                @keydown.window.slash="if (! ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) { $event.preventDefault(); $refs.search.focus(); }">
-                            <kbd aria-hidden="true">/</kbd>
-                        </div>
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_role">Role</label>
-                        <select id="f_role" name="filter[role]">
-                            <option value="">All roles</option>
-                            @foreach ($roles as $role)
-                                <option value="{{ $role->name }}" @selected(($filters['role'] ?? '') === $role->name)>{{ \Illuminate\Support\Str::headline($role->name) }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_per_page">Rows per page</label>
-                        <select id="f_per_page" name="per_page" onchange="this.form.requestSubmit()">
-                            @foreach (\App\Http\Controllers\UserController::PER_PAGE as $n)
-                                <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="ak-filter-buttons">
-                        <button type="button" class="ak-btn ak-btn-ghost" @click="advanced = !advanced" :aria-expanded="advanced" aria-controls="ak-advanced">
-                            More filters @if ($advancedCount)<span class="ak-count ak-count-dark">{{ $advancedCount }}</span>@endif
-                        </button>
-                        <button type="submit" class="ak-btn ak-btn-primary" :disabled="busy">
-                            <span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Searching…</span>
-                        </button>
-                    </div>
-                </div>
-
-                <div id="ak-advanced" class="ak-filter-advanced" x-show="advanced" x-cloak x-transition>
-                    <div class="ak-field">
-                        <label for="f_super">Super admin</label>
-                        <select id="f_super" name="filter[is_super_admin]">
-                            <option value="">Any</option>
-                            <option value="Yes" @selected(($filters['is_super_admin'] ?? '') === 'Yes')>Yes</option>
-                            <option value="No" @selected(($filters['is_super_admin'] ?? '') === 'No')>No</option>
-                        </select>
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_access">Access</label>
-                        <select id="f_access" name="filter[access]">
-                            <option value="">Any</option>
-                            <option value="none" @selected(($filters['access'] ?? '') === 'none')>No role or permission</option>
-                        </select>
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_branch">Branch</label>
-                        <select id="f_branch" name="filter[branch_id]">
-                            <option value="">All branches</option>
-                            @foreach ($branches as $branch)
-                                <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branchNames[$branch->id] }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                </div>
-            </form>
 
             @if ($chips)
                 <div class="ak-chips" aria-label="Active filters">

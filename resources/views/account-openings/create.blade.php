@@ -59,9 +59,7 @@
                     branchNames: @js($branchLabels),
                     categoryNames: @js($categoryNames),
                     get isEntity() { return this.formType === 'entity'; },
-                }"
-                {{-- select2 fires a jQuery change, which Alpine's x-model does not see --}}
-                x-init="$nextTick(() => { if (window.jQuery) { window.jQuery('#branch_id').on('change', (e) => { branchId = e.target.value; }); } })">
+                }">
                 @csrf
                 <input type="hidden" name="form_edition" value="{{ $isOldEdition ? 'old' : 'new' }}">
 

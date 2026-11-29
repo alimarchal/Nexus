@@ -13,7 +13,6 @@
     $sortUrl = fn (string $field) => request()->fullUrlWithQuery(['sort' => $sort === $field ? '-'.$field : $field, 'page' => null]);
     $ariaSort = fn (string $field) => $sort === $field ? 'ascending' : ($sort === '-'.$field ? 'descending' : 'none');
     $sortMark = fn (string $field) => $sort === $field ? "\u{25B2}" : ($sort === '-'.$field ? "\u{25BC}" : '');
-    $advancedCount = collect(['created_at', 'users'])->filter(fn ($k) => isset($filters[$k]))->count();
     $sortNames = ['name' => 'Name', 'created_at' => 'Date added', 'users_count' => 'Users'];
     $sortField = ltrim($sort, '-');
     // Where each built-in role sits in the bank's organogram.
@@ -37,6 +36,7 @@
                 <p class="ak-sub">A role is a named bundle of permissions. Give users roles, and extra permissions only when needed.</p>
             </div>
             <div class="ak-head-actions">
+                <x-filter-toggle panel="list-filters" :open="(bool) $filters" />
                 <a href="{{ route('user.module') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back</a>
                 @can('view permissions')
                     <a href="{{ route('permissions.index') }}" class="ak-btn ak-btn-outline">Permissions</a>
@@ -87,41 +87,39 @@
             </a>
         </section>
 
+        <form method="GET" action="{{ route('roles.index') }}" id="list-filters" data-filter-panel class="nexus-filter-surface print:hidden" @if (! $filters) hidden @endif x-data="{ busy: false }" @submit="busy = true" @pageshow.window="busy = false">
+            @if (request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
+            @if (request('per_page')) <input type="hidden" name="per_page" value="{{ request('per_page') }}"> @endif
+            <div class="ak-filter-row">
+                <div class="ak-field ak-field-search">
+                    <label for="f_search">Search</label>
+                    <div class="ak-search">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
+                        <input id="f_search" type="search" name="filter[search]" value="{{ $filters['search'] ?? ($filters['name'] ?? '') }}" autocomplete="off" placeholder="Role name" x-ref="search"
+                            @keydown.window.slash="if ($refs.search.getClientRects().length && ! ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) { $event.preventDefault(); $refs.search.focus(); }">
+                        <kbd aria-hidden="true">/</kbd>
+                    </div>
+                </div>
+                <div class="ak-filter-buttons">
+                    <button type="submit" class="nexus-toolbar-action nexus-toolbar-primary" :disabled="busy"><span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Searching…</span></button>
+                </div>
+            </div>
+            <div id="role-advanced" class="ak-filter-advanced">
+                <div class="ak-field">
+                    <label for="f_created">Created on</label>
+                    <input id="f_created" type="date" name="filter[created_at]" value="{{ $filters['created_at'] ?? '' }}">
+                </div>
+                <div class="ak-field">
+                    <label for="f_users">Users</label>
+                    <select id="f_users" name="filter[users]">
+                        <option value="">Any</option>
+                        <option value="none" @selected(($filters['users'] ?? '') === 'none')>Not used by anyone</option>
+                    </select>
+                </div>
+            </div>
+        </form>
+
         <section class="ak-card" aria-label="Roles">
-            <form method="GET" action="{{ route('roles.index') }}" class="ak-filters" x-data="{ advanced: {{ $advancedCount ? 'true' : 'false' }}, busy: false }" @submit="busy = true">
-                @if (request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
-                @if (request('per_page')) <input type="hidden" name="per_page" value="{{ request('per_page') }}"> @endif
-                <div class="ak-filter-row">
-                    <div class="ak-field ak-field-search">
-                        <label for="f_search">Search</label>
-                        <div class="ak-search">
-                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
-                            <input id="f_search" type="search" name="filter[search]" value="{{ $filters['search'] ?? ($filters['name'] ?? '') }}" autocomplete="off" placeholder="Role name" x-ref="search"
-                                @keydown.window.slash="if (! ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) { $event.preventDefault(); $refs.search.focus(); }">
-                            <kbd aria-hidden="true">/</kbd>
-                        </div>
-                    </div>
-                    <div class="ak-filter-buttons">
-                        <button type="button" class="ak-btn ak-btn-ghost" @click="advanced = !advanced" :aria-expanded="advanced" aria-controls="role-advanced">
-                            More filters @if ($advancedCount)<span class="ak-count ak-count-dark">{{ $advancedCount }}</span>@endif
-                        </button>
-                        <button type="submit" class="ak-btn ak-btn-primary" :disabled="busy"><span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Searching…</span></button>
-                    </div>
-                </div>
-                <div id="role-advanced" class="ak-filter-advanced" x-show="advanced" x-cloak x-transition>
-                    <div class="ak-field">
-                        <label for="f_created">Created on</label>
-                        <input id="f_created" type="date" name="filter[created_at]" value="{{ $filters['created_at'] ?? '' }}">
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_users">Users</label>
-                        <select id="f_users" name="filter[users]">
-                            <option value="">Any</option>
-                            <option value="none" @selected(($filters['users'] ?? '') === 'none')>Not used by anyone</option>
-                        </select>
-                    </div>
-                </div>
-            </form>
 
             @if ($filters)
                 <div class="ak-chips" aria-label="Active filters">

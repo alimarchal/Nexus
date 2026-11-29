@@ -155,29 +155,3 @@
         </x-aof-section>
     @endif
 </x-aof-step>
-
-<script>
-    window.addEventListener('load', function () {
-        if (!window.jQuery || !jQuery.fn.select2) {
-            return;
-        }
-
-        jQuery('select[data-customer-search]').each(function () {
-            const $select = jQuery(this);
-
-            $select.select2({
-                width: '100%',
-                allowClear: true,
-                placeholder: $select.data('placeholder'),
-                minimumInputLength: 2,
-                ajax: {
-                    url: $select.data('customer-search'),
-                    dataType: 'json',
-                    delay: 250,
-                    data: function (params) { return { q: params.term }; },
-                    processResults: function (data) { return data; },
-                },
-            });
-        });
-    });
-</script>

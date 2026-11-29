@@ -67,8 +67,11 @@ class AksicController extends Controller implements HasMiddleware
         $stats = $this->indexStats($request);
         $districts = District::orderBy('name')->get(['id', 'name']);
         $office = OfficeAccess::for($request->user());
+        $branches = OfficeAccess::scope(Branch::query(), $request->user(), 'id')
+            ->orderBy('code')
+            ->get(['id', 'code', 'name']);
 
-        return view('aksics.index', compact('aksics', 'stats', 'districts', 'perPage', 'office'));
+        return view('aksics.index', compact('aksics', 'stats', 'districts', 'branches', 'perPage', 'office'));
     }
 
     /** Rows per page offered on the list (max 500 keeps a page light even at 1M rows). */

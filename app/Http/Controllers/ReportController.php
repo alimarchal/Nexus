@@ -55,12 +55,12 @@ class ReportController extends Controller implements HasMiddleware
         $regions = Region::withCount('branches') // Add branch count
             ->with(['branches' => function ($query) use ($request) {
                 // Apply filters (if any)
-                if ($request->has('filter.branch_id')) {
+                if ($request->filled('filter.branch_id')) {
                     $query->where('id', $request->input('filter.branch_id'));
                 }
 
                 // Optionally filter by date if needed
-                if ($request->has('filter.date')) {
+                if ($request->filled('filter.date')) {
                     $query->whereDate('created_at', $request->input('filter.date'));
                 }
             }])
