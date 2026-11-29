@@ -1,37 +1,11 @@
-{{--
-    AKSIC loan cases list: /product/aksic
-
-    UI/UX principles used on this screen (reuse them on other list pages):
-      1. One primary action (New case); secondary actions grouped in menus.
-      2. Numbers the user acts on first: KPI cards double as filters.
-      3. Filters sit right above the results they change; visible labels,
-         active filters shown as removable chips, one-click reset.
-      4. Table built for scanning: text left, money right, units in headers,
-         fewer and denser columns, status as dot + word (not colour alone).
-      5. Each row has one clear next step (Approve / View) plus quiet icons.
-      6. Keyboard and screen-reader friendly: "/" focuses search, aria-sort,
-         aria-labels on icon buttons, visible focus rings.
-      7. Scales to 1M rows: indexed filters, max 100 rows a page, cached totals.
-    Styles are plain CSS (ak- prefix) so nothing depends on a Tailwind rebuild.
---}}
 @php
-    $ui = \App\Support\Ui::class;
     $user = auth()->user();
     $filters = array_filter((array) request('filter', []), fn ($v) => $v !== null && $v !== '');
     $sort = (string) request('sort', '-created_at');
     $tab = $filters['schedule'] ?? '';
-    $chips = \Illuminate\Support\Arr::except($filters, 'schedule');
+    $caseFilters = \Illuminate\Support\Arr::except($filters, 'schedule');
+    $showFilters = $caseFilters || request()->filled('per_page');
 
-    // Pakistani units for headline figures; exact value shown on hover.
-    $compact = function ($v): string {
-        $v = (float) $v;
-
-        return match (true) {
-            $v >= 10000000 => number_format($v / 10000000, 2).' Cr',
-            $v >= 100000 => number_format($v / 100000, 2).' Lac',
-            default => number_format($v, 0),
-        };
-    };
     $money = fn ($v) => number_format((float) $v, 0);
 
     // URLs that keep every other query parameter (sort, per_page ...).
@@ -56,8 +30,19 @@
         'application_no' => 'Application', 'district_name' => 'District',
     ];
     $districtNames = $districts->pluck('name', 'id');
-    $advancedKeys = ['business_name', 'date_from', 'date_to', 'amount_min', 'amount_max'];
-    $advancedCount = collect($advancedKeys)->filter(fn ($k) => isset($filters[$k]))->count();
+    $advancedKeys = ['quota', 'business_name', 'amount_min', 'amount_max'];
+    $advancedCount = count(array_intersect_key($filters, array_flip($advancedKeys)));
+    $clearFiltersUrl = $withFilters($tab !== '' ? ['schedule' => $tab] : []);
+    $withoutDates = \Illuminate\Support\Arr::except($filters, ['date_from', 'date_to']);
+    $today = today();
+    $quickDates = [
+        'Today' => [$today, $today],
+        'Yesterday' => [$today->copy()->subDay(), $today->copy()->subDay()],
+        'This week' => [$today->copy()->startOfWeek(), $today],
+        'This month' => [$today->copy()->startOfMonth(), $today],
+        'Last 30 days' => [$today->copy()->subDays(29), $today],
+        'All dates' => [null, null],
+    ];
 
     $pagePrincipal = $aksics->sum(fn ($a) => (float) $a->principal_amount);
     $pageMarkup = $aksics->sum(fn ($a) => (float) $a->total_interest);
@@ -66,35 +51,46 @@
     $canImport = config('aksic.excel_import') && $user?->can('import aksics');
     $canExport = (bool) config('aksic.excel_export');
     $canDemo = config('aksic.demo_data') && app()->isLocal() && $isSuperAdmin;
-    $stats += ['male' => 0, 'female' => 0, 'other' => 0, 'average' => 0];
-    $womenShare = $stats['cases'] ? round(($stats['female'] + $stats['other']) / $stats['cases'] * 100) : 0;
 @endphp
 
 <x-app-layout>
     {{-- ============================ Page header ============================ --}}
     <x-slot name="header">
         <div class="ak-head">
-            <div class="ak-head-text">
-                <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('product.index') }}">Product</a><span aria-hidden="true">›</span><span>AKSIC</span>
-                </nav>
+            <div>
                 <h1 class="ak-title">AKSIC Loan Cases</h1>
-                <p class="ak-sub">
-                    PM Youth Loan Scheme &middot;
-                    <span class="ak-scope {{ $office['level'] === 'all' ? '' : 'ak-scope-limited' }}" title="What you can see is based on your office">
-                        Viewing: {{ $office['label'] }}
-                    </span>
-                </p>
+                @if ($office['level'] !== 'all')
+                    <p class="ak-sub">Viewing: {{ $office['label'] }}</p>
+                @endif
             </div>
 
             <div class="ak-head-actions">
-                <a href="{{ route('product.index') }}" class="ak-btn ak-btn-outline" title="Back to Product">
-                    <span aria-hidden="true">←</span> Back
+                @can('create aksics')
+                    <a href="{{ route('aksic.create') }}" class="nexus-toolbar-action nexus-toolbar-primary">
+                        <span aria-hidden="true">＋</span> New case
+                    </a>
+                @endcan
+
+                <button type="button" id="aksic-filter-toggle" class="nexus-toolbar-action"
+                    aria-controls="aksic-list-filters" aria-expanded="{{ $showFilters ? 'true' : 'false' }}" aria-label="Filters" title="Filters">
+                    <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                        <path d="M4 6h7m4 0h5M4 12h3m4 0h9M4 18h11m4 0h1M11 4v4m-4 2v4m8 2v4" />
+                    </svg>
+                </button>
+                <button type="button" class="nexus-toolbar-action" onclick="window.location.reload()" aria-label="Refresh" title="Refresh">
+                    <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M20 7v5h-5M4 17v-5h5m11 0a8 8 0 0 0-14-5m-2 5a8 8 0 0 0 14 5" />
+                    </svg>
+                </button>
+                <a href="{{ route('product.index') }}" class="nexus-toolbar-action" aria-label="Back to Product" title="Back to Product">
+                    <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m10 6-6 6 6 6m-6-6h16" />
+                    </svg>
                 </a>
 
                 {{-- Secondary: reports & modules --}}
                 <div class="ak-menu" x-data="{ open: false }" @keydown.escape.window="open = false" @click.outside="open = false">
-                    <button type="button" class="ak-btn ak-btn-outline" @click="open = !open" :aria-expanded="open" aria-haspopup="true">
+                    <button type="button" class="nexus-toolbar-action px-4 text-sm font-medium" @click="open = !open" :aria-expanded="open" aria-haspopup="true">
                         Reports <span aria-hidden="true">▾</span>
                     </button>
                     <div class="ak-menu-list" x-show="open" x-cloak x-transition.opacity>
@@ -107,7 +103,7 @@
                 {{-- Secondary: Excel --}}
                 @if ($canImport || $canDemo)
                     <div class="ak-menu" x-data="{ open: false }" @keydown.escape.window="open = false" @click.outside="open = false">
-                        <button type="button" class="ak-btn ak-btn-outline" @click="open = !open" :aria-expanded="open" aria-haspopup="true">
+                        <button type="button" class="nexus-toolbar-action px-4 text-sm font-medium" @click="open = !open" :aria-expanded="open" aria-haspopup="true">
                             Import <span aria-hidden="true">▾</span>
                         </button>
                         <div class="ak-menu-list" x-show="open" x-cloak x-transition.opacity>
@@ -131,31 +127,59 @@
                     </div>
                 @endif
 
-                {{-- Output: export the filtered list / print this page as a table --}}
-                <div class="ak-menu" x-data="{ open: false }" @keydown.escape.window="open = false" @click.outside="open = false">
-                    <button type="button" class="ak-btn ak-btn-outline" @click="open = !open" :aria-expanded="open" aria-haspopup="true">
-                        {{ $canExport ? 'Export / Print' : 'Print' }} <span aria-hidden="true">▾</span>
-                    </button>
-                    <div class="ak-menu-list" x-show="open" x-cloak x-transition.opacity>
-                        @if ($canExport)
-                            <a href="{{ route('aksic.export', request()->only(['filter', 'sort'])) }}">Export to Excel (CSV) — all {{ number_format($aksics->total()) }} filtered cases</a>
-                        @endif
-                        <button type="button" @click="open = false; $nextTick(() => window.print())">Print this page ({{ $aksics->count() }} rows)</button>
-                    </div>
-                </div>
-
-                {{-- Primary --}}
-                @can('create aksics')
-                    <a href="{{ route('aksic.create') }}" class="ak-btn ak-btn-primary">
-                        <span aria-hidden="true">＋</span> New case
+                @if ($canExport)
+                    <a href="{{ route('aksic.export', request()->only(['filter', 'sort'])) }}" class="nexus-toolbar-action"
+                        aria-label="Export to Excel (CSV)" title="Export to Excel (CSV)">
+                        <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" />
+                        </svg>
                     </a>
-                @endcan
+                @endif
+                <button type="button" class="nexus-toolbar-action" onclick="window.print()" aria-label="Print" title="Print">
+                    <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2M6 14h12v7H6z" />
+                    </svg>
+                </button>
             </div>
         </div>
     </x-slot>
 
     @include('aksics._ui-style')
-    <style>@page { size: A4 landscape; margin: 10mm; }</style>
+    <style>
+        @page { size: A4 landscape; margin: 10mm; }
+
+        .aksic-filter-grid { display: grid; gap: 12px; align-items: end; }
+        #aksic-list-filters .ak-field { min-width: 0; }
+        #aksic-list-filters .ak-field :is(input, select) { min-width: 0; height: 42px; background-color: #f0f0f3; }
+        #aksic-list-filters .select2-container { width: 100% !important; }
+        #aksic-list-filters .select2-selection--single {
+            display: flex; align-items: center; height: 42px; margin: 0; padding: 0 30px 0 12px;
+            border: 1px solid var(--ak-border); border-radius: 8px; background: #f0f0f3; box-shadow: none;
+        }
+        #aksic-list-filters .select2-selection__rendered { min-width: 0; flex: 1; font-size: .875rem; }
+        #aksic-list-filters .select2-selection__arrow { top: 50% !important; transform: translateY(-50%); }
+        #aksic-list-filters .select2-selection--single:focus-visible {
+            outline: 2px solid var(--nexus-navy); outline-offset: 2px;
+        }
+        #aksic-list-filters .ak-btn-sm { border-radius: 999px; }
+
+        @media (pointer: coarse) {
+            #aksic-list-filters .ak-field input,
+            #aksic-list-filters .select2-selection__rendered { font-size: 1rem; }
+            #aksic-list-filters .ak-btn-sm { min-height: 36px; }
+        }
+        .aksic-list-empty { padding-block: clamp(3rem, 8vw, 5rem); }
+        .aksic-list-empty h2 { font-size: 1.25rem; letter-spacing: -.02em; }
+        .aksic-list-empty h2 + a { margin-top: 16px; }
+
+        @media (min-width: 640px) {
+            .aksic-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+
+        @media (min-width: 1150px) {
+            .aksic-filter-grid { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1.15fr)) minmax(0, 1.3fr) minmax(0, .65fr) auto; }
+        }
+    </style>
 
     <div class="ak-page">
         {{-- Printed report header (Ctrl+P): title, office, filters and totals; hidden on screen --}}
@@ -198,164 +222,113 @@
             </div>
         @endif
 
-        {{-- ============================ KPI cards (also filters) ============================ --}}
-        {{-- KPI cards: only figures that are not already on screen (case counts live in
-             the tabs). One actionable card (pending) links to its list. --}}
-        <section class="ak-kpis" aria-label="Summary for the current filters">
-            <a href="{{ $tabUrl('pending') }}" class="ak-kpi{{ $stats['pending'] ? ' ak-kpi-action' : '' }}{{ $tab === 'pending' ? ' is-active' : '' }}" aria-current="{{ $tab === 'pending' ? 'true' : 'false' }}">
-                <span class="ak-kpi-icon ak-tone-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m5-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Pending approval</span>
-                    <span class="ak-kpi-value">{{ number_format($stats['pending']) }}</span>
-                    <span class="ak-kpi-hint">{{ $stats['pending'] ? 'Review and approve →' : 'Nothing waiting' }}</span>
-                </span>
-            </a>
-            <div class="ak-kpi" title="Rs {{ $money($stats['principal']) }}">
-                <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75h19.5M3.75 6h16.5a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5H3.75a1.5 1.5 0 0 1-1.5-1.5V7.5A1.5 1.5 0 0 1 3.75 6ZM15 11.25a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Loan amount</span>
-                    <span class="ak-kpi-value">Rs {{ $compact($stats['principal']) }}</span>
-                    <span class="ak-kpi-hint">avg Rs {{ $compact($stats['average']) }} per case</span>
-                </span>
-            </div>
-            <div class="ak-kpi" title="Rs {{ $money($stats['markup']) }}">
-                <span class="ak-kpi-icon ak-tone-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18 9 11.25l4.3 4.3a11.95 11.95 0 0 1 5.8-5.8l2.65-1.2m0 0-5.94-2.28m5.94 2.28-2.28 5.94" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Scheduled markup</span>
-                    <span class="ak-kpi-value">Rs {{ $compact($stats['markup']) }}</span>
-                    <span class="ak-kpi-hint">on {{ number_format($stats['generated']) }} approved {{ \Illuminate\Support\Str::plural('case', $stats['generated']) }}</span>
-                </span>
-            </div>
-            <div class="ak-kpi">
-                <span class="ak-kpi-icon ak-tone-slate" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.13a9.38 9.38 0 0 0 2.63.37 9.34 9.34 0 0 0 4.12-.95 4.13 4.13 0 0 0-7.53-2.49M15 19.13v-.01a6.37 6.37 0 0 0-.97-3.4M15 19.13v.1A12.32 12.32 0 0 1 8.62 21a12.32 12.32 0 0 1-6.37-1.77v-.11a6.38 6.38 0 0 1 11.96-3.4M12 6.38a3.38 3.38 0 1 1-6.75 0 3.38 3.38 0 0 1 6.75 0Zm8.25 2.25a2.63 2.63 0 1 1-5.25 0 2.63 2.63 0 0 1 5.25 0Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Quota mix</span>
-                    <span class="ak-kpi-value ak-kpi-value-sm">{{ number_format($stats['male']) }} M · {{ number_format($stats['female']) }} F · {{ number_format($stats['other']) }} other</span>
-                    <span class="ak-kpi-hint">{{ $womenShare }}% female &amp; special quotas</span>
-                </span>
-            </div>
-        </section>
+        <form id="aksic-list-filters" method="GET" action="{{ route('aksic.index') }}"
+            class="ak-card print:hidden p-4 sm:p-5" @if (! $showFilters) hidden @endif
+            x-data="{ advanced: @js($advancedCount > 0), busy: false }" @submit="busy = true" @pageshow.window="busy = false">
+            @if ($tab !== '') <input type="hidden" name="filter[schedule]" value="{{ $tab }}"> @endif
+            @if (request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
+            @foreach (\Illuminate\Support\Arr::except($caseFilters, ['search', 'district_id', 'date_from', 'date_to', ...$advancedKeys]) as $key => $value)
+                <input type="hidden" name="filter[{{ $key }}]" value="{{ $value }}">
+            @endforeach
 
-        {{-- ============================ Results card ============================ --}}
+            <div class="aksic-filter-grid">
+                <div class="ak-field">
+                    <label for="f_search">Search</label>
+                    <div class="ak-search">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
+                        <input id="f_search" type="search" name="filter[search]" value="{{ $filters['search'] ?? '' }}"
+                            placeholder="CNIC, application, account or name" autocomplete="off">
+                    </div>
+                </div>
+                <div class="ak-field">
+                    <label for="f_from">Entered from</label>
+                    <input id="f_from" type="date" name="filter[date_from]" value="{{ $filters['date_from'] ?? '' }}">
+                </div>
+                <div class="ak-field">
+                    <label for="f_to">Entered to</label>
+                    <input id="f_to" type="date" name="filter[date_to]" value="{{ $filters['date_to'] ?? '' }}">
+                </div>
+                <div class="ak-field">
+                    <label for="f_district">District</label>
+                    <select id="f_district" name="filter[district_id]" class="select2" data-placeholder="All districts">
+                        <option value="">All districts</option>
+                        @foreach ($districts as $district)
+                            <option value="{{ $district->id }}" @selected((string) ($filters['district_id'] ?? '') === (string) $district->id)>{{ $district->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="per_page">Rows</label>
+                    <select id="per_page" name="per_page" class="select2" data-minimum-results-for-search="-1">
+                        @foreach (\App\Http\Controllers\AksicController::PER_PAGE as $n)
+                            <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" class="nexus-toolbar-action px-4 text-sm font-medium" @click="advanced = !advanced"
+                        :aria-expanded="advanced" aria-controls="ak-advanced">More filters @if ($advancedCount) ({{ $advancedCount }}) @endif</button>
+                    <button type="submit" class="nexus-toolbar-action nexus-toolbar-primary" :disabled="busy">
+                        <span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Applying…</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="ak-advanced" class="mt-4 grid min-w-0 grid-cols-1 gap-3 border-t border-gray-200 pt-4 sm:grid-cols-2 lg:grid-cols-4" x-show="advanced" x-cloak>
+                <div class="ak-field">
+                    <label for="f_quota">Quota</label>
+                    <select id="f_quota" name="filter[quota]" class="select2" data-placeholder="All quotas">
+                        <option value="">All quotas</option>
+                        @foreach (['Male', 'Female', 'Disabled', 'Special Person', 'Transgender'] as $quota)
+                            <option value="{{ $quota }}" @selected(($filters['quota'] ?? '') === $quota)>{{ $quota }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_business">Business name</label>
+                    <input id="f_business" type="text" name="filter[business_name]" value="{{ $filters['business_name'] ?? '' }}">
+                </div>
+                <div class="ak-field">
+                    <label for="f_min">Min principal (Rs)</label>
+                    <input id="f_min" type="number" min="0" step="1000" inputmode="numeric" name="filter[amount_min]" value="{{ $filters['amount_min'] ?? '' }}">
+                </div>
+                <div class="ak-field">
+                    <label for="f_max">Max principal (Rs)</label>
+                    <input id="f_max" type="number" min="0" step="1000" inputmode="numeric" name="filter[amount_max]" value="{{ $filters['amount_max'] ?? '' }}">
+                </div>
+            </div>
+
+            <div class="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Quick dates">
+                <span class="text-sm text-gray-600">Quick dates</span>
+                @foreach ($quickDates as $label => [$from, $to])
+                    @php
+                        $dates = array_filter(['date_from' => $from?->toDateString(), 'date_to' => $to?->toDateString()]);
+                        $active = ($filters['date_from'] ?? null) === ($dates['date_from'] ?? null)
+                            && ($filters['date_to'] ?? null) === ($dates['date_to'] ?? null);
+                    @endphp
+                    <a href="{{ $withFilters($withoutDates + $dates) }}" @if ($active) aria-current="true" @endif
+                        class="ak-btn ak-btn-sm {{ $active ? 'ak-btn-primary' : 'ak-btn-outline' }} rounded-full">{{ $label }}</a>
+                @endforeach
+                @if ($caseFilters)
+                    <a href="{{ $clearFiltersUrl }}" class="ak-btn ak-btn-sm ak-btn-danger-outline rounded-full">Clear filters</a>
+                @endif
+            </div>
+        </form>
+
         <section class="ak-card" aria-label="Loan cases">
             {{-- Tabs --}}
-            <div class="ak-tabs" role="tablist">
+            <div class="ak-tabs" role="group" aria-label="Case status">
                 @foreach (['' => ['All', $stats['cases']], 'pending' => ['Pending approval', $stats['pending']], 'generated' => ['Approved', $stats['generated']]] as $key => [$label, $count])
-                    <a href="{{ $tabUrl($key) }}" role="tab" aria-selected="{{ $tab === $key ? 'true' : 'false' }}" class="ak-tab {{ $tab === $key ? 'is-active' : '' }}">
+                    <a href="{{ $tabUrl($key) }}" @if ($tab === $key) aria-current="page" @endif class="ak-tab {{ $tab === $key ? 'is-active' : '' }}">
                         {{ $label }} <span class="ak-count">{{ number_format($count) }}</span>
                     </a>
                 @endforeach
             </div>
 
-            {{-- Filters --}}
-            <form method="GET" action="{{ route('aksic.index') }}" class="ak-filters"
-                x-data="{ advanced: {{ $advancedCount ? 'true' : 'false' }}, busy: false }" @submit="busy = true">
-                @if ($tab !== '') <input type="hidden" name="filter[schedule]" value="{{ $tab }}"> @endif
-                @if (request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
-                @if (request('per_page')) <input type="hidden" name="per_page" value="{{ request('per_page') }}"> @endif
-
-                <div class="ak-filter-row">
-                    <div class="ak-field ak-field-search">
-                        <label for="f_search">Search</label>
-                        <div class="ak-search">
-                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
-                            <input id="f_search" type="search" name="filter[search]" value="{{ $filters['search'] ?? '' }}" autocomplete="off"
-                                placeholder="CNIC, application no, account no or name" aria-describedby="f_search_help"
-                                x-ref="search" @keydown.window.slash="if (! ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) { $event.preventDefault(); $refs.search.focus(); }">
-                            <kbd aria-hidden="true">/</kbd>
-                        </div>
-                        <p id="f_search_help" class="ak-help">Full CNIC gives an exact match; other text matches the start.</p>
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_district">District</label>
-                        <select id="f_district" name="filter[district_id]">
-                            <option value="">All districts</option>
-                            @foreach ($districts as $district)
-                                <option value="{{ $district->id }}" @selected((string) ($filters['district_id'] ?? '') === (string) $district->id)>{{ $district->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_quota">Quota</label>
-                        <select id="f_quota" name="filter[quota]">
-                            <option value="">All quotas</option>
-                            @foreach (['Male', 'Female', 'Disabled', 'Special Person', 'Transgender'] as $quota)
-                                <option value="{{ $quota }}" @selected(($filters['quota'] ?? '') === $quota)>{{ $quota }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="ak-filter-buttons">
-                        <button type="button" class="ak-btn ak-btn-ghost" @click="advanced = !advanced" :aria-expanded="advanced" aria-controls="ak-advanced">
-                            More filters @if ($advancedCount)<span class="ak-count ak-count-dark">{{ $advancedCount }}</span>@endif
-                        </button>
-                        <button type="submit" class="ak-btn ak-btn-primary" :disabled="busy">
-                            <span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Searching…</span>
-                        </button>
-                    </div>
-                </div>
-
-                <div id="ak-advanced" class="ak-filter-advanced" x-show="advanced" x-cloak x-transition>
-                    <div class="ak-field">
-                        <label for="f_business">Business name</label>
-                        <input id="f_business" type="text" name="filter[business_name]" value="{{ $filters['business_name'] ?? '' }}">
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_from">Entered from</label>
-                        <input id="f_from" type="date" name="filter[date_from]" value="{{ $filters['date_from'] ?? '' }}">
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_to">Entered to</label>
-                        <input id="f_to" type="date" name="filter[date_to]" value="{{ $filters['date_to'] ?? '' }}">
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_min">Min principal (Rs)</label>
-                        <input id="f_min" type="number" min="0" step="1000" inputmode="numeric" name="filter[amount_min]" value="{{ $filters['amount_min'] ?? '' }}">
-                    </div>
-                    <div class="ak-field">
-                        <label for="f_max">Max principal (Rs)</label>
-                        <input id="f_max" type="number" min="0" step="1000" inputmode="numeric" name="filter[amount_max]" value="{{ $filters['amount_max'] ?? '' }}">
-                    </div>
-                </div>
-            </form>
-
-            {{-- Active filters --}}
-            @if ($chips)
-                <div class="ak-chips" aria-label="Active filters">
-                    <span class="ak-chips-label">Filtered by</span>
-                    @foreach ($chips as $key => $value)
-                        <a href="{{ $withFilters(\Illuminate\Support\Arr::except($filters, $key)) }}" class="ak-chip" aria-label="Remove filter {{ $chipLabels[$key] ?? $key }}">
-                            <b>{{ $chipLabels[$key] ?? \Illuminate\Support\Str::headline($key) }}:</b>
-                            {{ $key === 'district_id' ? ($districtNames[$value] ?? $value) : $value }}
-                            <span aria-hidden="true">×</span>
-                        </a>
-                    @endforeach
-                    <a href="{{ $withFilters($tab !== '' ? ['schedule' => $tab] : []) }}" class="ak-chips-clear">Clear all</a>
-                </div>
-            @endif
-
             {{-- Table --}}
             @if ($aksics->count() > 0)
-                @php
-                    $sortNames = ['name' => 'Applicant', 'application_no' => 'Application no', 'principal_amount' => 'Loan amount',
-                        'total_interest' => 'Markup', 'disbursement_date' => 'Disbursed date', 'created_at' => 'Date entered',
-                        'tenure' => 'Tenure', 'status' => 'Status', 'cnic' => 'CNIC'];
-                    $sortField = ltrim($sort, '-');
-                @endphp
-                <div class="ak-table-wrap" x-data="{
-                        compact: (() => { try { return localStorage.getItem('ak-density') === 'compact'; } catch (e) { return false; } })(),
-                        setDensity(v) { this.compact = v; try { localStorage.setItem('ak-density', v ? 'compact' : 'comfortable'); } catch (e) {} }
-                    }">
-                    <div class="ak-dt-toolbar">
-                        <p>
-                            <b>{{ number_format($aksics->total()) }}</b> {{ \Illuminate\Support\Str::plural('case', $aksics->total()) }}
-                            &middot; sorted by <b>{{ $sortNames[$sortField] ?? 'Date entered' }}</b> ({{ str_starts_with($sort, '-') ? 'newest / highest first' : 'oldest / lowest first' }})
-                        </p>
-                        <div class="ak-seg ak-seg-sm" role="group" aria-label="Row density">
-                            <button type="button" @click="setDensity(false)" :aria-pressed="!compact" :class="!compact && 'is-on'">Comfortable</button>
-                            <button type="button" @click="setDensity(true)" :aria-pressed="compact" :class="compact && 'is-on'">Compact</button>
-                        </div>
-                    </div>
-                    <div class="ak-dt-scroll" :class="compact && 'is-compact'" tabindex="0" aria-label="AKSIC cases table, scrolls sideways on small screens">
+                <div class="ak-table-wrap">
+                    <div class="ak-dt-scroll" tabindex="0" aria-label="AKSIC cases table, scrolls sideways on small screens">
                         <table class="ak-dt">
                             <caption class="sr-only">AKSIC loan cases, {{ $aksics->total() }} results</caption>
                             <thead>
@@ -452,41 +425,44 @@
                 {{-- Pagination --}}
                 <div class="ak-pager">
                     <p>Showing <b>{{ number_format($aksics->firstItem()) }}–{{ number_format($aksics->lastItem()) }}</b> of <b>{{ number_format($aksics->total()) }}</b> cases</p>
-                    <div class="ak-pager-right">
-                        <form method="GET" action="{{ route('aksic.index') }}" class="ak-perpage">
-                            @foreach (request()->except(['per_page', 'page']) as $key => $value)
-                                @if (is_array($value))
-                                    @foreach ($value as $k => $v) <input type="hidden" name="{{ $key }}[{{ $k }}]" value="{{ $v }}"> @endforeach
-                                @else
-                                    <input type="hidden" name="{{ $key }}" value="{{ $value }}">
-                                @endif
-                            @endforeach
-                            <label for="per_page">Rows per page</label>
-                            <select id="per_page" name="per_page" onchange="this.form.submit()">
-                                @foreach (\App\Http\Controllers\AksicController::PER_PAGE as $n)
-                                    <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
-                                @endforeach
-                            </select>
-                        </form>
-                        <div>{{ $aksics->onEachSide(1)->links() }}</div>
-                    </div>
+                    <div>{{ $aksics->onEachSide(1)->links() }}</div>
                 </div>
             @else
-                <div class="ak-empty">
+                <div class="ak-empty aksic-list-empty">
                     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
                     @if ($filters)
                         <h2>No cases match these filters</h2>
-                        <p>Remove a filter or search with a full CNIC.</p>
-                        <a href="{{ route('aksic.index') }}" class="ak-btn ak-btn-primary">Clear all filters</a>
+                        <p>Try a wider date range or clear the filters.</p>
+                        <a href="{{ route('aksic.index') }}" class="ak-btn ak-btn-outline">Clear all filters</a>
                     @else
                         <h2>No AKSIC cases yet</h2>
-                        <p>{{ $canImport ? 'Add a case, or import many at once from the Excel template.' : 'Add the first case with “New case”.' }}</p>
                         @can('create aksics') <a href="{{ route('aksic.create') }}" class="ak-btn ak-btn-primary">＋ New case</a> @endcan
                     @endif
                 </div>
             @endif
         </section>
     </div>
+
+    @push('scripts')
+        <script>
+            (() => {
+                const button = document.getElementById('aksic-filter-toggle');
+                const panel = document.getElementById('aksic-list-filters');
+                const setOpen = (open) => {
+                    panel.hidden = !open;
+                    button.setAttribute('aria-expanded', String(open));
+                };
+
+                button.addEventListener('click', () => setOpen(panel.hidden));
+                panel.addEventListener('keydown', (event) => {
+                    if (event.key === 'Escape' && !event.defaultPrevented) {
+                        setOpen(false);
+                        button.focus();
+                    }
+                });
+            })();
+        </script>
+    @endpush
 
     @push('modals')
         @if ($canImport)
