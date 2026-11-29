@@ -11,3 +11,104 @@
     background-color: #377c2b;
 }
 
+
+:root {
+    --nexus-navy: #255fc4;
+    --nexus-navy-hover: #1e4fa6;
+    --nexus-navy-tint: #e8efff;
+    --nexus-radius: 1rem;
+    --nexus-shadow: 0 1px 2px rgb(20 27 40 / .04), 0 6px 20px rgb(20 27 40 / .06);
+    --nexus-shadow-hover: 0 2px 4px rgb(20 27 40 / .07), 0 8px 24px rgb(20 27 40 / .09);
+}
+
+.nexus-workspace {
+    background: #f4f4f6;
+    color: #191a20;
+    font-family: system-ui, sans-serif;
+}
+
+.nexus-navigation {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgb(255 255 255 / .92);
+    border-bottom: 1px solid #e1e2e7;
+    backdrop-filter: blur(16px) saturate(140%);
+}
+
+.nexus-page-header {
+    background: #f4f4f6;
+    border-bottom: 1px solid #dedfe5;
+}
+
+.nexus-page-header h2 {
+    font-size: 1.5rem;
+    letter-spacing: -.025em;
+}
+
+.nexus-module-card {
+    border: 1px solid #e1e2e7;
+    border-radius: var(--nexus-radius);
+    box-shadow: var(--nexus-shadow);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.nexus-module-card:hover {
+    border-color: #b9c8e6;
+    box-shadow: var(--nexus-shadow-hover);
+}
+
+.nexus-workspace :is(a, button, input, select, summary):focus-visible {
+    outline: 2px solid var(--nexus-navy);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .nexus-navigation {
+        background: #fff;
+        backdrop-filter: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nexus-workspace :is(.ak-kpi, .ak-btn, .nexus-module-card) {
+        transition: none;
+        transform: none;
+    }
+}
+
+@media print {
+    .nexus-workspace {
+        background: #fff;
+    }
+}
+
+.nexus-toolbar-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    min-width: 2.625rem;
+    min-height: 2.625rem;
+    padding: 0 .65rem;
+    border-radius: 999px;
+    background: #e8e9ee;
+    color: #222630;
+}
+
+.nexus-toolbar-action:hover,
+.nexus-toolbar-action[aria-expanded="true"] {
+    background: #dce3f2;
+}
+
+.nexus-toolbar-primary {
+    padding-inline: .95rem;
+    background: var(--nexus-navy);
+    color: #fff;
+    font-size: .875rem;
+    font-weight: 600;
+}
+
+.nexus-toolbar-primary:hover {
+    background: var(--nexus-navy-hover);
+}

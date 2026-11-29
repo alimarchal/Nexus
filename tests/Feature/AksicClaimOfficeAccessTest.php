@@ -126,3 +126,19 @@ test('head office still sees every claim in full', function (): void {
     $claim = $this->actingAs($user)->get(route('aksic-claims.show', $this->claimBoth))->assertOk()->viewData('claim');
     expect($claim->items)->toHaveCount(2)->and((float) $claim->total_markup)->toBe(40.0);
 });
+
+test('clear filters removes the applied status and page from the claims list', function (): void {
+    $user = claimUser('head-office');
+
+    $response = $this->actingAs($user)->get(route('aksic-claims.index', [
+        'filter' => ['status' => 'Settled'],
+        'page' => 2,
+    ]));
+
+    $response->assertOk();
+    $document = new DOMDocument;
+    $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+    $clearLink = new DOMXPath($document)->evaluate('string(//a[normalize-space() = "Clear Filters"]/@href)');
+
+    expect($clearLink)->toBe(route('aksic-claims.index'));
+});

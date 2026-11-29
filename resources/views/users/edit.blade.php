@@ -288,12 +288,12 @@
                                     <legend class="px-1 text-xs font-bold uppercase tracking-wide text-black dark:text-gray-100">{{ $group['label'] }}</legend>
                                     <div class="space-y-1.5">
                                         @foreach ($group['permissions'] as $permission)
-                                            <label class="flex items-center justify-between gap-2 text-sm" x-show="matches(@js($permission->name))">
-                                                <span class="flex items-center gap-2">
+                                            <div class="flex items-center justify-between gap-2 text-sm" x-show="matches(@js($permission->name))">
+                                                <label class="flex items-center gap-2">
                                                     <input type="checkbox" name="permissions[]" value="{{ $permission->id }}" x-model="permissions"
                                                         class="size-4 rounded border-gray-500 text-blue-700 focus:ring-blue-600">
                                                     <span class="text-black dark:text-gray-100">{{ $permission->name }}</span>
-                                                </span>
+                                                </label>
                                                 <span class="flex shrink-0 items-center gap-1.5" x-show="inheritedIds().includes('{{ $permission->id }}')">
                                                     <span class="rounded px-1.5 text-[10px] font-semibold"
                                                         :class="denied.includes('{{ $permission->id }}') ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'" style="font-size:10px"
@@ -304,7 +304,7 @@
                                                         revoke
                                                     </label>
                                                 </span>
-                                            </label>
+                                            </div>
                                         @endforeach
                                     </div>
                                 </fieldset>

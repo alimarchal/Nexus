@@ -5,7 +5,7 @@
 ])
 
 <div class="{{ $maxWidth }} mx-auto mt-4 sm:px-6 lg:px-8 mb-4">
-    <div class="overflow-hidden bg-white shadow-xl dark:bg-gray-800 sm:rounded-lg" id="filters" style="display: none">
+    <div class="nexus-module-card bg-white dark:bg-gray-800" id="filters" @if (! request()->filled('filter')) hidden @endif>
         <div class="p-6">
             <form method="{{ $method }}" action="{{ $action }}">
                 @if ($method !== 'GET')
@@ -15,7 +15,14 @@
 
                 {{ $slot }}
 
-                <x-submit-button />
+                @if ($method === 'GET')
+                    <div class="mt-4 flex flex-wrap gap-2">
+                        <button type="submit" class="nexus-toolbar-action nexus-toolbar-primary">Apply Filters</button>
+                        <a href="{{ request()->fullUrlWithoutQuery(['filter', 'page']) }}" class="nexus-toolbar-action px-4 text-sm font-medium">Clear Filters</a>
+                    </div>
+                @else
+                    <x-submit-button />
+                @endif
             </form>
         </div>
     </div>
@@ -23,55 +30,28 @@
 
 @push('modals')
     <script>
-        (function () {
-            const targetDiv = document.getElementById('filters');
-            const btn = document.getElementById('toggle');
+        (() => {
+            const panel = document.getElementById('filters');
+            const button = document.getElementById('toggle');
 
-            if (!targetDiv || !btn) {
+            if (!panel || !button) {
                 return;
             }
 
-            function showFilters() {
-                targetDiv.style.display = 'block';
-                targetDiv.style.opacity = '0';
-                targetDiv.style.transform = 'translateY(-20px)';
-                setTimeout(() => {
-                    targetDiv.style.opacity = '1';
-                    targetDiv.style.transform = 'translateY(0)';
-                }, 10);
-            }
-
-            function hideFilters() {
-                targetDiv.style.opacity = '0';
-                targetDiv.style.transform = 'translateY(-20px)';
-                setTimeout(() => {
-                    targetDiv.style.display = 'none';
-                }, 300);
-            }
-
-            btn.onclick = function (event) {
-                event.stopPropagation();
-
-                if (targetDiv.style.display === 'none') {
-                    showFilters();
-                } else {
-                    hideFilters();
-                }
+            const setOpen = (open) => {
+                panel.hidden = !open;
+                button.setAttribute('aria-expanded', String(open));
             };
 
-            document.addEventListener('click', function (event) {
-                if (targetDiv.style.display === 'block' && !targetDiv.contains(event.target) && event.target !== btn) {
-                    hideFilters();
+            setOpen(!panel.hidden);
+            button.addEventListener('click', () => setOpen(panel.hidden));
+
+            panel.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && !event.defaultPrevented) {
+                    setOpen(false);
+                    button.focus();
                 }
             });
-
-            targetDiv.addEventListener('click', function (event) {
-                event.stopPropagation();
-            });
-
-            const style = document.createElement('style');
-            style.textContent = '#filters {transition: opacity 0.3s ease, transform 0.3s ease;}';
-            document.head.appendChild(style);
         })();
     </script>
 @endpush
