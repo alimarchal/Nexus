@@ -108,3 +108,31 @@ test('excel import, excel export and demo data stay hidden unless switched on in
         ->assertSee('Export to Excel')
         ->assertDontSee('demo cases');
 });
+
+test('quick dates replace the range while retaining the status and other list filters', function (): void {
+    $this->travelTo(now()->setDate(2026, 11, 29));
+    $response = $this->actingAs($this->user)->get(route('aksic.index', [
+        'filter' => ['schedule' => 'pending', 'quota' => 'Male', 'date_to' => '2026-11-10'],
+        'per_page' => 25,
+        'page' => 2,
+    ]));
+
+    $response->assertOk();
+    $document = new DOMDocument;
+    $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+    $links = new DOMXPath($document);
+    $todayUrl = $links->evaluate('string(//a[normalize-space() = "Today"]/@href)');
+    $allDatesUrl = $links->evaluate('string(//a[normalize-space() = "All dates"]/@href)');
+    $clearUrl = $links->evaluate('string(//a[normalize-space() = "Clear filters"]/@href)');
+
+    parse_str(parse_url($todayUrl, PHP_URL_QUERY) ?? '', $todayQuery);
+    parse_str(parse_url($allDatesUrl, PHP_URL_QUERY) ?? '', $allDatesQuery);
+    parse_str(parse_url($clearUrl, PHP_URL_QUERY) ?? '', $clearQuery);
+
+    expect($todayQuery)->toBe([
+        'filter' => ['schedule' => 'pending', 'quota' => 'Male', 'date_from' => '2026-11-29', 'date_to' => '2026-11-29'],
+        'per_page' => '25',
+    ]);
+    expect($allDatesQuery)->toBe(['filter' => ['schedule' => 'pending', 'quota' => 'Male'], 'per_page' => '25']);
+    expect($clearQuery)->toBe(['filter' => ['schedule' => 'pending'], 'per_page' => '25']);
+});
