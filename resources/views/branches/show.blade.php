@@ -4,12 +4,12 @@
 
 <x-app-layout>
     <x-slot name="header">
-        <div class="flex items-center justify-between">
-            <div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
                 <h2 class="text-xl font-semibold leading-tight text-gray-800 dark:text-gray-200">Branch: {{ $branch->code }} - {{ $branch->name }}</h2>
                 <p class="mt-1 text-xs text-gray-500">Settings → Branch → Branches</p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
                 @can('edit branches')
                     <a href="{{ route('branches.edit', $branch) }}" class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-widest text-gray-700 hover:bg-gray-50">Edit</a>
                 @endcan
@@ -38,20 +38,20 @@
                 @if ($branch->users->isEmpty())
                     <p class="text-sm text-gray-500">No user is posted to this branch.</p>
                 @else
-                    <table class="w-full text-sm">
+                    <table class="w-full table-fixed text-sm">
                         <thead><tr class="bg-gray-100 text-left"><th class="px-2 py-1">Name</th><th class="px-2 py-1">Email</th><th class="px-2 py-1">Role</th></tr></thead>
                         <tbody>
                             @foreach ($branch->users as $user)
                                 <tr class="border-b border-gray-100">
-                                    <td class="px-2 py-1">
+                                    <td class="break-words px-2 py-1">
                                         @can('view users')
                                             <a href="{{ route('users.show', $user) }}" class="font-semibold text-blue-800 hover:underline">{{ $user->name }}</a>
                                         @else
                                             {{ $user->name }}
                                         @endcan
                                     </td>
-                                    <td class="px-2 py-1">{{ $user->email }}</td>
-                                    <td class="px-2 py-1">{{ $user->roles->pluck('name')->implode(', ') ?: '—' }}</td>
+                                    <td class="break-words px-2 py-1">{{ $user->email }}</td>
+                                    <td class="break-words px-2 py-1">{{ $user->roles->pluck('name')->implode(', ') ?: '—' }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

@@ -46,6 +46,28 @@
     letter-spacing: -.025em;
 }
 
+@media (max-width: 767px) {
+    .nexus-page-header > div:has(> .float-right) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .75rem;
+    }
+
+    .nexus-page-header > div > .float-right {
+        float: none;
+        max-width: 100%;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        gap: .5rem;
+    }
+
+    .nexus-page-header > div > .float-right > .ml-2 {
+        margin-left: 0;
+    }
+}
+
 .nexus-module-card {
     border: 1px solid #e1e2e7;
     border-radius: var(--nexus-radius);

@@ -29,7 +29,7 @@
 
     @include('settings.partials.ui-style')
     <style>
-        .rl-grid { display: grid; gap: 20px; grid-template-columns: 1fr; }
+        .rl-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
         @media (min-width: 1024px) { .rl-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
         @media print { .rl-grid { display: block; } .uf-card { break-inside: avoid; box-shadow: none; margin-bottom: 12px; } }
     </style>
@@ -77,9 +77,9 @@
                                 @foreach ($module['groups'] as $group)
                                     <div style="margin-bottom:10px">
                                         <div style="font-size:13px; font-weight:700">{{ $group['label'] }} <span class="ak-muted">({{ $group['permissions']->count() }})</span></div>
-                                        <ul style="margin:4px 0 0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:4px 16px; font-size:13px">
+                                        <ul style="margin:4px 0 0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%, 230px), 1fr)); gap:4px 16px; font-size:13px">
                                             @foreach ($group['permissions'] as $permission)
-                                                <li>{{ $permission->name }}</li>
+                                                <li class="break-words">{{ $permission->name }}</li>
                                             @endforeach
                                         </ul>
                                     </div>
