@@ -166,7 +166,34 @@ test('each report has its own page, pdf and excel export', function (string $key
     ['disabled-transgender', '25/75 split not applicable'],
     ['grand-total', 'GRAND TOTAL &mdash; ALL CATEGORIES'],
     ['undisbursed-summary', 'ledger factor'],
+    ['principal-utilisation', 'PRINCIPAL (LENDING)'],
+    ['principal-category', 'PRINCIPAL (LENDING) — District-wise'],
+    ['principal-fresh-existing', 'PRINCIPAL (LENDING) — Fresh'],
+    ['consent-awaited', 'Consent-Awaited Cases'],
 ]);
+
+test('principal reports split the lending programme by district and count principal', function (): void {
+    config(['aksic.principal_programme_size' => 10000000]);
+
+    $report = test()->actingAs($this->user)
+        ->get(route(AksicReports::route('principal-utilisation'), ['filter' => ['as_on' => '30.11.2026']]))
+        ->assertOk()->assertSee('Prog Size (Tent)')
+        ->viewData('report');
+
+    // Programme Rs 10m over the budget of Rs 1m: North 60%, South 40%.
+    expect($report['totals']['quota'])->toEqualWithDelta(10000000, 1000)
+        ->and($report['regions'][0]['districts'][0]['quota'])->toEqualWithDelta(6000000, 1000);
+});
+
+test('consent-awaited cases are counted as utilised and listed separately when the switch is on', function (): void {
+    $without = markupReport($this->user);
+    config(['aksic.count_consent_awaited' => true]);
+    $with = markupReport($this->user, [], 'consent-awaited');
+
+    expect($with['awaiting']['cases'])->toBe(1)
+        ->and($with['totals']['utilised'])->toBeGreaterThan($without['totals']['utilised'])
+        ->and($with['totals']['undisbursed_cases'])->toBe($without['totals']['undisbursed_cases']);
+});
 
 test('each report needs its own permission', function (): void {
     $user = User::factory()->create();

@@ -237,6 +237,10 @@ class AksicExcelService
      */
     private function capError(AksicRule $rule, string $quota): ?string
     {
+        if (config('aksic.allow_over_quota')) {
+            return null;
+        }
+
         if (Aksic::query()->countsTowardQuota()->where('district_id', $rule->district_id)->count() + 1 > $rule->proposed_beneficiaries) {
             return "{$rule->district_name} quota is full (limit {$rule->proposed_beneficiaries} beneficiaries).";
         }
@@ -396,7 +400,7 @@ class AksicExcelService
             'application_no' => trim((string) $data['application_no']),
             'cnic' => trim((string) $data['cnic']),
             'name' => trim((string) $data['name']),
-            'father_name' => trim((string) $data['father_name']),
+            'father_name' => trim((string) $data['father_name']) ?: null,
             'phone' => $this->nullableString($data['phone']),
             'business_name' => $this->nullableString($data['business_name']),
             'business_type' => trim((string) $data['business_type']),
@@ -434,7 +438,7 @@ class AksicExcelService
             'application_no' => ['required', 'string', 'max:255', 'unique:aksics,application_no'],
             'cnic' => ['required', 'string', 'max:255', 'unique:aksics,cnic'],
             'name' => ['required', 'string', 'max:255'],
-            'father_name' => ['required', 'string', 'max:255'],
+            'father_name' => ['nullable', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:255'],
             'business_name' => ['nullable', 'string', 'max:255'],
             'business_type' => ['required', Rule::in(['Existing', 'New'])],

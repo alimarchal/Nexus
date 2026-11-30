@@ -6,7 +6,7 @@
         <p class="mk-note">No districts match these filters.</p>
     @else
         <section class="mk-section" id="report-{{ $number }}">
-            @include('reports.aksic-markup._report-'.$number)
+            @include('reports.aksic-markup._report-'.($definition['partial'] ?? $number), ['measure' => $definition['measure'] ?? 'markup'])
         </section>
     @endif
 </div>

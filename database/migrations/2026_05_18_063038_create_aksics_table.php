@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('aksics', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->string('name');
-            $table->string('father_name');
+            $table->string('father_name')->nullable();
             $table->string('cnic')->unique();
             $table->string('application_no')->unique();
             $table->date('cnic_issue_date')->nullable();

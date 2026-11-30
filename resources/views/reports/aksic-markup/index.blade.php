@@ -28,8 +28,6 @@
             html, body { background: #fff !important; }
             .mk-page { max-width: none !important; padding: 0 !important; margin: 0 !important; }
             .mk-card { border: 0 !important; box-shadow: none !important; padding: 0 !important; overflow: visible !important; }
-            table.mk-table { font-size: 8px !important; }
-            table.mk-table th, table.mk-table td { padding: 2px 3px !important; }
         }
     </style>
 

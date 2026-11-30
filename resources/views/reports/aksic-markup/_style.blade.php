@@ -22,10 +22,25 @@
     table.mk-table td.neg { color: #b91c1c; font-weight: 700; }
     .mk-section { margin-bottom: 18px; }
     .mk-break { page-break-before: always; }
+    /* Laser printer: black on white only, ruled tables, no fills or colours. */
     @media print {
-        @page { size: A4 landscape; margin: 8mm; }
-        table.mk-table thead th, table.mk-table tfoot td, table.mk-table tr.mk-subtotal td {
-            -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
-        }
+        @page { size: A4 landscape; margin: 10mm 8mm 12mm 8mm; @bottom-center { content: "Page " counter(page) " of " counter(pages); font: 8px Arial, sans-serif; color: #000; } }
+        html, body { background: #fff !important; color: #000 !important; }
+        .mk-report, .mk-report * { color: #000 !important; background: transparent !important; box-shadow: none !important; text-shadow: none !important; }
+        .mk-bank { font-size: 15px; letter-spacing: .02em; text-transform: uppercase; }
+        .mk-title { font-size: 12px; font-weight: 700; }
+        .mk-sub { font-size: 10px; }
+        .mk-bar { border-top: 1.5pt solid #000; border-bottom: .75pt solid #000; padding: 2px 0; font-size: 11px; text-transform: uppercase; }
+        table.mk-table { font-size: 9px; border-collapse: collapse; width: 100%; page-break-inside: auto; }
+        table.mk-table thead { display: table-header-group; }
+        table.mk-table tr { page-break-inside: avoid; }
+        table.mk-table th, table.mk-table td { border: .5pt solid #000; padding: 2px 4px; }
+        table.mk-table thead th { font-weight: 700; border-top: 1.5pt solid #000; border-bottom: 1pt solid #000; }
+        table.mk-table th.mk-caption { text-align: left; text-transform: uppercase; border-bottom: .5pt solid #000; }
+        table.mk-table tr.mk-subtotal td { font-weight: 700; border-top: 1pt solid #000; }
+        table.mk-table tfoot td { font-weight: 700; border-top: 1.5pt solid #000; border-bottom: 1.5pt solid #000; }
+        table.mk-table td.neg { font-weight: 700; text-decoration: underline; }
+        .mk-foot { font-size: 8px; border-top: .5pt solid #000; padding-top: 2px; }
+        .mk-section { margin-bottom: 8px; }
     }
 </style>

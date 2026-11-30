@@ -1,4 +1,4 @@
-@include('reports.aksic-markup._heading', ['number' => 3])
+@include('reports.aksic-markup._heading', ['number' => $number])
 @php
     $freshPct = $share($report['budget']?->new_business_percentage ?? 0);
     $existingPct = $share($report['budget']?->existing_business_percentage ?? 0);

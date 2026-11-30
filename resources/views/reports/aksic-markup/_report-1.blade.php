@@ -1,6 +1,10 @@
-@include('reports.aksic-markup._heading', ['number' => 1])
+@include('reports.aksic-markup._heading', ['number' => $number])
 <table class="mk-table mk-narrow mk-budget">
-    <tr><td><strong>Budget (Rs)</strong></td><td class="num"><strong>{{ $money($report['budget']?->total_amount ?? 0) }}</strong></td></tr>
+    @if (($measure ?? 'markup') === 'principal')
+        <tr><td><strong>Prog Size (Tent)</strong></td><td class="num"><strong>{{ $money(config('aksic.principal_programme_size')) }}</strong></td></tr>
+    @else
+        <tr><td><strong>Budget (Rs)</strong></td><td class="num"><strong>{{ $money($report['budget']?->total_amount ?? 0) }}</strong></td></tr>
+    @endif
 </table>
 <table class="mk-table">
     <thead>

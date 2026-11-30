@@ -42,7 +42,12 @@
         @media print {
             table.aksic-grid { font-size: 9.5px; }
             table.aksic-grid th, table.aksic-grid td { padding: 3px 5px; }
-            table.aksic-grid thead th, table.aksic-grid tfoot td, table.aksic-grid thead tr.group th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            /* Laser printer: black on white, ruled, no fills */
+            table.aksic-grid, table.aksic-grid * { color: #000 !important; background: #fff !important; box-shadow: none !important; }
+            table.aksic-grid th, table.aksic-grid td { border: .5pt solid #000 !important; }
+            table.aksic-grid thead th { font-weight: 700; border-top: 1.5pt solid #000 !important; border-bottom: 1pt solid #000 !important; }
+            table.aksic-grid tfoot td { font-weight: 700; border-top: 1.5pt solid #000 !important; border-bottom: 1.5pt solid #000 !important; }
+            table.aksic-grid a { text-decoration: none; }
             table.aksic-grid thead { display: table-header-group; }
             table.aksic-grid tr { break-inside: avoid; }
             .aksic-scroll { max-height: none; overflow: visible; border: 0; }

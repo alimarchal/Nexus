@@ -42,7 +42,7 @@ class StoreAksicRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'father_name' => ['required', 'string', 'max:255'],
+            'father_name' => ['nullable', 'string', 'max:255'],
             'cnic' => ['required', 'string', 'max:255', 'unique:aksics,cnic'],
             'application_no' => ['required', 'string', 'max:255', 'unique:aksics,application_no'],
             'cnic_issue_date' => ['nullable', 'date'],
@@ -124,6 +124,10 @@ class StoreAksicRequest extends FormRequest
             if (! $this->filled('site_visit_date')) {
                 $validator->errors()->add('site_visit_date', 'Site visit date is required before approving AKSIC loan.');
             }
+        }
+
+        if (config('aksic.allow_over_quota')) {
+            return;
         }
 
         $districtUsage = Aksic::query()

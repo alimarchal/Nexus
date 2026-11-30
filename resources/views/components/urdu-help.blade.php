@@ -6,7 +6,7 @@
            steps: list of Urdu strings (the daily way, in order)
            tips:  list of Urdu strings (things to remember)
 --}}
-@props(['title', 'what', 'steps' => [], 'tips' => []])
+@props(['title', 'what', 'steps' => [], 'tips' => [], 'guide' => null])
 
 @once
     @push('header')
@@ -45,7 +45,12 @@
                     <h3 id="uh-title">Help: {{ $title }}</h3>
                     <p>How this screen works, in Urdu</p>
                 </div>
-                <button type="button" class="uh-close" x-ref="close" @click="open = false">Close</button>
+                <div style="display:flex;gap:8px">
+                    @if ($guide)
+                        <a href="{{ $guide }}" class="uh-close" style="text-decoration:none">Full guide</a>
+                    @endif
+                    <button type="button" class="uh-close" x-ref="close" @click="open = false">Close</button>
+                </div>
             </div>
             <div class="uh-body">
                 <div class="uh" lang="ur" dir="rtl">

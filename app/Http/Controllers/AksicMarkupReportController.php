@@ -115,7 +115,7 @@ class AksicMarkupReportController extends Controller
             'key' => $key,
             'definition' => $definition,
             'number' => $definition['number'],
-            'report' => $this->reports->build($user, $asOn, $filters),
+            'report' => $this->reports->build($user, $asOn, $filters, $definition['measure'] ?? 'markup'),
             'asOn' => $asOn,
             'filters' => $filters,
             'allowedFilters' => $allowed,
