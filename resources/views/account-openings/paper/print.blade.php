@@ -14,6 +14,8 @@
         table { width: 100%; border-collapse: collapse; }
         th, td { border: 1px solid #000; padding: 3px 5px; text-align: left; }
         .paper-section { page-break-inside: avoid; }
+        .paper-section figure { display: inline-block; vertical-align: top; width: 30%; margin: 0 2% 8px 0; }
+        .paper-section figure img { display: block; max-height: 96px; max-width: 100%; object-fit: contain; }
         @media print { .no-print { display: none; } body { margin: 0; } }
     </style>
 </head>
