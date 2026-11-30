@@ -1,5 +1,7 @@
 @include('reports.aksic-markup._heading', ['number' => 1])
-<p class="mk-note">Total mark-up budget (Rs): <strong>{{ $money($report['budget']?->total_amount ?? 0) }}</strong></p>
+<table class="mk-table mk-narrow mk-budget">
+    <tr><td><strong>Budget (Rs)</strong></td><td class="num"><strong>{{ $money($report['budget']?->total_amount ?? 0) }}</strong></td></tr>
+</table>
 <table class="mk-table">
     <thead>
         <tr>
@@ -22,7 +24,7 @@
             @endforeach
             @php $t = $region['totals']; @endphp
             <tr class="mk-subtotal">
-                <td colspan="2">{{ $region['name'] }} Region Total</td>
+                <td colspan="2">{{ $region['name'] }} Region</td>
                 <td class="num">{{ $pct($t['population_percentage']) }}</td>
                 <td class="num">{{ $money($t['quota']) }}</td>
                 <td class="num">{{ $money($t['utilised']) }}</td>
@@ -34,7 +36,7 @@
     <tfoot>
         @php $t = $report['totals']; @endphp
         <tr>
-            <td colspan="2">Grand Total</td>
+            <td colspan="2">GRAND TOTAL</td>
             <td class="num">{{ $pct($t['population_percentage']) }}</td>
             <td class="num">{{ $money($t['quota']) }}</td>
             <td class="num">{{ $money($t['utilised']) }}</td>
@@ -43,3 +45,4 @@
         </tr>
     </tfoot>
 </table>
+<p class="mk-foot">Population share per the district rules (total {{ $pct($report['totals']['population_percentage']) }}). Quota = the district's allocation in the active mark-up budget. Utilised = disbursed + pipeline. District quotas by borrower domicile. Category detail in report 2.</p>

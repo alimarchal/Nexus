@@ -32,7 +32,7 @@ class AksicMarkupReportController extends Controller implements HasMiddleware
         2 => 'District-wise Quota vs Utilisation by Category',
         3 => 'Fresh (75%) vs Existing (25%) Business as per MOU',
         4 => 'Disabled (2%) & Transgender (2%)',
-        5 => 'Grand Total - All Categories',
+        5 => 'Grand Total, All Categories',
         6 => 'Undisbursed Summary, Utilisation and Average Rate of Return',
     ];
 
@@ -110,7 +110,8 @@ class AksicMarkupReportController extends Controller implements HasMiddleware
             'categories' => AksicMarkupReportService::CATEGORIES,
             'money' => fn (float|int $value): string => number_format(round((float) $value)),
             'pct' => fn (float|int $value): string => number_format((float) $value, 2).'%',
-            'rate' => fn (float|int $used, float|int $quota): string => $quota > 0 ? number_format($used / $quota * 100, 2).'%' : '—',
+            'rate' => fn (float|int $used, float|int $quota, int $decimals = 2): string => $quota > 0 ? number_format($used / $quota * 100, $decimals).'%' : '—',
+            'share' => fn (float|int $value): string => rtrim(rtrim(number_format((float) $value, 2), '0'), '.').'%',
         ];
     }
 }

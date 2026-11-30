@@ -6,7 +6,6 @@ use App\Models\Branch;
 use App\Models\District;
 use App\Models\Region;
 use App\Models\User;
-use App\Services\AksicAmortizationScheduleGenerator;
 use App\Services\AksicBudgetService;
 use Spatie\Permission\Models\Permission;
 
@@ -52,14 +51,15 @@ beforeEach(function (): void {
     $case('north', ['quota' => 'Male', 'business_type' => 'Existing', 'status' => 'Approved', 'disbursement_date' => '2026-06-10', 'total_interest' => 20000]);
     $case('south', ['quota' => 'Female', 'business_type' => 'Existing', 'status' => 'Approved', 'disbursement_date' => '2026-07-01', 'total_interest' => 50000]);
     $case('south', ['quota' => 'Disabled', 'business_type' => 'New', 'status' => 'Approved', 'disbursement_date' => '2026-07-01', 'total_interest' => 4000]);
-    // Pipeline: consent received, not disbursed -> projected from the report date.
+    // Pipeline: consent received, not disbursed -> principal x rate x ledger factor.
     $case('south', ['quota' => 'Female', 'business_type' => 'New', 'disbursement_date' => null, 'consent_entry' => 'Yes', 'consent_date' => '2026-11-01',
         'principal_amount' => 500000, 'tenure' => 36, 'kibor_rate' => 11, 'spread_rate' => 2]);
     // Neither disbursed nor consented -> not utilised.
     $case('north', ['quota' => 'Male', 'business_type' => 'New', 'disbursement_date' => null, 'consent_entry' => 'No', 'total_interest' => null]);
 
-    $this->pipelineMarkup = (float) collect(app(AksicAmortizationScheduleGenerator::class)
-        ->generate('500000', 36, '2026-11-30', '11', '2'))->sum('total_interest');
+    // Ledger factor = disbursed ledger mark-up / sum(principal x rate): 374,000 / (4 x 1,000,000 x 14.04%).
+    $this->ledgerFactor = 374000 / (4 * 1000000 * 0.1404);
+    $this->pipelineMarkup = 500000 * 0.13 * $this->ledgerFactor;
 
     $this->user = User::factory()->create();
     $this->user->givePermissionTo(['view reports', 'view all aksic cases']);
@@ -117,6 +117,8 @@ test('undisbursed summary splits principal and rates', function (): void {
         ->and($summary['disbursed']['cases'])->toBe(4)
         ->and($summary['undisbursed']['principal'])->toEqualWithDelta(500000, 0.01)
         ->and($summary['undisbursed']['rate'])->toEqualWithDelta(13.0, 0.0001)
+        ->and($summary['ledger_factor'])->toEqualWithDelta($this->ledgerFactor, 0.000001)
+        ->and($summary['undisbursed']['markup'])->toEqualWithDelta($this->pipelineMarkup, 0.01)
         ->and($summary['total']['principal'])->toEqualWithDelta($summary['disbursed']['principal'] + 500000, 0.01);
 });
 
@@ -133,9 +135,12 @@ test('region office sees only its own region', function (): void {
 
     $report = markupReport($regionUser);
 
+    // The ledger factor comes from the cases the user can see: 54,000 / (2 x 1,000,000 x 14.04%).
+    $pipelineMarkup = 500000 * 0.13 * 54000 / (2 * 1000000 * 0.1404);
+
     expect($report['regions'])->toHaveCount(1)
         ->and($report['regions'][0]['name'])->toBe('South')
-        ->and($report['totals']['utilised'])->toEqualWithDelta(54000 + $this->pipelineMarkup, 0.01);
+        ->and($report['totals']['utilised'])->toEqualWithDelta(54000 + $pipelineMarkup, 0.01);
 });
 
 test('report page, pdf and excel exports render', function (): void {
@@ -143,8 +148,9 @@ test('report page, pdf and excel exports render', function (): void {
         ->assertOk()
         ->assertSee('Position as on 30.11.2026')
         ->assertSee('Amounts in Rupees')
-        ->assertSee('North Region Total')
-        ->assertSee('AJ&amp;K Grand Total by Category', false);
+        ->assertSee('NORTH REGION — TOTAL BY CATEGORY')
+        ->assertSee('AJ&amp;K — GRAND TOTAL BY CATEGORY', false)
+        ->assertSee('ledger factor');
 
     $this->actingAs($this->user)->get(route('reports.aksic-markup.export', ['format' => 'pdf', 'report' => 1]))
         ->assertOk()->assertHeader('content-type', 'application/pdf');

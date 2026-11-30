@@ -27,9 +27,10 @@ use Illuminate\Support\Collection;
  *                                 date but not yet disbursed.
  *   Disbursed mark-up   = the case's ledger (amortisation schedule) total when it
  *                         is approved; otherwise the same schedule is projected.
- *   Undisbursed mark-up = the schedule projected from the report date at the
- *                         case's own rate (KIBOR + spread); a case with no KIBOR
- *                         recorded uses the latest recorded KIBOR + 2%.
+ *   Undisbursed mark-up = principal x the case's rate (KIBOR + spread; latest
+ *                         recorded KIBOR + 2% when the case has none) x the
+ *                         ledger factor = disbursed ledger mark-up / sum of
+ *                         disbursed principal x rate (as in the reference pack).
  */
 class AksicMarkupReportService
 {
@@ -48,6 +49,9 @@ class AksicMarkupReportService
     /** Spread used when a case carries no rate of its own (issue #236: latest KIBOR + 2%). */
     public const FALLBACK_SPREAD = 2.0;
 
+    /** Ledger factor of the last build (null = no disbursed ledger to derive it from). */
+    private ?float $ledgerFactor = null;
+
     public function __construct(private readonly AksicAmortizationScheduleGenerator $schedules) {}
 
     /**
@@ -59,7 +63,7 @@ class AksicMarkupReportService
         $asOnDate = $asOn->toDateString();
 
         if (! $budget) {
-            return ['budget' => null, 'as_on' => $asOn, 'regions' => [], 'totals' => $this->emptyFigures(), 'undisbursed' => $this->emptyUndisbursed(), 'cases' => []];
+            return ['budget' => null, 'as_on' => $asOn, 'regions' => [], 'totals' => $this->emptyFigures(), 'undisbursed' => $this->emptyUndisbursed(), 'cases' => 0];
         }
 
         $allocations = $this->allocations($budget, $user);
@@ -146,15 +150,13 @@ class AksicMarkupReportService
 
         OfficeAccess::scope($query, $user);
 
-        return $query->lazy(500)->map(function (Aksic $aksic) use ($asOnDate, $latestKibor): array {
+        $cases = $query->lazy(500)->map(function (Aksic $aksic) use ($asOnDate, $latestKibor): array {
             $disbursed = $aksic->disbursement_date !== null && $aksic->disbursement_date->toDateString() <= $asOnDate;
             [$kibor, $spread] = $aksic->kibor_rate !== null
                 ? [(float) $aksic->kibor_rate, (float) ($aksic->spread_rate ?? 0)]
                 : [$latestKibor, self::FALLBACK_SPREAD];
 
-            $markup = $disbursed && $aksic->status === 'Approved' && $aksic->total_interest !== null
-                ? (float) $aksic->total_interest
-                : $this->projectedMarkup($aksic, $disbursed ? $aksic->disbursement_date->toDateString() : $asOnDate, $kibor, $spread);
+            $hasLedger = $disbursed && $aksic->status === 'Approved' && $aksic->total_interest !== null;
 
             return [
                 'district_id' => (int) $aksic->district_id,
@@ -163,9 +165,44 @@ class AksicMarkupReportService
                 'disbursed' => $disbursed,
                 'principal' => (float) $aksic->principal_amount,
                 'rate' => round($kibor + $spread, 6),
-                'markup' => $markup,
+                'markup' => match (true) {
+                    $hasLedger => (float) $aksic->total_interest,
+                    $disbursed => $this->projectedMarkup($aksic, $aksic->disbursement_date->toDateString(), $kibor, $spread),
+                    default => null,
+                },
+                'aksic' => $disbursed ? null : $aksic,
+                'kibor' => $kibor,
+                'spread' => $spread,
             ];
         })->collect();
+
+        $this->ledgerFactor = $this->ledgerFactor($cases->where('disbursed', true));
+
+        // Undisbursed: principal x rate x ledger factor (the reference's estimate);
+        // the schedule projection only when there is no disbursed ledger to derive it from.
+        return $cases->map(function (array $case) use ($asOnDate): array {
+            if ($case['markup'] === null) {
+                $case['markup'] = $this->ledgerFactor !== null
+                    ? $case['principal'] * $case['rate'] / 100 * $this->ledgerFactor
+                    : $this->projectedMarkup($case['aksic'], $asOnDate, $case['kibor'], $case['spread']);
+            }
+            unset($case['aksic'], $case['kibor'], $case['spread']);
+
+            return $case;
+        });
+    }
+
+    /**
+     * Lifetime mark-up per rupee of principal per unit of annual rate, from the
+     * disbursed cases' ledgers: sum(mark-up) / sum(principal x rate).
+     *
+     * @param  Collection<int, array<string, mixed>>  $disbursed
+     */
+    private function ledgerFactor(Collection $disbursed): ?float
+    {
+        $base = (float) $disbursed->sum(fn (array $c): float => $c['principal'] * $c['rate'] / 100);
+
+        return $base > 0 ? (float) $disbursed->sum('markup') / $base : null;
     }
 
     private function projectedMarkup(Aksic $aksic, string $fromDate, float $kibor, float $spread): float
@@ -292,6 +329,7 @@ class AksicMarkupReportService
             'total' => $row($cases),
             'disbursed_rate_min' => $disbursed->isEmpty() ? null : (float) $disbursed->min('rate'),
             'disbursed_rate_max' => $disbursed->isEmpty() ? null : (float) $disbursed->max('rate'),
+            'ledger_factor' => $this->ledgerFactor,
         ];
     }
 
