@@ -1,0 +1,305 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Aksic;
+use App\Models\AksicBudget;
+use App\Models\AksicBudgetAllocation;
+use App\Models\AksicRule;
+use App\Models\Branch;
+use App\Models\User;
+use App\Support\OfficeAccess;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
+
+/**
+ * AKSIC Mark-up Quota & Utilisation report pack (issue #236), built live from
+ * the active markup budget and the cases.
+ *
+ *   District quota  = the district's allocation in the active budget
+ *                     (budget x population share, as kept on the budget page).
+ *   Category quota  = district quota x the district rule's category share
+ *                     (Male / Female / Disabled / Transgender).
+ *   Fresh/Existing  = category quota x the budget's New / Existing business share.
+ *   Utilised        = mark-up of disbursed + pipeline cases as on the report date:
+ *                     disbursed = disbursement date on or before the date;
+ *                     pipeline  = consent received (consent entry "Yes") by the
+ *                                 date but not yet disbursed.
+ *   Disbursed mark-up   = the case's ledger (amortisation schedule) total when it
+ *                         is approved; otherwise the same schedule is projected.
+ *   Undisbursed mark-up = the schedule projected from the report date at the
+ *                         case's own rate (KIBOR + spread); a case with no KIBOR
+ *                         recorded uses the latest recorded KIBOR + 2%.
+ */
+class AksicMarkupReportService
+{
+    /**
+     * Report categories: key => [label, rule column].
+     *
+     * @var array<string, array{0: string, 1: string}>
+     */
+    public const CATEGORIES = [
+        'male' => ['Male', 'male_percentage'],
+        'female' => ['Female', 'female_percentage'],
+        'special' => ['Disabled', 'special_person_percentage'],
+        'transgender' => ['Transgender', 'transgender_percentage'],
+    ];
+
+    /** Spread used when a case carries no rate of its own (issue #236: latest KIBOR + 2%). */
+    public const FALLBACK_SPREAD = 2.0;
+
+    public function __construct(private readonly AksicAmortizationScheduleGenerator $schedules) {}
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function build(?User $user, CarbonInterface $asOn): array
+    {
+        $budget = AksicBudget::active();
+        $asOnDate = $asOn->toDateString();
+
+        if (! $budget) {
+            return ['budget' => null, 'as_on' => $asOn, 'regions' => [], 'totals' => $this->emptyFigures(), 'undisbursed' => $this->emptyUndisbursed(), 'cases' => []];
+        }
+
+        $allocations = $this->allocations($budget, $user);
+        $cases = $this->cases($user, $asOnDate, $allocations->pluck('district_id')->all());
+
+        $districts = $allocations->map(fn (AksicBudgetAllocation $allocation): array => $this->districtFigures(
+            $allocation,
+            $budget,
+            $cases->where('district_id', (int) $allocation->district_id),
+        ));
+
+        $regions = $districts
+            ->groupBy('region_id')
+            ->sortKeys()
+            ->map(fn (Collection $rows): array => [
+                'name' => $rows->first()['region'],
+                'districts' => $rows->values()->all(),
+                'totals' => $this->sumFigures($rows),
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'budget' => $budget,
+            'as_on' => $asOn,
+            'regions' => $regions,
+            'totals' => $this->sumFigures($districts),
+            'undisbursed' => $this->undisbursedSummary($cases),
+            'cases' => $cases->count(),
+        ];
+    }
+
+    /**
+     * Allocations of the active budget the user may see, ordered region then district.
+     *
+     * @return Collection<int, AksicBudgetAllocation>
+     */
+    private function allocations(AksicBudget $budget, ?User $user): Collection
+    {
+        $regionId = $this->limitedRegionId($user);
+
+        return $budget->allocations()
+            ->with(['district.region', 'rule'])
+            ->get()
+            ->filter(fn (AksicBudgetAllocation $a): bool => $regionId === null || (int) $a->district?->region_id === $regionId)
+            ->sortBy(fn (AksicBudgetAllocation $a): string => sprintf('%06d-%06d', (int) $a->district?->region_id, (int) $a->district_id))
+            ->values();
+    }
+
+    /**
+     * Region a non bank-wide user is limited to (null = all regions, 0 = none).
+     */
+    private function limitedRegionId(?User $user): ?int
+    {
+        if (OfficeAccess::seesAll($user)) {
+            return null;
+        }
+
+        $regionId = $user?->region_id ?: Branch::query()->whereKey($user?->branch_id)->value('region_id');
+
+        return (int) $regionId;
+    }
+
+    /**
+     * Disbursed and pipeline cases as on the date, each with its mark-up.
+     *
+     * @param  array<int, int|string>  $districtIds
+     * @return Collection<int, array{district_id: int, category: string, nature: ?string, disbursed: bool, principal: float, rate: float, markup: float}>
+     */
+    private function cases(?User $user, string $asOnDate, array $districtIds): Collection
+    {
+        $latestKibor = (float) Aksic::query()->whereNotNull('kibor_rate')
+            ->orderByDesc('disbursement_date')->orderByDesc('created_at')->value('kibor_rate');
+
+        $query = Aksic::query()
+            ->whereIn('district_id', $districtIds)
+            ->where(fn ($q) => $q
+                ->where(fn ($d) => $d->whereNotNull('disbursement_date')->whereDate('disbursement_date', '<=', $asOnDate))
+                ->orWhere(fn ($p) => $p
+                    ->where('consent_entry', 'Yes')
+                    ->where(fn ($c) => $c->whereNull('consent_date')->orWhereDate('consent_date', '<=', $asOnDate))))
+            ->select(['id', 'district_id', 'quota', 'business_type', 'status', 'principal_amount', 'tenure',
+                'disbursement_date', 'kibor_rate', 'spread_rate', 'total_interest']);
+
+        OfficeAccess::scope($query, $user);
+
+        return $query->lazy(500)->map(function (Aksic $aksic) use ($asOnDate, $latestKibor): array {
+            $disbursed = $aksic->disbursement_date !== null && $aksic->disbursement_date->toDateString() <= $asOnDate;
+            [$kibor, $spread] = $aksic->kibor_rate !== null
+                ? [(float) $aksic->kibor_rate, (float) ($aksic->spread_rate ?? 0)]
+                : [$latestKibor, self::FALLBACK_SPREAD];
+
+            $markup = $disbursed && $aksic->status === 'Approved' && $aksic->total_interest !== null
+                ? (float) $aksic->total_interest
+                : $this->projectedMarkup($aksic, $disbursed ? $aksic->disbursement_date->toDateString() : $asOnDate, $kibor, $spread);
+
+            return [
+                'district_id' => (int) $aksic->district_id,
+                'category' => AksicBudgetService::genderKey($aksic->quota),
+                'nature' => AksicBudgetService::natureKey($aksic->business_type),
+                'disbursed' => $disbursed,
+                'principal' => (float) $aksic->principal_amount,
+                'rate' => round($kibor + $spread, 6),
+                'markup' => $markup,
+            ];
+        })->collect();
+    }
+
+    private function projectedMarkup(Aksic $aksic, string $fromDate, float $kibor, float $spread): float
+    {
+        if ((float) $aksic->principal_amount <= 0 || (int) $aksic->tenure <= 0) {
+            return 0.0;
+        }
+
+        return (float) collect($this->schedules->generate(
+            (string) $aksic->principal_amount,
+            (int) $aksic->tenure,
+            $fromDate,
+            (string) $kibor,
+            (string) $spread,
+        ))->sum('total_interest');
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $cases
+     * @return array<string, mixed>
+     */
+    private function districtFigures(AksicBudgetAllocation $allocation, AksicBudget $budget, Collection $cases): array
+    {
+        $rule = $allocation->rule ?? AksicRule::query()->where('district_id', $allocation->district_id)->first();
+        $quota = (float) $allocation->allocated_amount;
+        $freshShare = (float) $budget->new_business_percentage / 100;
+        $existingShare = (float) $budget->existing_business_percentage / 100;
+
+        $categories = [];
+        foreach (self::CATEGORIES as $key => [, $column]) {
+            $share = (float) ($rule?->{$column} ?? 0);
+            $categoryQuota = $quota * $share / 100;
+            $inCategory = $cases->where('category', $key);
+
+            $categories[$key] = [
+                'share' => $share,
+                'quota' => $categoryQuota,
+                'utilised' => (float) $inCategory->sum('markup'),
+                'fresh_quota' => $categoryQuota * $freshShare,
+                'fresh_utilised' => (float) $inCategory->where('nature', 'new')->sum('markup'),
+                'existing_quota' => $categoryQuota * $existingShare,
+                'existing_utilised' => (float) $inCategory->where('nature', 'existing')->sum('markup'),
+            ];
+        }
+
+        return [
+            'region_id' => (int) $allocation->district?->region_id,
+            'region' => $allocation->district?->region?->name ?? '—',
+            'district_id' => (int) $allocation->district_id,
+            'district' => $allocation->district?->name ?? $rule?->district_name ?? '—',
+            'population_percentage' => (float) ($rule?->population_percentage ?? 0),
+            'quota' => $quota,
+            'utilised' => (float) $cases->sum('markup'),
+            'categories' => $categories,
+            'undisbursed_cases' => $cases->where('disbursed', false)->count(),
+            'undisbursed_amount' => (float) $cases->where('disbursed', false)->sum('principal'),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $rows
+     * @return array<string, mixed>
+     */
+    private function sumFigures(Collection $rows): array
+    {
+        $totals = $this->emptyFigures();
+        foreach ($rows as $row) {
+            foreach (['population_percentage', 'quota', 'utilised', 'undisbursed_cases', 'undisbursed_amount'] as $field) {
+                $totals[$field] += $row[$field];
+            }
+            foreach ($row['categories'] as $key => $figures) {
+                foreach ($figures as $field => $value) {
+                    if ($field !== 'share') {
+                        $totals['categories'][$key][$field] += $value;
+                    }
+                }
+            }
+        }
+
+        foreach ($totals['categories'] as $key => $figures) {
+            $totals['categories'][$key]['share'] = $totals['quota'] > 0 ? $figures['quota'] / $totals['quota'] * 100 : 0.0;
+        }
+
+        return $totals;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function emptyFigures(): array
+    {
+        $category = ['share' => 0.0, 'quota' => 0.0, 'utilised' => 0.0, 'fresh_quota' => 0.0, 'fresh_utilised' => 0.0, 'existing_quota' => 0.0, 'existing_utilised' => 0.0];
+
+        return [
+            'population_percentage' => 0.0,
+            'quota' => 0.0,
+            'utilised' => 0.0,
+            'categories' => array_map(fn () => $category, self::CATEGORIES),
+            'undisbursed_cases' => 0,
+            'undisbursed_amount' => 0.0,
+        ];
+    }
+
+    /**
+     * Parts B and C of report 6: principal utilisation and average rate of return.
+     *
+     * @param  Collection<int, array<string, mixed>>  $cases
+     * @return array<string, mixed>
+     */
+    private function undisbursedSummary(Collection $cases): array
+    {
+        $row = fn (Collection $set): array => [
+            'cases' => $set->count(),
+            'principal' => (float) $set->sum('principal'),
+            'markup' => (float) $set->sum('markup'),
+            'rate' => $set->sum('principal') > 0 ? (float) $set->sum(fn ($c) => $c['principal'] * $c['rate']) / (float) $set->sum('principal') : 0.0,
+        ];
+
+        $disbursed = $cases->where('disbursed', true);
+
+        return [
+            'disbursed' => $row($disbursed),
+            'undisbursed' => $row($cases->where('disbursed', false)),
+            'total' => $row($cases),
+            'disbursed_rate_min' => $disbursed->isEmpty() ? null : (float) $disbursed->min('rate'),
+            'disbursed_rate_max' => $disbursed->isEmpty() ? null : (float) $disbursed->max('rate'),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function emptyUndisbursed(): array
+    {
+        return $this->undisbursedSummary(collect());
+    }
+}
