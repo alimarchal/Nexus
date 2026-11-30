@@ -1,6 +1,7 @@
 /.phpunit.cache
 /node_modules
-# TEMPORARY: public/build and /vendor are committed for the server deploy; ignore them again afterwards.
+/public/build
+/vendor
 /public/hot
 /public/storage
 /storage/*.key
