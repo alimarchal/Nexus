@@ -76,7 +76,9 @@ class UpdateAksicRequest extends FormRequest
             'tehsil_name' => ['nullable', 'string', 'max:255'],
             'principal_amount' => ['required', 'numeric', 'gt:0'],
             'tenure' => ['required', 'integer', 'min:1', 'max:600'],
-            'disbursement_date' => ['nullable', 'date'],
+            // Blank = not disbursed, but only until a schedule exists: a scheduled
+            // (approved) case must keep its date so it stays consistent with claims.
+            'disbursement_date' => [Rule::requiredIf(fn (): bool => (bool) $this->route('aksic')?->amortizations()->exists()), 'nullable', 'date'],
             'site_visit_completed' => ['required', 'boolean'],
             'site_visit_date' => ['nullable', 'date'],
             'consent_entry' => ['nullable', Rule::in(['Yes', 'No'])],

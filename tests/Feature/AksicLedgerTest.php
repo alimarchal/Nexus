@@ -251,3 +251,13 @@ test('ledger can be printed and exported', function (): void {
     $csv = $this->get(route('aksic-ledger.export', $aksic))->assertOk()->streamedContent();
     expect($csv)->toContain('Principal Balance')->toContain('Instalment 3');
 });
+
+test('a case without a disbursement date is never claimed', function (): void {
+    $notDisbursed = ledgerCase($this->branchA);
+    $notDisbursed->forceFill(['disbursement_date' => null])->saveQuietly();
+    $disbursed = ledgerCase($this->branchA);
+
+    $claim = lodgeClaim($this->headOffice, '01.01.2026', '31.03.2026');
+
+    expect($claim->items->pluck('aksic_id')->all())->toBe([$disbursed->id]);
+});

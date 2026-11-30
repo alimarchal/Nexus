@@ -572,3 +572,35 @@ test('import takes blank site visit columns as a visit on the consent date', fun
 
     expect(Aksic::where('application_no', 'AKSIC-SV-003')->firstOrFail()->site_visit_completed)->toBeFalse();
 });
+
+test('a case without a disbursement date still counts toward the district quota', function (): void {
+    AksicRule::where('district_id', $this->district->id)->update(['proposed_beneficiaries' => 1]);
+    Aksic::factory()->create(['district_id' => $this->district->id, 'disbursement_date' => null, 'status' => 'Pending']);
+
+    $this->actingAs($this->user)->post(route('aksic.import'), [
+        'file' => aksicImportFile([[
+            'AKSIC-Q-001', '88888-8888888-8', 'Imported Applicant', 'Imported Father', '03002222222', 'Imported Business', 'New', 'Male', '',
+            '', $this->district->name, $this->branch->code, 1000000, 60, '02.06.2026', 12, 2.04, 14.04,
+            'Yes', '20.05.2026', '', '', '', '', '', '',
+        ]]),
+    ]);
+
+    expect(Aksic::where('application_no', 'AKSIC-Q-001')->exists())->toBeFalse();
+    expect(collect(session('import_errors'))->implode(' '))->toContain('quota is full');
+});
+
+test('the disbursement date cannot be cleared once the schedule exists', function (): void {
+    $this->user->assignRole(Role::firstOrCreate(['name' => 'super-admin']));
+    $aksic = Aksic::create(array_merge(aksicPayload($this->district->id), ['status' => 'Approved']));
+    $aksic->amortizations()->create([
+        'installment_no' => 1, 'period_start_date' => '2026-05-11', 'due_date' => '2026-05-31', 'days' => 20,
+        'principal_amount_os' => 1000000, 'installment_per_month' => 0, 'product' => 0, 'interest_rate_per_month' => 0,
+        'total_interest' => 100, 'total_rate' => 14.04, 'total_installment' => 100, 'principal_balance_after_installment' => 1000000,
+    ]);
+
+    $this->actingAs($this->user)
+        ->put(route('aksic.update', $aksic), array_merge(aksicPayload($this->district->id), ['disbursement_date' => '']))
+        ->assertSessionHasErrors('disbursement_date');
+
+    expect($aksic->fresh()->disbursement_date->toDateString())->toBe('2026-05-11');
+});

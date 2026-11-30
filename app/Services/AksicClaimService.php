@@ -37,6 +37,8 @@ class AksicClaimService
 
         $loans = Aksic::query()
             ->where('status', 'Approved')
+            // No disbursement date = not disbursed: counted in the quota, never claimed.
+            ->whereNotNull('disbursement_date')
             ->whereHas('amortizations', fn ($q) => $this->dueWithin($q, $from, $to)->unclaimed())
             ->when($filters['district_id'] ?? null, fn ($q, $id) => $q->where('district_id', $id))
             ->when($filters['branch_id'] ?? null, fn ($q, $id) => $q->where('branch_id', $id))
