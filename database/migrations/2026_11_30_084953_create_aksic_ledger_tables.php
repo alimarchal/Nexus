@@ -39,8 +39,8 @@ return new class extends Migration
             $table->decimal('markup_amount', 20, 6);
             $table->timestamps();
 
-            $table->unique(['aksic_claim_item_id', 'installment_no']);
-            $table->index(['aksic_id', 'installment_no']);
+            $table->unique(['aksic_claim_item_id', 'installment_no'], 'aksic_claim_inst_item_installment_unique');
+            $table->index(['aksic_id', 'installment_no'], 'aksic_claim_inst_aksic_installment_index');
         });
 
         Schema::create('aksic_repayments', function (Blueprint $table) {
