@@ -10,3 +10,6 @@
 CHANGELOG.md export-ignore
 .styleci.yml export-ignore
 graphify-out/graph.json merge=graphify
+
+# Committed vendor/ must stay byte-for-byte as Composer installed it
+/vendor/** -text
