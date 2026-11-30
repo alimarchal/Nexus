@@ -157,6 +157,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     Route::get('product/aksic-template', [AksicController::class, 'downloadTemplate'])->name('aksic.template');
     Route::post('product/aksic-import', [AksicController::class, 'import'])->name('aksic.import');
     Route::post('product/aksic/{aksic}/approve', [AksicController::class, 'approve'])->name('aksic.approve');
+    Route::post('product/aksic-bulk', [AksicController::class, 'bulk'])->name('aksic.bulk');
     // AKSIC markup budget (allocation sheet): position, versions, enhance/reduce with ledger.
     Route::prefix('product/aksic-budgets')->name('aksic-budgets.')->group(function () {
         Route::get('/', [AksicBudgetController::class, 'index'])->name('index');

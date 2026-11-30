@@ -130,6 +130,7 @@ class UpdateAksicRequest extends FormRequest
         }
 
         $districtUsage = Aksic::query()
+            ->countsTowardQuota()
             ->where('district_id', $rule->district_id)
             ->whereKeyNot($aksic?->getKey())
             ->count();
@@ -143,6 +144,7 @@ class UpdateAksicRequest extends FormRequest
         $quotaLimit = (int) floor($totalBeneficiaries * ($quotaPercentage / 100));
 
         $quotaUsage = Aksic::query()
+            ->countsTowardQuota()
             ->whereIn('quota', $this->quotaAliases($this->input('quota')))
             ->whereKeyNot($aksic?->getKey())
             ->count();
