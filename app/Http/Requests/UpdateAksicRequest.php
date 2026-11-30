@@ -76,7 +76,9 @@ class UpdateAksicRequest extends FormRequest
             'tehsil_name' => ['nullable', 'string', 'max:255'],
             'principal_amount' => ['required', 'numeric', 'gt:0'],
             'tenure' => ['required', 'integer', 'min:1', 'max:600'],
-            'disbursement_date' => ['required', 'date'],
+            // Blank = not disbursed, but only until a schedule exists: a scheduled
+            // (approved) case must keep its date so it stays consistent with claims.
+            'disbursement_date' => [Rule::requiredIf(fn (): bool => (bool) $this->route('aksic')?->amortizations()->exists()), 'nullable', 'date'],
             'site_visit_completed' => ['required', 'boolean'],
             'site_visit_date' => ['nullable', 'date'],
             'consent_entry' => ['nullable', Rule::in(['Yes', 'No'])],
@@ -130,6 +132,7 @@ class UpdateAksicRequest extends FormRequest
         }
 
         $districtUsage = Aksic::query()
+            ->countsTowardQuota()
             ->where('district_id', $rule->district_id)
             ->whereKeyNot($aksic?->getKey())
             ->count();
@@ -143,6 +146,7 @@ class UpdateAksicRequest extends FormRequest
         $quotaLimit = (int) floor($totalBeneficiaries * ($quotaPercentage / 100));
 
         $quotaUsage = Aksic::query()
+            ->countsTowardQuota()
             ->whereIn('quota', $this->quotaAliases($this->input('quota')))
             ->whereKeyNot($aksic?->getKey())
             ->count();

@@ -74,7 +74,7 @@ class StoreAksicRequest extends FormRequest
             'tehsil_name' => ['nullable', 'string', 'max:255'],
             'principal_amount' => ['required', 'numeric', 'gt:0'],
             'tenure' => ['required', 'integer', 'min:1', 'max:600'],
-            'disbursement_date' => ['required', 'date'],
+            'disbursement_date' => ['nullable', 'date'],
             'site_visit_completed' => ['required', 'boolean'],
             'site_visit_date' => ['nullable', 'date'],
             'consent_entry' => ['nullable', Rule::in(['Yes', 'No'])],
@@ -127,6 +127,7 @@ class StoreAksicRequest extends FormRequest
         }
 
         $districtUsage = Aksic::query()
+            ->countsTowardQuota()
             ->where('district_id', $rule->district_id)
             ->count();
 
@@ -139,6 +140,7 @@ class StoreAksicRequest extends FormRequest
         $quotaLimit = (int) floor($totalBeneficiaries * ($quotaPercentage / 100));
 
         $quotaUsage = Aksic::query()
+            ->countsTowardQuota()
             ->whereIn('quota', $this->quotaAliases($this->input('quota')))
             ->count();
 

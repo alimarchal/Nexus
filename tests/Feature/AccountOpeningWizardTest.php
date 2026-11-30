@@ -531,6 +531,40 @@ test('a signatory with both images continues to the next step', function () {
     expect($specimen->signature_image_path)->not->toBeNull()->and($specimen->thumb_left_image_path)->not->toBeNull();
 });
 
+test('signature and thumb photos are stored for the applicant', function () {
+    Storage::fake('public');
+    $accountOpeningRequest = startAccountOpening($this);
+    $customerId = accountReadyForHolders($this, $accountOpeningRequest);
+
+    submitHolder($this, $accountOpeningRequest, [
+        'customer_id' => $customerId,
+        'signature_image' => UploadedFile::fake()->image('signature.jpg', 1600, 900)->size(1500),
+        'thumb_image' => UploadedFile::fake()->image('thumb.jpeg', 800, 800)->size(600),
+    ])->assertSessionHasNoErrors();
+
+    $specimen = $accountOpeningRequest->fresh()->account->holders->first()->specimenSignatures->first();
+
+    Storage::disk('public')->assertExists([$specimen->signature_image_path, $specimen->thumb_left_image_path]);
+});
+
+test('an image the server rejects for size gets a plain message instead of "failed to upload"', function () {
+    Storage::fake('public');
+    $accountOpeningRequest = startAccountOpening($this);
+    $customerId = accountReadyForHolders($this, $accountOpeningRequest);
+    $rejectedByPhp = fn (string $name): UploadedFile => new UploadedFile(
+        UploadedFile::fake()->image($name)->getPathname(), $name, 'image/jpeg', UPLOAD_ERR_INI_SIZE, true
+    );
+
+    submitHolder($this, $accountOpeningRequest, [
+        'customer_id' => $customerId,
+        'signature_image' => $rejectedByPhp('signature.jpg'),
+        'thumb_image' => $rejectedByPhp('thumb.jpg'),
+    ])->assertSessionHasErrors([
+        'holders.0.signature_image' => 'The specimen signature image could not be uploaded. Please choose a JPG or PNG image of 2 MB or less.',
+        'holders.0.thumb_image' => 'The thumb impression image could not be uploaded. Please choose a JPG or PNG image of 2 MB or less.',
+    ]);
+});
+
 test('already saved images count, so a later edit does not need them again and keeps both', function () {
     Storage::fake('public');
     $accountOpeningRequest = startAccountOpening($this);

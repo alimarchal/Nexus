@@ -316,14 +316,8 @@
                             class="block w-full" :value="old('witness_relation', $individual?->witness_relation)" />
                         <x-input name="witness_cnic" type="text" placeholder="Witness CNIC" class="block w-full"
                             :value="old('witness_cnic', $individual?->witness_cnic)" />
-                        <div class="md:col-span-3">
-                            <x-label value="Witness signature (image)" />
-                            <input type="file" name="witness_signature" accept="image/*" class="mt-1 block w-full text-xs">
-                            @if ($individual?->witness_signature_path)
-                                <a class="text-xs text-blue-600 underline" target="_blank"
-                                    href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($individual->witness_signature_path) }}">View current</a>
-                            @endif
-                        </div>
+                        <x-aof-image-upload class="md:col-span-3" name="witness_signature" label="Witness signature (image)"
+                            :currentPath="$individual?->witness_signature_path" />
                     </div>
                 </div>
             </div>
@@ -333,14 +327,8 @@
             subtitle="Required for a Photo Account, and where the customer's signature is shaky or immature."
             reference="AOF Important Notes (c) and (e)">
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div>
-                    <x-label value="Passport sized photograph" />
-                    <input type="file" name="photograph" accept="image/*" class="mt-1 block w-full text-xs">
-                    @if ($individual?->photograph_path)
-                        <a class="text-xs text-blue-600 underline" target="_blank"
-                            href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($individual->photograph_path) }}">View current</a>
-                    @endif
-                </div>
+                <x-aof-image-upload name="photograph" label="Passport sized photograph"
+                    :currentPath="$individual?->photograph_path" />
                 <div class="flex items-end">
                     <label class="inline-flex items-center text-sm">
                         <input type="hidden" name="thumb_impression_taken" value="0">

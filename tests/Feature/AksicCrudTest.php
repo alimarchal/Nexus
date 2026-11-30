@@ -523,3 +523,84 @@ test('import reads the site visit columns and stops at the district beneficiary 
     expect(Aksic::where('application_no', 'AKSIC-CAP-002')->exists())->toBeFalse();
     expect(collect(session('import_errors'))->implode(' '))->toContain('quota is full');
 });
+
+test('import keeps rows without a disbursement date as not disbursed but still requires father name', function (): void {
+    $row = fn (string $app, string $cnic, string $father, string $disbursed) => [
+        $app, $cnic, 'Imported Applicant', $father, '03002222222', 'Imported Business', 'New', 'Male', '',
+        '', $this->district->name, $this->branch->code, 1000000, 60, $disbursed, 12, 2.04, 14.04,
+        'Yes', '20.05.2026', '', '', '', '', '', '',
+    ];
+
+    $this->actingAs($this->user)->post(route('aksic.import'), [
+        'file' => aksicImportFile([
+            $row('AKSIC-ND-001', '66666-6666666-6', 'Imported Father', ''),
+            $row('AKSIC-ND-002', '77777-7777777-7', '', ''),
+        ]),
+    ])->assertSessionHas('success', '1 AKSIC rows imported. 1 rows skipped.');
+
+    $notDisbursed = Aksic::where('application_no', 'AKSIC-ND-001')->firstOrFail();
+    expect($notDisbursed->disbursement_date)->toBeNull();
+    expect($notDisbursed->status)->toBe('Pending');
+    expect($notDisbursed->approvalBlockers())->toContain('Disbursement date is required.');
+    expect(collect(session('import_errors'))->implode(' '))->toContain('father name field is required');
+
+    $this->actingAs($this->user)->get(route('aksic.show', $notDisbursed))->assertOk()->assertSee('Not disbursed');
+});
+
+test('import takes blank site visit columns as a visit on the consent date', function (): void {
+    $row = fn (string $app, string $cnic, string $consentDate, string $visited, string $visitDate) => [
+        $app, $cnic, 'Imported Applicant', 'Imported Father', '03002222222', 'Imported Business', 'New', 'Male', '',
+        '', $this->district->name, $this->branch->code, 1000000, 60, '02.06.2026', 12, 2.04, 14.04,
+        'Yes', $consentDate, '', '', '', '', $visited, $visitDate,
+    ];
+
+    $this->actingAs($this->user)->post(route('aksic.import'), [
+        'file' => aksicImportFile([
+            $row('AKSIC-SV-001', '11111-1111111-1', '20.05.2026', '', ''),
+            $row('AKSIC-SV-002', '22222-2222222-2', '', '', ''),
+            $row('AKSIC-SV-003', '33333-3333333-3', '20.05.2026', 'No', ''),
+        ]),
+    ])->assertSessionHas('success', '3 AKSIC rows imported. 0 rows skipped.');
+
+    $fromConsent = Aksic::where('application_no', 'AKSIC-SV-001')->firstOrFail();
+    expect($fromConsent->site_visit_completed)->toBeTrue();
+    expect($fromConsent->site_visit_date->toDateString())->toBe('2026-05-20');
+
+    $noConsent = Aksic::where('application_no', 'AKSIC-SV-002')->firstOrFail();
+    expect($noConsent->site_visit_completed)->toBeFalse();
+    expect($noConsent->site_visit_date)->toBeNull();
+
+    expect(Aksic::where('application_no', 'AKSIC-SV-003')->firstOrFail()->site_visit_completed)->toBeFalse();
+});
+
+test('a case without a disbursement date still counts toward the district quota', function (): void {
+    AksicRule::where('district_id', $this->district->id)->update(['proposed_beneficiaries' => 1]);
+    Aksic::factory()->create(['district_id' => $this->district->id, 'disbursement_date' => null, 'status' => 'Pending']);
+
+    $this->actingAs($this->user)->post(route('aksic.import'), [
+        'file' => aksicImportFile([[
+            'AKSIC-Q-001', '88888-8888888-8', 'Imported Applicant', 'Imported Father', '03002222222', 'Imported Business', 'New', 'Male', '',
+            '', $this->district->name, $this->branch->code, 1000000, 60, '02.06.2026', 12, 2.04, 14.04,
+            'Yes', '20.05.2026', '', '', '', '', '', '',
+        ]]),
+    ]);
+
+    expect(Aksic::where('application_no', 'AKSIC-Q-001')->exists())->toBeFalse();
+    expect(collect(session('import_errors'))->implode(' '))->toContain('quota is full');
+});
+
+test('the disbursement date cannot be cleared once the schedule exists', function (): void {
+    $this->user->assignRole(Role::firstOrCreate(['name' => 'super-admin']));
+    $aksic = Aksic::create(array_merge(aksicPayload($this->district->id), ['status' => 'Approved']));
+    $aksic->amortizations()->create([
+        'installment_no' => 1, 'period_start_date' => '2026-05-11', 'due_date' => '2026-05-31', 'days' => 20,
+        'principal_amount_os' => 1000000, 'installment_per_month' => 0, 'product' => 0, 'interest_rate_per_month' => 0,
+        'total_interest' => 100, 'total_rate' => 14.04, 'total_installment' => 100, 'principal_balance_after_installment' => 1000000,
+    ]);
+
+    $this->actingAs($this->user)
+        ->put(route('aksic.update', $aksic), array_merge(aksicPayload($this->district->id), ['disbursement_date' => '']))
+        ->assertSessionHasErrors('disbursement_date');
+
+    expect($aksic->fresh()->disbursement_date->toDateString())->toBe('2026-05-11');
+});

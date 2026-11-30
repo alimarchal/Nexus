@@ -47,6 +47,11 @@
         .sig-box { flex: 1; border: 1px solid #b8b8b8; height: 82px; padding: 4px 6px; font-size: 9px; position: relative; }
         .sig-box .cap { position: absolute; bottom: 4px; left: 6px; right: 6px; border-top: 1px solid #999; padding-top: 2px; color: #555; }
         .sig-box img { max-height: 44px; max-width: 100%; }
+        .sig-box .pics { display: flex; gap: 6px; align-items: flex-start; }
+        .sig-box .pics img { max-width: 32%; }
+        .pictures { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0; }
+        .pictures figure { margin: 0; border: 1px solid #b8b8b8; padding: 4px; text-align: center; font-size: 9px; color: #555; }
+        .pictures img { display: block; max-height: 110px; max-width: 160px; margin: 0 auto 2px; }
         footer.meta { margin-top: 16px; border-top: 1px solid #ccc; padding-top: 6px; font-size: 9px; color: #666; display: flex; justify-content: space-between; }
         @media print {
             body { background: #fff; padding: 0; font-size: 9.5px; }
@@ -187,6 +192,19 @@
                 </td>
             </tr>
         </table>
+        @php
+            $individualPictures = array_filter([
+                'Photograph' => \App\Support\PrintImage::dataUri($individual->photograph_path),
+                'Witness Signature' => \App\Support\PrintImage::dataUri($individual->witness_signature_path),
+            ]);
+        @endphp
+        @if ($individualPictures)
+            <div class="pictures avoid-break">
+                @foreach ($individualPictures as $caption => $picture)
+                    <figure><img src="{{ $picture }}" alt="{{ $caption }}"><figcaption>{{ $caption }}</figcaption></figure>
+                @endforeach
+            </div>
+        @endif
     @endif
 
     {{-- #06 Customer Details For Business --}}
@@ -495,6 +513,21 @@
             @endforelse
         </tbody>
     </table>
+    @php
+        $documentPictures = $request->documents
+            ->mapWithKeys(fn ($document) => [$document->id => [
+                'caption' => $document->documentType?->name ?? $document->file_name,
+                'src' => \App\Support\PrintImage::dataUri($document->file_path),
+            ]])
+            ->filter(fn (array $picture): bool => $picture['src'] !== null);
+    @endphp
+    @if ($documentPictures->isNotEmpty())
+        <div class="pictures">
+            @foreach ($documentPictures as $picture)
+                <figure class="avoid-break"><img src="{{ $picture['src'] }}" alt="{{ $picture['caption'] }}"><figcaption>{{ $picture['caption'] }}</figcaption></figure>
+            @endforeach
+        </div>
+    @endif
 
     {{-- #28 Indemnity & Undertaking --}}
     <h2 class="section">#28 &middot; Indemnity &amp; Undertaking</h2>
@@ -558,9 +591,13 @@
         @foreach (($account?->holders ?? collect())->take(3) as $holder)
             @php $specimen = $holder->specimenSignatures->firstWhere('is_active', true); @endphp
             <div class="sig-box">
-                @if ($specimen?->signature_image_path)
-                    <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($specimen->signature_image_path) }}" alt="">
-                @endif
+                <div class="pics">
+                    @foreach (['Signature' => $specimen?->signature_image_path, 'Thumb Impression' => $specimen?->thumb_left_image_path, 'Stamp' => $specimen?->organization_stamp_path] as $caption => $path)
+                        @if ($picture = \App\Support\PrintImage::dataUri($path))
+                            <img src="{{ $picture }}" alt="{{ $caption }}">
+                        @endif
+                    @endforeach
+                </div>
                 <div class="cap">Applicant ({{ $holder->applicant_number }}) — {{ $holder->customer?->displayName() }}</div>
             </div>
         @endforeach

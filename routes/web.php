@@ -5,6 +5,8 @@ use App\Http\Controllers\AksicApplicationController;
 use App\Http\Controllers\AksicBudgetController;
 use App\Http\Controllers\AksicClaimController;
 use App\Http\Controllers\AksicController;
+use App\Http\Controllers\AksicLedgerController;
+use App\Http\Controllers\AksicMarkupReportController;
 use App\Http\Controllers\AksicRuleController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BranchTargetController;
@@ -64,6 +66,8 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     Route::get('reports/deposit-advances-reports-region', [ReportController::class, 'depositadvancesPositionReport'])->name('reports.deposit-advances-reports-region');
     Route::get('reports/accounts-branchwise-reports', [ReportController::class, 'accountsbranchwisePositionReport'])->name('reports.accounts-branchwise-reports');
     Route::get('reports/aksic-rules-report', [ReportController::class, 'aksicRulesReport'])->name('reports.aksic-rules-report');
+    Route::get('reports/aksic-markup', [AksicMarkupReportController::class, 'index'])->name('reports.aksic-markup');
+    Route::get('reports/aksic-markup/export/{format}', [AksicMarkupReportController::class, 'export'])->whereIn('format', ['pdf', 'xlsx'])->name('reports.aksic-markup.export');
     Route::get('settings/user-module', [UserModuleController::class, 'index'])->name('user.module');
     Route::get('settings/user-module/users', [UserController::class, 'index'])->name('users.index');
     Route::get('settings/user-module/permissions', [PermissionController::class, 'index'])->name('permissions.index');
@@ -157,6 +161,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     Route::get('product/aksic-template', [AksicController::class, 'downloadTemplate'])->name('aksic.template');
     Route::post('product/aksic-import', [AksicController::class, 'import'])->name('aksic.import');
     Route::post('product/aksic/{aksic}/approve', [AksicController::class, 'approve'])->name('aksic.approve');
+    Route::post('product/aksic-bulk', [AksicController::class, 'bulk'])->name('aksic.bulk');
     // AKSIC markup budget (allocation sheet): position, versions, enhance/reduce with ledger.
     Route::prefix('product/aksic-budgets')->name('aksic-budgets.')->group(function () {
         Route::get('/', [AksicBudgetController::class, 'index'])->name('index');
@@ -179,6 +184,15 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::post('/{aksicClaim}/status', [AksicClaimController::class, 'updateStatus'])->name('status');
         Route::delete('/{aksicClaim}', [AksicClaimController::class, 'destroy'])->name('destroy');
     });
+    // AKSIC ledger for claimed cases (issue #238): per-case ledger, customer repayments, schedule reports.
+    Route::get('product/aksic/{aksic}/ledger', [AksicLedgerController::class, 'show'])->name('aksic-ledger.show');
+    Route::get('product/aksic/{aksic}/ledger/print', [AksicLedgerController::class, 'print'])->name('aksic-ledger.print');
+    Route::get('product/aksic/{aksic}/ledger/export', [AksicLedgerController::class, 'export'])->name('aksic-ledger.export');
+    Route::post('product/aksic/{aksic}/repayments', [AksicLedgerController::class, 'storeRepayment'])->name('aksic-ledger.repayments.store');
+    Route::delete('product/aksic/{aksic}/repayments/{repayment}', [AksicLedgerController::class, 'destroyRepayment'])->name('aksic-ledger.repayments.destroy');
+    Route::get('product/aksic-repayments/template', [AksicLedgerController::class, 'repaymentTemplate'])->name('aksic-ledger.repayments.template');
+    Route::post('product/aksic-repayments/import', [AksicLedgerController::class, 'importRepayments'])->name('aksic-ledger.repayments.import');
+    Route::get('product/aksic-ledger/{report}', [AksicLedgerController::class, 'report'])->whereIn('report', ['upcoming', 'overdue', 'reconciliation'])->name('aksic-ledger.report');
     // Printable AKSIC loan case sheet + repayment schedule (standalone document view).
     Route::get('product/aksic-export', [AksicController::class, 'export'])->name('aksic.export');
     Route::post('product/aksic-demo-data', [AksicController::class, 'demoData'])->name('aksic.demo-data'); // local only

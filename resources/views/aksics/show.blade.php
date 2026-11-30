@@ -32,7 +32,7 @@
         : null;
     $isNewSchedule = $schedule->isNotEmpty() && (float) $schedule->first()->installment_per_month === 0.0;
 
-    $canApprove = $aksic->status !== 'Reject' && $canModifyAksic;
+    $canApprove = ! in_array($aksic->status, ['Reject', 'Rejected'], true) && $canModifyAksic;
     // Scheme rules still open before this case can be approved (site visit, business nature, loan fields).
     $approvalBlockers = $schedule->isEmpty() ? $aksic->approvalBlockers() : [];
     $navQuery = $pendingOnly ? ['nav' => 'pending'] : [];
@@ -81,6 +81,10 @@
                         <a href="{{ route('aksic.edit', $aksic) }}" class="ak-btn ak-btn-outline">Edit</a>
                     @endif
                 @endcan
+
+                @if ($schedule->isNotEmpty())
+                    <a href="{{ route('aksic-ledger.show', $aksic) }}" class="ak-btn ak-btn-outline">Ledger</a>
+                @endif
 
                 <a href="{{ route('aksic.print', $aksic) }}" target="_blank" rel="noopener" class="ak-btn ak-btn-outline">
                     <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true" style="width:16px;height:16px">
@@ -195,6 +199,11 @@
                         @if ($aksic->bank_status)
                             <span class="text-xs text-gray-500 dark:text-gray-400">Bank status: {{ $aksic->bank_status }}</span>
                         @endif
+                        @if ($aksic->status === 'Rejected')
+                            <span class="text-xs text-red-700 dark:text-red-300">
+                                Rejected {{ $aksic->rejected_at?->format('d.m.Y H:i') }}{{ $aksic->rejectedBy ? ' by '.$aksic->rejectedBy->name : '' }}{{ $aksic->rejection_reason ? ': '.$aksic->rejection_reason : '' }}
+                            </span>
+                        @endif
                     </div>
                     <p class="text-xs text-gray-500 dark:text-gray-400">
                         Created {{ $aksic->created_at?->format('d.m.Y H:i') }}
@@ -298,7 +307,7 @@
                     <h3 class="mb-4 text-base font-bold uppercase tracking-wide text-green-800 dark:text-green-400">Financing &amp; Security</h3>
                     <dl class="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
                         <div><dt class="text-gray-500 dark:text-gray-400">Account No</dt><dd class="font-semibold text-gray-900 dark:text-gray-100">{{ $val($aksic->account_no) }}</dd></div>
-                        <div><dt class="text-gray-500 dark:text-gray-400">Date of Disbursement</dt><dd class="font-semibold text-gray-900 dark:text-gray-100">{{ $date($aksic->disbursement_date) }}</dd></div>
+                        <div><dt class="text-gray-500 dark:text-gray-400">Date of Disbursement</dt><dd class="font-semibold text-gray-900 dark:text-gray-100">{{ \App\Support\AksicDate::display($aksic->disbursement_date, 'Not disbursed') }}</dd></div>
                         <div><dt class="text-gray-500 dark:text-gray-400">Principal Amount</dt><dd class="font-semibold text-gray-900 dark:text-gray-100">{{ $money($aksic->principal_amount) }}</dd></div>
                         <div><dt class="text-gray-500 dark:text-gray-400">Tenure</dt><dd class="text-gray-900 dark:text-gray-100">{{ $aksic->tenure ? $aksic->tenure.' Months' : $dash }}</dd></div>
                         <div>
@@ -335,7 +344,7 @@
                         <h3 class="text-base font-bold uppercase tracking-wide text-green-800 dark:text-green-400">Repayment Schedule</h3>
                         <p class="mt-1 text-sm text-gray-700 dark:text-gray-300">
                             Date of Disbursement:
-                            <span class="font-bold text-gray-900 dark:text-gray-100">{{ $date($aksic->disbursement_date) }}</span>
+                            <span class="font-bold text-gray-900 dark:text-gray-100">{{ \App\Support\AksicDate::display($aksic->disbursement_date, 'Not disbursed') }}</span>
                         </p>
                     </div>
                     <p class="text-xs text-gray-500 dark:text-gray-400">

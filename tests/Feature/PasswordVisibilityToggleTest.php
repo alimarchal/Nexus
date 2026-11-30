@@ -36,3 +36,11 @@ it('shows the toggle on the login and reset password screens', function () {
     $this->get(route('login'))->assertSuccessful()->assertSee('data-password-toggle', false);
     $this->get(route('password.reset', 'token'))->assertSuccessful()->assertSee('data-password-toggle', false);
 });
+
+it('shows an eye-slash while hidden and an open eye while visible', function () {
+    $html = Blade::render('<x-input type="password" name="password" />');
+
+    expect($html)
+        ->toContain('x-show="! shown" data-password-icon="hidden"')
+        ->toContain('x-show="shown" x-cloak data-password-icon="visible"');
+});

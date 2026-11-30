@@ -115,7 +115,7 @@
 
                         <div>
                             <x-label value="Specimen signature (image) *" />
-                            <input type="file" name="holders[{{ $index }}][signature_image]" accept="image/*"
+                            <input type="file" name="holders[{{ $index }}][signature_image]" accept="image/*" data-shrink-image
                                 class="mt-1 block w-full text-xs">
                             <x-input-error for="holders.{{ $index }}.signature_image" class="mt-1" />
                             @if ($holder?->specimenSignatures->first()?->signature_image_path)
@@ -127,7 +127,7 @@
 
                         <div>
                             <x-label value="Thumb impression (image) *" />
-                            <input type="file" name="holders[{{ $index }}][thumb_image]" accept="image/*"
+                            <input type="file" name="holders[{{ $index }}][thumb_image]" accept="image/*" data-shrink-image
                                 class="mt-1 block w-full text-xs">
                             @if ($holder?->specimenSignatures->first()?->thumb_left_image_path)
                                 <a class="text-xs text-blue-600 underline" target="_blank"
@@ -138,7 +138,7 @@
 
                         <div>
                             <x-label value="Company's / Organisation's Stamp" />
-                            <input type="file" name="holders[{{ $index }}][stamp_image]" accept="image/*"
+                            <input type="file" name="holders[{{ $index }}][stamp_image]" accept="image/*" data-shrink-image
                                 class="mt-1 block w-full text-xs">
                             @if ($holder?->specimenSignatures->first()?->organization_stamp_path)
                                 <a class="text-xs text-blue-600 underline" target="_blank"

@@ -134,9 +134,15 @@ class AksicExcelService
      */
     public function import(UploadedFile $file, ?array $allowedBranchIds = null): array
     {
+        // The template pre-formats 5,000 rows; reading values only (no styles,
+        // no empty cells, no hidden Lists sheet) keeps a large file within memory.
         $reader = new XlsxReader;
+        $reader->setReadDataOnly(true);
+        $reader->setReadEmptyCells(false);
+        $sheetNames = $reader->listWorksheetNames($file->getRealPath());
+        $reader->setLoadSheetsOnly([in_array('AKSIC Import', $sheetNames, true) ? 'AKSIC Import' : $sheetNames[0]]);
         $spreadsheet = $reader->load($file->getRealPath());
-        $sheet = $spreadsheet->getActiveSheet();
+        $sheet = $spreadsheet->getSheet(0);
         $highestRow = $sheet->getHighestDataRow();
         $errors = [];
         $imported = 0;
@@ -231,7 +237,7 @@ class AksicExcelService
      */
     private function capError(AksicRule $rule, string $quota): ?string
     {
-        if (Aksic::query()->where('district_id', $rule->district_id)->count() + 1 > $rule->proposed_beneficiaries) {
+        if (Aksic::query()->countsTowardQuota()->where('district_id', $rule->district_id)->count() + 1 > $rule->proposed_beneficiaries) {
             return "{$rule->district_name} quota is full (limit {$rule->proposed_beneficiaries} beneficiaries).";
         }
 
@@ -239,7 +245,7 @@ class AksicExcelService
         $total = (int) AksicRule::query()->where('is_active', true)->sum('proposed_beneficiaries');
         $limit = (int) floor($total * ((float) $rule->quotaPercentageFor($quota) / 100));
 
-        if ($limit > 0 && Aksic::query()->whereIn('quota', $aliases)->count() + 1 > $limit) {
+        if ($limit > 0 && Aksic::query()->countsTowardQuota()->whereIn('quota', $aliases)->count() + 1 > $limit) {
             return "{$quota} quota is full (limit {$limit} beneficiaries).";
         }
 
@@ -347,9 +353,11 @@ class AksicExcelService
     {
         $data = [];
 
+        // cellExists() first: getCell() would create (and keep) a cell for every
+        // blank template cell, which runs a 5,000-row file out of memory.
         foreach (array_keys(self::COLUMNS) as $index => $key) {
-            $cell = $sheet->getCell(Coordinate::stringFromColumnIndex($index + 1).$row);
-            $data[$key] = $cell->getValue();
+            $coordinate = Coordinate::stringFromColumnIndex($index + 1).$row;
+            $data[$key] = $sheet->cellExists($coordinate) ? $sheet->getCell($coordinate)->getValue() : null;
         }
 
         return $data;
@@ -369,6 +377,21 @@ class AksicExcelService
      */
     private function normalizeRow(array $data): array
     {
+        $consentDate = $this->dateValue($data['consent_date']);
+        $siteVisitCompleted = in_array(strtolower(trim((string) ($data['site_visit_completed'] ?? ''))), ['yes', 'y', '1', 'true'], true);
+        $siteVisitDate = $this->dateValue($data['site_visit_date'] ?? null);
+
+        // Issue #240 (approved approach): when both site visit columns are blank,
+        // the visit is taken as done on the consent date. A filled-in column
+        // (including an explicit "No") is always kept as entered.
+        $siteVisitColumnsBlank = trim((string) ($data['site_visit_completed'] ?? '')) === ''
+            && trim((string) ($data['site_visit_date'] ?? '')) === '';
+
+        if ($siteVisitColumnsBlank && $consentDate !== null) {
+            $siteVisitCompleted = true;
+            $siteVisitDate = $consentDate;
+        }
+
         return [
             'application_no' => trim((string) $data['application_no']),
             'cnic' => trim((string) $data['cnic']),
@@ -388,13 +411,13 @@ class AksicExcelService
             'principal_amount' => $data['principal_amount'],
             'tenure' => $data['tenure'],
             'disbursement_date' => $this->dateValue($data['disbursement_date']),
-            'site_visit_completed' => in_array(strtolower(trim((string) ($data['site_visit_completed'] ?? ''))), ['yes', 'y', '1', 'true'], true),
-            'site_visit_date' => $this->dateValue($data['site_visit_date'] ?? null),
+            'site_visit_completed' => $siteVisitCompleted,
+            'site_visit_date' => $siteVisitDate,
             'kibor_rate' => $data['kibor_rate'],
             'spread_rate' => $data['spread_rate'],
             'total_rate' => $data['total_rate'],
             'consent_entry' => $this->nullableString($data['consent_entry']),
-            'consent_date' => $this->dateValue($data['consent_date']),
+            'consent_date' => $consentDate,
             'liquid_security' => $this->nullableString($data['liquid_security']),
             'personal_guarantees' => $this->nullableString($data['personal_guarantees']),
             'account_no' => $this->nullableString($data['account_no'] ?? null),
@@ -424,7 +447,7 @@ class AksicExcelService
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
             'principal_amount' => ['required', 'numeric', 'gt:0'],
             'tenure' => ['required', 'integer', 'min:1', 'max:600'],
-            'disbursement_date' => ['required', 'date'],
+            'disbursement_date' => ['nullable', 'date'],
             'kibor_rate' => ['required', 'numeric', 'min:0', 'max:100'],
             'spread_rate' => ['required', 'numeric', 'min:0', 'max:100'],
             'total_rate' => ['required', 'numeric', 'min:0', 'max:200'],

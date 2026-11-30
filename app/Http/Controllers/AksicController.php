@@ -47,7 +47,7 @@ class AksicController extends Controller implements HasMiddleware
             new Middleware('role_or_permission:create aksics', only: ['create', 'store']),
             new Middleware('role_or_permission:edit aksics', only: ['edit', 'update']),
             new Middleware('role_or_permission:delete aksics', only: ['destroy']),
-            new Middleware('role_or_permission:approve aksics', only: ['approve']),
+            new Middleware('role_or_permission:approve aksics', only: ['approve', 'bulk']),
             new Middleware('role_or_permission:import aksics', only: ['downloadTemplate', 'import']),
         ];
     }
@@ -162,7 +162,7 @@ class AksicController extends Controller implements HasMiddleware
         // table), cached briefly per office + filters so large tables (10k - 1M
         // rows) are not re-scanned on every page change or sort.
         $user = $request->user();
-        $key = 'aksic-index-stats:v2:'.Cache::get(Aksic::STATS_VERSION_KEY, 0).':'.md5(json_encode([OfficeAccess::branchIds($user), $filters]));
+        $key = 'aksic-index-stats:v3:'.Cache::get(Aksic::STATS_VERSION_KEY, 0).':'.md5(json_encode([OfficeAccess::branchIds($user), $filters]));
 
         return Cache::remember($key, now()->addSeconds(60), function () use ($statsRequest, $user): array {
             $totals = QueryBuilder::for(OfficeAccess::scope(Aksic::query(), $user), $statsRequest)
@@ -170,6 +170,7 @@ class AksicController extends Controller implements HasMiddleware
                 ->toBase()
                 ->selectRaw("COUNT(*) as cases,
                     SUM(CASE WHEN status = 'Approved' THEN 1 ELSE 0 END) as generated,
+                    SUM(CASE WHEN status = 'Rejected' THEN 1 ELSE 0 END) as rejected,
                     COALESCE(SUM(principal_amount), 0) as principal,
                     COALESCE(SUM(total_interest), 0) as markup,
                     SUM(CASE WHEN quota = 'Male' THEN 1 ELSE 0 END) as male,
@@ -182,7 +183,8 @@ class AksicController extends Controller implements HasMiddleware
                 'principal' => (float) $totals->principal,
                 'markup' => (float) $totals->markup,
                 'generated' => (int) $totals->generated,
-                'pending' => (int) $totals->cases - (int) $totals->generated,
+                'pending' => (int) $totals->cases - (int) $totals->generated - (int) $totals->rejected,
+                'rejected' => (int) $totals->rejected,
                 'male' => (int) $totals->male,
                 'female' => (int) $totals->female,
                 'other' => (int) $totals->cases - (int) $totals->male - (int) $totals->female,
@@ -294,6 +296,11 @@ class AksicController extends Controller implements HasMiddleware
                 ->with('success', 'AKSIC record is already approved.');
         }
 
+        if ($aksic->status === 'Rejected') {
+            return $this->afterApprove($request, $aksic)
+                ->with('error', 'Not approved -- this case was rejected.');
+        }
+
         $validated = $request->validate([
             'business_sub_category_id' => [
                 'required',
@@ -311,47 +318,104 @@ class AksicController extends Controller implements HasMiddleware
                 ->with('error', 'Not approved -- complete the case first: '.implode(' ', $blockers));
         }
 
-        // Markup budget check: project this case's markup and test it against the
-        // active budget (district, gender share, Existing/New share).
-        $projectedMarkup = (float) collect($this->scheduleGenerator->generate(
-            (string) $aksic->principal_amount,
-            (int) $aksic->tenure,
-            $aksic->disbursement_date->toDateString(),
-            (string) $aksic->kibor_rate,
-            (string) $aksic->spread_rate,
-        ))->sum('total_interest');
+        ['text' => $breachText, 'enforcement' => $enforcement] = $this->budgetBreach($aksic);
 
-        $budgetCheck = $this->budgetService->check($aksic, $projectedMarkup);
-        $breachText = collect($budgetCheck['breaches'])
-            ->map(fn (array $b): string => $b['scope'].': limit '.number_format($b['limit'], 2)
-                .', used '.number_format($b['used'], 2).', this case '.number_format($b['requested'], 2)
-                .' (short by '.number_format($b['shortfall'], 2).')')
-            ->implode(' | ');
-
-        if ($breachText !== '' && $budgetCheck['enforcement'] === 'block') {
+        if ($breachText !== '' && $enforcement === 'block') {
             return $this->afterApprove($request, $aksic)->with('error',
                 'Not approved -- markup budget exceeded. '.$breachText
                 .'. Enhance the allocation on the AKSIC Budget page, then approve again.');
         }
 
-        DB::transaction(function () use ($aksic, $validated): void {
-            $aksic->update([
-                'business_sub_category_id' => $validated['business_sub_category_id'],
-            ]);
-
-            $totalInterest = $this->syncSchedule($aksic);
-
-            $aksic->update([
-                'status' => 'Approved',
-                'total_interest' => $totalInterest,
-            ]);
-        });
+        $this->approveCase($aksic, (int) $validated['business_sub_category_id']);
 
         $redirect = $this->afterApprove($request, $aksic)
             ->with('success', 'AKSIC record approved and amortization schedule generated successfully.');
 
-        return $breachText !== '' && $budgetCheck['enforcement'] === 'warn'
+        return $breachText !== '' && $enforcement === 'warn'
             ? $redirect->with('warning', 'Approved over the markup budget. '.$breachText)
+            : $redirect;
+    }
+
+    /**
+     * Approve or reject the selected Pending cases from the list in one go. Each
+     * case is approved under the same rules as a single approval (its saved
+     * business sub-category, scheme blockers, markup budget, schedule); cases
+     * that fail are skipped and reported with the reason. With scope "matching"
+     * every Pending case matching the list filters is processed, not just the page.
+     */
+    public function bulk(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'action' => ['required', Rule::in(['approve', 'reject'])],
+            'scope' => ['required', Rule::in(['selected', 'matching'])],
+            'ids' => ['required_if:scope,selected', 'array', 'max:500'],
+            'ids.*' => ['string'],
+            'reason' => ['required_if:action,reject', 'nullable', 'string', 'max:1000'],
+        ]);
+
+        $user = $request->user();
+
+        // Office scope is applied on the server to every id, so ids of other
+        // branches / regions are silently ignored. Only Pending cases are touched.
+        $query = $validated['scope'] === 'matching'
+            ? QueryBuilder::for(OfficeAccess::scope(Aksic::query(), $user), $request)->allowedFilters(Aksic::getAllowedFilters())->getEloquentBuilder()
+            : OfficeAccess::scope(Aksic::query(), $user)->whereIn('id', $validated['ids'] ?? []);
+        $query->where('status', 'Pending');
+
+        // Thousands of cases can be selected: walk them in chunks and give the
+        // request enough time to generate every schedule.
+        @set_time_limit(600);
+
+        $done = 0;
+        $skipped = [];
+        $overBudget = 0;
+
+        foreach ($query->with(['businessSubCategory', 'aksicRule'])->lazyById(200) as $aksic) {
+            if ($validated['action'] === 'reject') {
+                $aksic->update([
+                    'status' => 'Rejected',
+                    'rejection_reason' => $validated['reason'],
+                    'rejected_at' => now(),
+                    'rejected_by' => $user->getKey(),
+                ]);
+                $done++;
+
+                continue;
+            }
+
+            $reason = $this->bulkApprovalProblem($aksic);
+            $breach = $reason === null ? $this->budgetBreach($aksic) : null;
+
+            if ($breach && $breach['text'] !== '' && $breach['enforcement'] === 'block') {
+                $reason = 'Markup budget exceeded. '.$breach['text'];
+            }
+
+            if ($reason !== null) {
+                $skipped[] = ['case' => trim(($aksic->application_no ?: '—').' · '.$aksic->name), 'reason' => $reason];
+
+                continue;
+            }
+
+            $this->approveCase($aksic, (int) $aksic->business_sub_category_id);
+            $done++;
+            if ($breach['text'] !== '') {
+                $overBudget++;
+            }
+        }
+
+        $verb = $validated['action'] === 'approve' ? 'approved' : 'rejected';
+        $message = number_format($done).' '.str('case')->plural($done).' '.$verb;
+        if ($validated['action'] === 'approve') {
+            $message .= ', '.number_format(count($skipped)).' skipped';
+        }
+
+        $redirect = redirect()->to($request->session()->get('aksic.list_url', route('aksic.index')))
+            ->with($done > 0 ? 'success' : 'error', $message.'.')
+            ->with('bulk_skipped', array_slice($skipped, 0, 200))
+            ->with('bulk_skipped_total', count($skipped));
+
+        return $overBudget > 0
+            ? $redirect->with('warning', number_format($overBudget).' '.str('case')->plural($overBudget).' approved over the markup budget.')
             : $redirect;
     }
 
@@ -411,6 +475,67 @@ class AksicController extends Controller implements HasMiddleware
                 ->groupBy('parent_id')
                 ->map(fn ($categories) => $categories->values()),
         ];
+    }
+
+    /**
+     * Why a case cannot be approved in bulk, or null when it can. A bulk approval
+     * cannot ask for a sub-category per case, so the case must already carry a
+     * sub-category of its own business category.
+     */
+    private function bulkApprovalProblem(Aksic $aksic): ?string
+    {
+        $subCategory = $aksic->businessSubCategory;
+
+        if (! $subCategory || (int) $subCategory->parent_id === 0 || (int) $subCategory->parent_id !== (int) $aksic->business_category_id) {
+            return 'Business sub-category is not set -- approve it from the case page.';
+        }
+
+        $blockers = $aksic->approvalBlockers();
+
+        return $blockers ? implode(' ', $blockers) : null;
+    }
+
+    /**
+     * Markup budget check: project the case's markup and test it against the
+     * active budget (district, gender share, Existing/New share).
+     *
+     * @return array{text: string, enforcement: string}
+     */
+    private function budgetBreach(Aksic $aksic): array
+    {
+        $projectedMarkup = (float) collect($this->scheduleGenerator->generate(
+            (string) $aksic->principal_amount,
+            (int) $aksic->tenure,
+            $aksic->disbursement_date->toDateString(),
+            (string) $aksic->kibor_rate,
+            (string) $aksic->spread_rate,
+        ))->sum('total_interest');
+
+        $budgetCheck = $this->budgetService->check($aksic, $projectedMarkup);
+
+        return [
+            'text' => collect($budgetCheck['breaches'])
+                ->map(fn (array $b): string => $b['scope'].': limit '.number_format($b['limit'], 2)
+                    .', used '.number_format($b['used'], 2).', this case '.number_format($b['requested'], 2)
+                    .' (short by '.number_format($b['shortfall'], 2).')')
+                ->implode(' | '),
+            'enforcement' => (string) $budgetCheck['enforcement'],
+        ];
+    }
+
+    /** Save the sub-category, generate the schedule and mark the case Approved. */
+    private function approveCase(Aksic $aksic, int $subCategoryId): void
+    {
+        DB::transaction(function () use ($aksic, $subCategoryId): void {
+            $aksic->update(['business_sub_category_id' => $subCategoryId]);
+
+            $totalInterest = $this->syncSchedule($aksic);
+
+            $aksic->update([
+                'status' => 'Approved',
+                'total_interest' => $totalInterest,
+            ]);
+        });
     }
 
     private function syncSchedule(Aksic $aksic): string

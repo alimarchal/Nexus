@@ -51,6 +51,10 @@
     $canImport = config('aksic.excel_import') && $user?->can('import aksics');
     $canExport = (bool) config('aksic.excel_export');
     $canDemo = config('aksic.demo_data') && app()->isLocal() && $isSuperAdmin;
+    // Bulk approve / reject: Pending cases only, so not on the Approved / Rejected tabs.
+    $canBulk = $user?->can('approve aksics') && in_array($tab, ['', 'pending'], true);
+    $pagePendingIds = $aksics->getCollection()->where('status', 'Pending')->pluck('id')->values();
+    $matchingPending = (int) $stats['pending'];
 @endphp
 
 <x-app-layout>
@@ -92,6 +96,9 @@
                         <a href="{{ route('reports.aksic-rules-report') }}">Rules &amp; loans report</a>
                         @can('view aksic budget') <a href="{{ route('aksic-budgets.index') }}">Markup budget</a> @endcan
                         @can('view aksic claims') <a href="{{ route('aksic-claims.index') }}">Claims</a> @endcan
+                        <a href="{{ route('aksic-ledger.report', 'upcoming') }}">Upcoming schedule</a>
+                        <a href="{{ route('aksic-ledger.report', 'overdue') }}">Overdue</a>
+                        @can('view aksic claims') <a href="{{ route('aksic-ledger.report', 'reconciliation') }}">Claim reconciliation</a> @endcan
                     </div>
                 </div>
 
@@ -187,7 +194,7 @@
                     @php
                         $printFilters = collect($filters)->map(function ($value, $key) use ($chipLabels, $districtNames, $branchNames) {
                             if ($key === 'schedule') {
-                                return 'Status: '.($value === 'generated' ? 'Approved' : 'Pending approval');
+                                return 'Status: '.match ($value) { 'generated' => 'Approved', 'rejected' => 'Rejected', default => 'Pending approval' };
                             }
                             $shown = match ($key) {
                                 'district_id' => $districtNames[$value] ?? $value,
@@ -209,6 +216,19 @@
         <x-status-message />
         @if ($errors->any())
             <div class="ak-alert ak-alert-error" role="alert">{{ $errors->first() }}</div>
+        @endif
+        @if (session('bulk_skipped'))
+            <div class="ak-alert ak-alert-warn" role="status">
+                <b>{{ number_format(session('bulk_skipped_total')) }} case(s) not approved:</b>
+                <ul>
+                    @foreach (array_slice(session('bulk_skipped'), 0, 20) as $skippedCase)
+                        <li>{{ $skippedCase['case'] }} — {{ $skippedCase['reason'] }}</li>
+                    @endforeach
+                </ul>
+                @if (session('bulk_skipped_total') > 20)
+                    <p>…and {{ number_format(session('bulk_skipped_total') - 20) }} more.</p>
+                @endif
+            </div>
         @endif
         @if (session('import_errors'))
             <div class="ak-alert ak-alert-warn" role="status">
@@ -322,10 +342,22 @@
             </div>
         </form>
 
-        <section class="ak-card" aria-label="Loan cases">
+        <section class="ak-card" aria-label="Loan cases"
+            @if ($canBulk)
+                x-data="{
+                    selected: [],
+                    pageIds: @js($pagePendingIds),
+                    matching: false,
+                    confirming: null,
+                    get allOnPage() { return this.pageIds.length > 0 && this.pageIds.every(id => this.selected.includes(id)); },
+                    get count() { return this.matching ? {{ $matchingPending }} : this.selected.length; },
+                    togglePage(on) { this.selected = on ? [...this.pageIds] : []; this.matching = false; },
+                }"
+            @endif
+        >
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-4 print:hidden">
                 <div class="ak-tabs !m-0 !max-w-full" role="group" aria-label="Case status">
-                    @foreach (['' => ['All', $stats['cases']], 'pending' => ['Pending approval', $stats['pending']], 'generated' => ['Approved', $stats['generated']]] as $key => [$label, $count])
+                    @foreach (['' => ['All', $stats['cases']], 'pending' => ['Pending approval', $stats['pending']], 'generated' => ['Approved', $stats['generated']], 'rejected' => ['Rejected', $stats['rejected']]] as $key => [$label, $count])
                         <a href="{{ $tabUrl($key) }}" @if ($tab === $key) aria-current="page" @endif class="ak-tab {{ $tab === $key ? 'is-active' : '' }}">
                             {{ $label }} <span class="ak-count">{{ number_format($count) }}</span>
                         </a>
@@ -345,6 +377,59 @@
                 </div>
             </div>
 
+            {{-- Bulk actions: shown once a Pending case is ticked --}}
+            @if ($canBulk)
+                <form method="POST" action="{{ route('aksic.bulk') }}" x-show="count > 0" x-cloak
+                    class="flex flex-wrap items-center gap-3 border-b border-gray-100 bg-blue-50 p-4 print:hidden"
+                    x-data="{ busy: false }" @submit="busy = true">
+                    @csrf
+                    <input type="hidden" name="action" :value="confirming">
+                    <input type="hidden" name="scope" :value="matching ? 'matching' : 'selected'">
+                    <template x-if="!matching">
+                        <div><template x-for="id in selected" :key="id"><input type="hidden" name="ids[]" :value="id"></template></div>
+                    </template>
+                    <template x-if="matching">
+                        <div>
+                            @foreach ($filters as $key => $value)
+                                <input type="hidden" name="filter[{{ $key }}]" value="{{ $value }}">
+                            @endforeach
+                        </div>
+                    </template>
+
+                    <p class="text-sm" role="status">
+                        <b x-text="count.toLocaleString()"></b> pending <span x-text="count === 1 ? 'case' : 'cases'"></span> selected.
+                        @if ($matchingPending > $pagePendingIds->count())
+                            <button type="button" class="ak-primary-link underline" x-show="allOnPage && !matching" @click="matching = true">
+                                Select all {{ number_format($matchingPending) }} pending cases matching the filters
+                            </button>
+                            <button type="button" class="ak-primary-link underline" x-show="matching" @click="togglePage(false)">Clear selection</button>
+                        @endif
+                    </p>
+
+                    <div class="flex flex-wrap gap-2" x-show="!confirming">
+                        <button type="button" class="ak-btn ak-btn-sm ak-btn-primary" @click="confirming = 'approve'">Approve selected</button>
+                        <button type="button" class="ak-btn ak-btn-sm ak-btn-danger-outline" @click="confirming = 'reject'">Reject selected</button>
+                    </div>
+
+                    <div class="flex w-full flex-wrap items-end gap-2" x-show="confirming" x-cloak>
+                        <p class="w-full text-sm font-semibold">
+                            <span x-text="confirming === 'approve' ? 'Approve' : 'Reject'"></span>
+                            <span x-text="count.toLocaleString()"></span> <span x-text="count === 1 ? 'case' : 'cases'"></span>?
+                            <span class="font-normal" x-show="confirming === 'approve'">Cases that fail the approval rules (sub-category, site visit, loan fields, markup budget) are skipped and listed.</span>
+                        </p>
+                        <div class="ak-field min-w-0 grow" x-show="confirming === 'reject'">
+                            <label for="bulk_reason">Reason for rejection</label>
+                            <textarea id="bulk_reason" name="reason" rows="2" maxlength="1000" :required="confirming === 'reject'" :disabled="confirming !== 'reject'"
+                                class="w-full rounded-lg border-gray-300 text-sm"></textarea>
+                        </div>
+                        <button type="submit" class="ak-btn ak-btn-sm" :class="confirming === 'reject' ? 'ak-btn-danger-outline' : 'ak-btn-primary'" :disabled="busy">
+                            <span x-show="!busy">Confirm</span><span x-show="busy" x-cloak>Working…</span>
+                        </button>
+                        <button type="button" class="ak-btn ak-btn-sm ak-btn-outline" @click="confirming = null" :disabled="busy">Cancel</button>
+                    </div>
+                </form>
+            @endif
+
             {{-- Table --}}
             @if ($aksics->count() > 0)
                 <div class="ak-table-wrap">
@@ -353,6 +438,11 @@
                             <caption class="sr-only">AKSIC loan cases, {{ $aksics->total() }} results</caption>
                             <thead>
                                 <tr>
+                                    @if ($canBulk)
+                                        <th scope="col" class="ak-c print:hidden">
+                                            <input type="checkbox" aria-label="Select every pending case on this page" :checked="allOnPage" :disabled="pageIds.length === 0" @change="togglePage($event.target.checked)">
+                                        </th>
+                                    @endif
                                     <th scope="col" class="ak-c ak-sticky-1">#</th>
                                     <th scope="col" class="ak-sticky-2" aria-sort="{{ $ariaSort('name') }}"><a href="{{ $sortUrl('name') }}">Applicant <span aria-hidden="true">{{ $sortMark('name') }}</span></a></th>
                                     <th scope="col" aria-sort="{{ $ariaSort('application_no') }}"><a href="{{ $sortUrl('application_no') }}">Application / A/c <span aria-hidden="true">{{ $sortMark('application_no') }}</span></a></th>
@@ -373,6 +463,13 @@
                                         $canModify = ! $hasSchedule || $isSuperAdmin;
                                     @endphp
                                     <tr>
+                                        @if ($canBulk)
+                                            <td class="ak-c print:hidden" data-label="Select">
+                                                @if ($aksic->status === 'Pending')
+                                                    <input type="checkbox" value="{{ $aksic->id }}" x-model="selected" @change="matching = false" aria-label="Select case of {{ $aksic->name }}">
+                                                @endif
+                                            </td>
+                                        @endif
                                         <td class="ak-c ak-sticky-1 ak-muted" data-label="#">{{ $aksics->firstItem() + $loop->index }}</td>
                                         <td data-label="Applicant" class="ak-sticky-2">
                                             <a href="{{ route('aksic.show', $aksic) }}" class="ak-primary-link">{{ $aksic->name }}</a>
@@ -396,11 +493,14 @@
                                             <div class="ak-muted">{{ $aksic->total_rate === null ? '—' : number_format((float) $aksic->total_rate, 2).'%' }} · {{ $aksic->tenure ? $aksic->tenure.' mo' : '—' }}</div>
                                         </td>
                                         <td class="ak-num" data-label="Markup (Rs)">{{ $aksic->total_interest === null ? '—' : number_format((float) $aksic->total_interest, 0) }}</td>
-                                        <td class="ak-c ak-mono" data-label="Disbursed">{{ \App\Support\AksicDate::display($aksic->disbursement_date) }}</td>
+                                        <td class="ak-c ak-mono" data-label="Disbursed">{{ \App\Support\AksicDate::display($aksic->disbursement_date, 'Not disbursed') }}</td>
                                         <td data-label="Status">
                                             @if ($approved)
                                                 <span class="ak-status ak-status-green"><i aria-hidden="true"></i>Approved</span>
                                                 <div class="ak-muted ak-hide-compact">{{ $hasSchedule ? $aksic->amortizations_count.' instalments' : 'Schedule missing' }}</div>
+                                            @elseif ($aksic->status === 'Rejected')
+                                                <span class="ak-status ak-status-red"><i aria-hidden="true"></i>Rejected</span>
+                                                @if ($aksic->rejection_reason) <div class="ak-muted ak-hide-compact" title="{{ $aksic->rejection_reason }}">{{ \Illuminate\Support\Str::limit($aksic->rejection_reason, 40) }}</div> @endif
                                             @else
                                                 <span class="ak-status ak-status-amber"><i aria-hidden="true"></i>Pending</span>
                                                 <div class="ak-muted ak-hide-compact">awaiting approval</div>
@@ -431,7 +531,7 @@
                             </tbody>
                             <tfoot>
                                 <tr>
-                                    <td colspan="5" class="ak-foot-label">This page ({{ $aksics->count() }} {{ \Illuminate\Support\Str::plural('case', $aksics->count()) }})</td>
+                                    <td colspan="{{ $canBulk ? 6 : 5 }}" class="ak-foot-label">This page ({{ $aksics->count() }} {{ \Illuminate\Support\Str::plural('case', $aksics->count()) }})</td>
                                     <td class="ak-num">{{ $money($pagePrincipal) }}</td>
                                     <td class="ak-num">{{ $money($pageMarkup) }}</td>
                                     <td colspan="2"></td>
