@@ -24,7 +24,9 @@ use Illuminate\Support\Collection;
  *   Utilised        = mark-up of disbursed + pipeline cases as on the report date:
  *                     disbursed = disbursement date on or before the date;
  *                     pipeline  = consent received (consent entry "Yes") by the
- *                                 date but not yet disbursed.
+ *                                 date but not yet disbursed;
+ *                     consent-awaited (no consent yet, not rejected) cases are
+ *                     added too when AKSIC_COUNT_CONSENT_AWAITED=true.
  *   Disbursed mark-up   = the case's ledger (amortisation schedule) total when it
  *                         is approved; otherwise the same schedule is projected.
  *   Undisbursed mark-up = principal x the case's rate (KIBOR + spread; latest
@@ -60,20 +62,23 @@ class AksicMarkupReportService
      * cases. Category and nature also narrow the quota to that share, so
      * utilisation stays like for like.
      *
+     * $measure is 'markup' (the budget) or 'principal' (lending: the budget scaled to the programme size).
+     *
      * @param  array{region_id?: ?int, district_id?: ?int, branch_id?: ?int, category?: ?string, nature?: ?string}  $filters
      * @return array<string, mixed>
      */
-    public function build(?User $user, CarbonInterface $asOn, array $filters = []): array
+    public function build(?User $user, CarbonInterface $asOn, array $filters = [], string $measure = 'markup'): array
     {
         $budget = AksicBudget::active();
         $asOnDate = $asOn->toDateString();
         $filters = array_filter($filters, fn ($value): bool => $value !== null && $value !== '');
 
         if (! $budget) {
-            return ['budget' => null, 'as_on' => $asOn, 'regions' => [], 'totals' => $this->emptyFigures(), 'undisbursed' => $this->emptyUndisbursed(), 'cases' => 0, 'filters' => $filters];
+            return ['budget' => null, 'as_on' => $asOn, 'regions' => [], 'totals' => $this->emptyFigures(), 'undisbursed' => $this->emptyUndisbursed(), 'awaiting' => $this->awaitingSummary(collect()), 'cases' => 0, 'filters' => $filters];
         }
 
         $allocations = $this->allocations($budget, $user);
+        $scale = $measure === 'principal' ? $this->principalScale($budget) : 1.0;
         // Every case in the user's scope first, so the ledger factor (an estimate
         // across the whole book) does not move when a filter is applied.
         $cases = $this->cases($user, $asOnDate, $allocations->pluck('district_id')->all());
@@ -93,6 +98,8 @@ class AksicMarkupReportService
             $budget,
             $cases->where('district_id', (int) $allocation->district_id),
             $filters,
+            $measure,
+            $scale,
         ));
 
         $regions = $districts
@@ -111,7 +118,8 @@ class AksicMarkupReportService
             'as_on' => $asOn,
             'regions' => $regions,
             'totals' => $this->sumFigures($districts),
-            'undisbursed' => $this->undisbursedSummary($cases->whereIn('district_id', $allocations->pluck('district_id')->map(fn ($id): int => (int) $id)->all())),
+            'awaiting' => $this->awaitingSummary($cases->where('awaiting', true)->whereIn('district_id', $allocations->pluck('district_id')->map(fn ($id): int => (int) $id)->all())),
+            'undisbursed' => $this->undisbursedSummary($cases->where('awaiting', false)->whereIn('district_id', $allocations->pluck('district_id')->map(fn ($id): int => (int) $id)->all())),
             'cases' => $cases->count(),
             'filters' => $filters,
         ];
@@ -165,8 +173,13 @@ class AksicMarkupReportService
                 ->where(fn ($d) => $d->whereNotNull('disbursement_date')->whereDate('disbursement_date', '<=', $asOnDate))
                 ->orWhere(fn ($p) => $p
                     ->where('consent_entry', 'Yes')
-                    ->where(fn ($c) => $c->whereNull('consent_date')->orWhereDate('consent_date', '<=', $asOnDate))))
-            ->select(['id', 'district_id', 'branch_id', 'quota', 'business_type', 'status', 'principal_amount', 'tenure',
+                    ->where(fn ($c) => $c->whereNull('consent_date')->orWhereDate('consent_date', '<=', $asOnDate)))
+                // Consent-awaited cases (not rejected) are counted as utilised too, as in the reference pack.
+                ->when(config('aksic.count_consent_awaited'), fn ($q) => $q->orWhere(fn ($w) => $w
+                    ->where('status', '!=', 'Rejected')
+                    ->where(fn ($c) => $c->whereNull('consent_entry')->orWhere('consent_entry', '!=', 'Yes')))))
+            ->with('branch:id,name')
+            ->select(['id', 'district_id', 'branch_id', 'quota', 'business_type', 'status', 'principal_amount', 'tenure', 'application_no', 'name', 'cnic', 'consent_entry', 'consent_date', 'created_at',
                 'disbursement_date', 'kibor_rate', 'spread_rate', 'total_interest']);
 
         OfficeAccess::scope($query, $user);
@@ -177,6 +190,7 @@ class AksicMarkupReportService
                 ? [(float) $aksic->kibor_rate, (float) ($aksic->spread_rate ?? 0)]
                 : [$latestKibor, self::FALLBACK_SPREAD];
 
+            $awaiting = ! $disbursed && $aksic->consent_entry !== 'Yes';
             $hasLedger = $disbursed && $aksic->status === 'Approved' && $aksic->total_interest !== null;
 
             return [
@@ -185,6 +199,7 @@ class AksicMarkupReportService
                 'category' => AksicBudgetService::genderKey($aksic->quota),
                 'nature' => AksicBudgetService::natureKey($aksic->business_type),
                 'disbursed' => $disbursed,
+                'awaiting' => $awaiting,
                 'principal' => (float) $aksic->principal_amount,
                 'rate' => round($kibor + $spread, 6),
                 'markup' => match (true) {
@@ -193,6 +208,7 @@ class AksicMarkupReportService
                     default => null,
                 },
                 'aksic' => $disbursed ? null : $aksic,
+                'info' => $awaiting ? $aksic : null,
                 'kibor' => $kibor,
                 'spread' => $spread,
             ];
@@ -208,6 +224,14 @@ class AksicMarkupReportService
                     ? $case['principal'] * $case['rate'] / 100 * $this->ledgerFactor
                     : $this->projectedMarkup($case['aksic'], $asOnDate, $case['kibor'], $case['spread']);
             }
+            $case['info'] = $case['info'] ? [
+                'application_no' => (string) $case['info']->application_no,
+                'name' => (string) $case['info']->name,
+                'cnic' => (string) $case['info']->cnic,
+                'branch' => (string) $case['info']->branch?->name,
+                'nature' => (string) $case['info']->business_type,
+                'date' => $case['info']->consent_date ?? $case['info']->created_at,
+            ] : null;
             unset($case['aksic'], $case['kibor'], $case['spread']);
 
             return $case;
@@ -247,10 +271,10 @@ class AksicMarkupReportService
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
-    private function districtFigures(AksicBudgetAllocation $allocation, AksicBudget $budget, Collection $cases, array $filters = []): array
+    private function districtFigures(AksicBudgetAllocation $allocation, AksicBudget $budget, Collection $cases, array $filters = [], string $measure = 'markup', float $scale = 1.0): array
     {
         $rule = $allocation->rule ?? AksicRule::query()->where('district_id', $allocation->district_id)->first();
-        $quota = (float) $allocation->allocated_amount;
+        $quota = $measure === 'principal' ? round((float) $allocation->allocated_amount * $scale, -3) : (float) $allocation->allocated_amount;
         $freshShare = (float) $budget->new_business_percentage / 100;
         $existingShare = (float) $budget->existing_business_percentage / 100;
 
@@ -268,11 +292,11 @@ class AksicMarkupReportService
                     'existing' => $categoryQuota * $existingShare,
                     default => $categoryQuota,
                 },
-                'utilised' => (float) $inCategory->sum('markup'),
+                'utilised' => (float) $inCategory->sum($measure),
                 'fresh_quota' => $categoryQuota * $freshShare,
-                'fresh_utilised' => (float) $inCategory->where('nature', 'new')->sum('markup'),
+                'fresh_utilised' => (float) $inCategory->where('nature', 'new')->sum($measure),
                 'existing_quota' => $categoryQuota * $existingShare,
-                'existing_utilised' => (float) $inCategory->where('nature', 'existing')->sum('markup'),
+                'existing_utilised' => (float) $inCategory->where('nature', 'existing')->sum($measure),
             ];
         }
 
@@ -286,10 +310,10 @@ class AksicMarkupReportService
             'quota' => isset($filters['category']) || isset($filters['nature'])
                 ? (float) collect($categories)->only(isset($filters['category']) ? [$filters['category']] : array_keys($categories))->sum('quota')
                 : $quota,
-            'utilised' => (float) $cases->sum('markup'),
+            'utilised' => (float) $cases->sum($measure),
             'categories' => $categories,
-            'undisbursed_cases' => $cases->where('disbursed', false)->count(),
-            'undisbursed_amount' => (float) $cases->where('disbursed', false)->sum('principal'),
+            'undisbursed_cases' => $cases->where('disbursed', false)->where('awaiting', false)->count(),
+            'undisbursed_amount' => (float) $cases->where('disbursed', false)->where('awaiting', false)->sum('principal'),
         ];
     }
 
@@ -370,5 +394,32 @@ class AksicMarkupReportService
     private function emptyUndisbursed(): array
     {
         return $this->undisbursedSummary(collect());
+    }
+
+    /**
+     * Lending quota = the budget quota scaled so the districts add up to the programme size.
+     */
+    private function principalScale(AksicBudget $budget): float
+    {
+        $districtTotal = (float) $budget->allocations()->sum('allocated_amount');
+
+        return $districtTotal > 0 ? (float) config('aksic.principal_programme_size') / $districtTotal : 0.0;
+    }
+
+    /**
+     * Part D: cases whose consent is still awaited (counted as utilised, not in parts A-C).
+     *
+     * @param  Collection<int, array<string, mixed>>  $cases
+     * @return array<string, mixed>
+     */
+    private function awaitingSummary(Collection $cases): array
+    {
+        return [
+            'cases' => $cases->count(),
+            'principal' => (float) $cases->sum('principal'),
+            'markup' => (float) $cases->sum('markup'),
+            'rate' => $cases->sum('principal') > 0 ? (float) $cases->sum(fn ($c) => $c['principal'] * $c['rate']) / (float) $cases->sum('principal') : 0.0,
+            'rows' => $cases->values()->all(),
+        ];
     }
 }

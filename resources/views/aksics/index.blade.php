@@ -77,6 +77,9 @@
 
                 <x-filter-toggle id="aksic-filter-toggle" panel="aksic-list-filters" :open="$showFilters" />
                 <x-urdu-help.button />
+                <a href="{{ route('aksic.help') }}" class="nexus-toolbar-action" aria-label="AKSIC guide with screenshots" title="AKSIC guide (Urdu, with screenshots)">
+                    <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.04A9 9 0 0 0 6 3.75c-1.05 0-2.06.18-3 .51v14.25A9 9 0 0 1 6 18c2.3 0 4.41.87 6 2.29m0-14.25a9 9 0 0 1 6-2.29c1.05 0 2.06.18 3 .51v14.25A9 9 0 0 0 18 18a9 9 0 0 0-6 2.29m0-14.25v14.25" /></svg>
+                </a>
                 <button type="button" class="nexus-toolbar-action" onclick="window.location.reload()" aria-label="Refresh" title="Refresh">
                     <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M20 7v5h-5M4 17v-5h5m11 0a8 8 0 0 0-14-5m-2 5a8 8 0 0 0 14 5" />

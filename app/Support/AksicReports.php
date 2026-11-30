@@ -13,6 +13,7 @@ final class AksicReports
 {
     public const GROUPS = [
         'markup' => ['title' => 'Mark-up quota & utilisation', 'hint' => 'Budget quotas against mark-up used by disbursed and pipeline cases.'],
+        'principal' => ['title' => 'Principal (lending) & consent', 'hint' => 'Lending quota against principal used, and cases awaiting consent.'],
         'cases' => ['title' => 'Cases & rules', 'hint' => 'District rules, beneficiary limits and loans.'],
         'ledger' => ['title' => 'Repayments & claims', 'hint' => 'Instalments due, overdue amounts and claim reconciliation.'],
     ];
@@ -21,7 +22,7 @@ final class AksicReports
      * key => definition. `number` is the report's place in the mark-up pack;
      * `filters` lists the mark-up filters that apply to it.
      *
-     * @var array<string, array{group: string, title: string, description: string, permission: string, icon: string, number?: int, filters?: array<int, string>, ledger?: string}>
+     * @var array<string, array{group: string, title: string, description: string, permission: string, icon: string, number?: int, partial?: int, measure?: string, filters?: array<int, string>, ledger?: string}>
      */
     public const REPORTS = [
         'quota-utilisation' => [
@@ -71,6 +72,38 @@ final class AksicReports
             'permission' => 'view aksic undisbursed summary report',
             'icon' => 'clock',
             'filters' => ['region', 'district', 'branch', 'category', 'nature'],
+        ],
+        'principal-utilisation' => [
+            'group' => 'principal', 'number' => 7, 'partial' => 1, 'measure' => 'principal',
+            'title' => 'Principal: quota utilisation by region & district',
+            'description' => 'Lending quota, principal used and utilisation % for each district.',
+            'permission' => 'view aksic principal utilisation report',
+            'icon' => 'map',
+            'filters' => ['region', 'district', 'branch', 'category', 'nature'],
+        ],
+        'principal-category' => [
+            'group' => 'principal', 'number' => 8, 'partial' => 2, 'measure' => 'principal',
+            'title' => 'Principal: quota vs utilisation by category',
+            'description' => 'Lending quota and principal used by category for every district, region and AJ&K.',
+            'permission' => 'view aksic principal category report',
+            'icon' => 'users',
+            'filters' => ['region', 'district', 'branch', 'category', 'nature'],
+        ],
+        'principal-fresh-existing' => [
+            'group' => 'principal', 'number' => 9, 'partial' => 3, 'measure' => 'principal',
+            'title' => 'Principal: fresh vs existing business',
+            'description' => 'The MOU 75 / 25 split of the lending quota for male and female.',
+            'permission' => 'view aksic principal fresh existing report',
+            'icon' => 'split',
+            'filters' => ['region', 'district', 'branch'],
+        ],
+        'consent-awaited' => [
+            'group' => 'principal', 'number' => 10, 'partial' => 10,
+            'title' => 'Consent-awaited cases',
+            'description' => 'Cases still waiting for consent that are counted in the quota utilisation.',
+            'permission' => 'view aksic consent awaited report',
+            'icon' => 'clock',
+            'filters' => ['region', 'district', 'branch'],
         ],
         'rules-loans' => [
             'group' => 'cases',

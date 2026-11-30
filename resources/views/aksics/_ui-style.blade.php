@@ -243,14 +243,14 @@
         .ak-print-title { font-size: 12px; font-weight: 700; text-align: center; margin: 2px 0 8px; }
         .ak-print-meta { width: 100%; border-collapse: collapse; font-size: 9.5px; }
         .ak-print-meta th, .ak-print-meta td { border: 1px solid #000; padding: 3px 6px; text-align: left; vertical-align: top; }
-        .ak-print-meta th { width: 70px; background: #eee; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .ak-print-meta th { width: 70px; background: #fff; font-weight: 700; }
 
         .ak-dt-scroll { max-height: none !important; overflow: visible !important; border: 0; }
         .ak-dt { min-width: 0 !important; width: 100%; font-size: 9.5px; border-collapse: collapse !important; }
         .ak-dt th, .ak-dt td { position: static !important; box-shadow: none !important; padding: 3px 5px !important; border: 1px solid #000 !important; background: #fff !important; color: #000 !important; }
         .ak-dt thead { display: table-header-group; }
         .ak-dt tfoot { display: table-row-group; }
-        .ak-dt thead th { background: #e5e7eb !important; font-size: 8.5px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .ak-dt thead th { background: #fff !important; font-size: 8.5px; font-weight: 700; border-top: 1.5pt solid #000 !important; border-bottom: 1pt solid #000 !important; }
         .ak-dt thead th a { color: #000 !important; }
         .ak-dt thead th a::after { content: none !important; }
         .ak-dt tr { break-inside: avoid; }

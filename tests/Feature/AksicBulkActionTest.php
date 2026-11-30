@@ -209,3 +209,12 @@ test('the case list can show only cases that are not disbursed yet', function ()
     $this->actingAs($this->user)->get(route('aksic.index', ['filter' => ['disbursement' => 'pending']]))
         ->assertOk()->assertSee('Open Case Person')->assertDontSee('Done Case Person');
 });
+
+test('the AKSIC guide page opens for case viewers and is linked from the case list', function (): void {
+    $this->actingAs($this->user)->get(route('aksic.help'))
+        ->assertOk()->assertSee('Lodge Claim')->assertSee(asset('help/aksic/claim-create.png'), false);
+
+    $this->actingAs($this->user)->get(route('aksic.index'))->assertSee(route('aksic.help'), false);
+
+    $this->actingAs(User::factory()->create())->get(route('aksic.help'))->assertForbidden();
+});

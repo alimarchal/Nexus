@@ -217,6 +217,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     Route::get('product/aksic-export', [AksicController::class, 'export'])->name('aksic.export');
     Route::post('product/aksic-demo-data', [AksicController::class, 'demoData'])->name('aksic.demo-data'); // local only
     Route::get('product/aksic/{aksic}/print', [AksicController::class, 'print'])->name('aksic.print');
+    Route::get('product/aksic-help', fn () => view('aksics.help'))->middleware('role_or_permission:view aksics')->name('aksic.help');
     Route::resource('product/aksic', AksicController::class)->names('aksic');
     Route::resource('product/aksic-rules', AksicRuleController::class)->parameters(['aksic-rules' => 'aksic_rule'])->names('aksic-rules');
     // Employee Resources

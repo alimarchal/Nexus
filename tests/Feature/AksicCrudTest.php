@@ -536,13 +536,13 @@ test('import keeps rows without a disbursement date as not disbursed but still r
             $row('AKSIC-ND-001', '66666-6666666-6', 'Imported Father', ''),
             $row('AKSIC-ND-002', '77777-7777777-7', '', ''),
         ]),
-    ])->assertSessionHas('success', '1 AKSIC rows imported. 1 rows skipped.');
+    ])->assertSessionHas('success', '2 AKSIC rows imported. 0 rows skipped.');
 
     $notDisbursed = Aksic::where('application_no', 'AKSIC-ND-001')->firstOrFail();
     expect($notDisbursed->disbursement_date)->toBeNull();
     expect($notDisbursed->status)->toBe('Pending');
     expect($notDisbursed->approvalBlockers())->toContain('Disbursement date is required.');
-    expect(collect(session('import_errors'))->implode(' '))->toContain('father name field is required');
+    expect(Aksic::where('application_no', 'AKSIC-ND-002')->firstOrFail()->father_name)->toBeNull();
 
     $this->actingAs($this->user)->get(route('aksic.show', $notDisbursed))->assertOk()->assertSee('Not disbursed');
 });

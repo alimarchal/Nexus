@@ -1,4 +1,4 @@
-@include('reports.aksic-markup._heading', ['number' => 2])
+@include('reports.aksic-markup._heading', ['number' => $number])
 @foreach ($report['regions'] as $region)
     <p class="mk-bar">{{ strtoupper($region['name']) }} REGION</p>
     @foreach ($region['districts'] as $d)

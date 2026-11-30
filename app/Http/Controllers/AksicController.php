@@ -526,7 +526,7 @@ class AksicController extends Controller implements HasMiddleware
                     .', used '.number_format($b['used'], 2).', this case '.number_format($b['requested'], 2)
                     .' (short by '.number_format($b['shortfall'], 2).')')
                 ->implode(' | '),
-            'enforcement' => (string) $budgetCheck['enforcement'],
+            'enforcement' => config('aksic.allow_over_quota') && $budgetCheck['enforcement'] === 'block' ? 'warn' : (string) $budgetCheck['enforcement'],
         ];
     }
 

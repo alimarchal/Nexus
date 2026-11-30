@@ -87,3 +87,10 @@
         Disbursed rates range {{ $ratePct($u['disbursed_rate_min']) }}&ndash;{{ $ratePct($u['disbursed_rate_max']) }}.
     @endif
 </p>
+@if (($report['awaiting']['cases'] ?? 0) > 0)
+    <p class="mk-foot">
+        PART D &mdash; CONSENT AWAITED: {{ number_format($report['awaiting']['cases']) }} cases, principal Rs {{ $money($report['awaiting']['principal']) }},
+        estimated mark-up Rs {{ $money($report['awaiting']['markup']) }} (average rate {{ number_format($report['awaiting']['rate'], 2) }}%).
+        Included in the quota utilisation; not in Parts A&ndash;C.
+    </p>
+@endif
