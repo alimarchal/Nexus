@@ -18,9 +18,11 @@ use Illuminate\Support\Facades\DB;
  *
  * A claim covers a period and, optionally, one district / region / branch /
  * gender. Each approved loan with schedule instalments falling due inside the
- * period contributes the markup of those instalments. Loans already sitting in
- * a live (not rejected, not deleted) claim for an overlapping period are left
- * out so the same markup is never claimed twice.
+ * period contributes the markup of those instalments. Every claim line records
+ * the exact instalments it covers (aksic_claim_installments), and an instalment
+ * already in a live (not rejected, not deleted) claim is left out, so the same
+ * markup is never claimed twice. A rejected or deleted claim frees its
+ * instalments to be claimed again.
  */
 class AksicClaimService
 {
@@ -35,19 +37,15 @@ class AksicClaimService
 
         $loans = Aksic::query()
             ->where('status', 'Approved')
-            ->whereHas('amortizations', fn ($q) => $this->dueWithin($q, $from, $to))
+            ->whereHas('amortizations', fn ($q) => $this->dueWithin($q, $from, $to)->unclaimed())
             ->when($filters['district_id'] ?? null, fn ($q, $id) => $q->where('district_id', $id))
             ->when($filters['branch_id'] ?? null, fn ($q, $id) => $q->where('branch_id', $id))
             ->when($filters['region_id'] ?? null, fn ($q, $id) => $q->whereHas('branch', fn ($b) => $b->where('region_id', $id)))
             ->when($filters['gender'] ?? null, fn ($q, $gender) => $q->where('gender', $gender))
-            ->whereDoesntHave('claimItems', fn ($q) => $q->whereHas('claim', fn ($c) => $c
-                ->where('status', '!=', 'Rejected')
-                ->where('period_from', '<=', $to)
-                ->where('period_to', '>=', $from)))
             ->with([
                 'branch:id,code,name,region_id',
                 'district:id,name',
-                'amortizations' => fn ($q) => $this->dueWithin($q, $from, $to)->orderBy('installment_no'),
+                'amortizations' => fn ($q) => $this->dueWithin($q, $from, $to)->unclaimed()->orderBy('installment_no'),
             ])
             ->orderBy('application_no')
             ->get();
@@ -65,6 +63,7 @@ class AksicClaimService
                 'installments_count' => $rows->count(),
                 'principal_outstanding' => round((float) $rows->first()->principal_amount_os, 2),
                 'markup_amount' => round((float) $rows->sum('total_interest'), 2),
+                'installments' => $rows,
             ];
         })->values();
     }
@@ -106,9 +105,17 @@ class AksicClaimService
                 'remarks' => $data['remarks'] ?? null,
             ]);
 
-            $claim->items()->createMany(
-                $lines->map(fn (array $line): array => collect($line)->except('aksic')->all())->all()
-            );
+            foreach ($lines as $line) {
+                $item = $claim->items()->create(collect($line)->except(['aksic', 'installments'])->all());
+
+                $item->installments()->createMany($line['installments']->map(fn ($row): array => [
+                    'aksic_id' => $row->aksic_id,
+                    'aksic_amortization_id' => $row->getKey(),
+                    'installment_no' => $row->installment_no,
+                    'due_date' => $row->due_date,
+                    'markup_amount' => $row->total_interest,
+                ])->all());
+            }
 
             return $claim;
         });

@@ -4,10 +4,13 @@ namespace App\Models;
 
 use App\Traits\UserTracking;
 use Database\Factories\AksicAmortizationFactory;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 class AksicAmortization extends Model
 {
@@ -52,5 +55,22 @@ class AksicAmortization extends Model
     public function aksic(): BelongsTo
     {
         return $this->belongsTo(Aksic::class);
+    }
+
+    /**
+     * Instalments not sitting in a live claim (lodged or settled, not deleted).
+     * An instalment in a rejected or deleted claim is claimable again.
+     */
+    #[Scope]
+    protected function unclaimed(Builder $query): void
+    {
+        $query->whereNotExists(fn (QueryBuilder $sub) => $sub->selectRaw('1')
+            ->from('aksic_claim_installments')
+            ->join('aksic_claim_items', 'aksic_claim_items.id', '=', 'aksic_claim_installments.aksic_claim_item_id')
+            ->join('aksic_claims', 'aksic_claims.id', '=', 'aksic_claim_items.aksic_claim_id')
+            ->whereColumn('aksic_claim_installments.aksic_id', 'aksic_amortizations.aksic_id')
+            ->whereColumn('aksic_claim_installments.installment_no', 'aksic_amortizations.installment_no')
+            ->where('aksic_claims.status', '!=', 'Rejected')
+            ->whereNull('aksic_claims.deleted_at'));
     }
 }
