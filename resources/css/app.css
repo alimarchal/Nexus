@@ -80,6 +80,32 @@
     box-shadow: var(--nexus-shadow-hover);
 }
 
+@media (min-width: 1024px) {
+    .product-module-link {
+        box-shadow: var(--nexus-shadow);
+    }
+}
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+    .product-module-link:hover {
+        box-shadow: var(--nexus-shadow-hover);
+    }
+}
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .product-module-link {
+        transition: transform 150ms ease-out;
+    }
+
+    .product-module-link:hover {
+        transform: translateY(-2px);
+    }
+
+    .product-module-link:active {
+        transform: none;
+    }
+}
+
 .nexus-workspace :is(a, button, input, select, summary):focus-visible {
     outline: 2px solid var(--nexus-navy);
     outline-offset: 2px;
