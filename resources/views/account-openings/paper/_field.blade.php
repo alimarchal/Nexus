@@ -3,18 +3,21 @@
     $name = $field['name'];
     $current = $values[$name] ?? null;
     $id = 'paper_'.$name;
-    $control = 'mt-1 block w-full rounded-md border-gray-300 shadow-sm';
+    // The error of the field itself, or of one of its ticked boxes or repeater cells (data.x.0, data.x.0.name).
+    $error = $errors->first('data.'.$name) ?: $errors->first('data.'.$name.'.*');
+    $control = 'mt-1 block w-full rounded-md shadow-sm '.($error ? '!border-red-500 focus:!border-red-500 focus:!ring-red-500' : 'border-gray-300');
+    $group = $error ? 'rounded-md p-2 ring-1 ring-red-500' : '';
     $show = $field['show'] ?? [];
 @endphp
 
-<div @class(['md:col-span-2' => in_array($field['type'], ['textarea', 'repeater', 'heading', 'terms'], true)]) data-field="{{ $name }}"
+<div @class(['md:col-span-2' => in_array($field['type'], ['textarea', 'repeater', 'heading', 'terms'], true)]) data-field="{{ $name }}" @if ($error) data-invalid @endif
     @if ($show !== []) x-show="holds(@js($show))" x-cloak @endif>
     @if ($field['type'] === 'heading')
         <h4 class="mt-2 border-b border-gray-200 pb-1 text-sm font-bold text-gray-800">{{ rtrim(rtrim($field['label'], '*')) }}@if (str_ends_with($field['label'], '*')) <span class="font-bold text-red-600">*</span>@endif</h4>
     @elseif ($field['type'] === 'terms')
         @include('account-openings.paper._terms')
     @elseif ($field['type'] === 'checkbox')
-        <label class="inline-flex items-center text-sm">
+        <label @class(['inline-flex items-center text-sm', $group])>
             <input type="hidden" name="data[{{ $name }}]" value="0">
             <input type="checkbox" name="data[{{ $name }}]" value="1" @checked((bool) $current) x-model="d.{{ $name }}" class="rounded border-gray-300">
             <span class="ml-2">{{ $field['label'] }}@if ($field['required'] ?? false) <span class="font-bold text-red-600" title="Required">*</span>@endif</span>
@@ -52,7 +55,7 @@
                 @break
 
             @case('radio')
-                <div class="mt-1 flex flex-wrap gap-x-6 gap-y-2" role="radiogroup" aria-label="{{ $field['label'] }}">
+                <div @class(['mt-1 flex flex-wrap gap-x-6 gap-y-2', $group]) role="radiogroup" aria-label="{{ $field['label'] }}">
                     @foreach ($field['options'] as $value => $label)
                         <label class="inline-flex items-center text-sm">
                             <input type="radio" name="data[{{ $name }}]" value="{{ $value }}" @checked((string) $current === (string) $value) x-model="d.{{ $name }}" class="border-gray-300">
@@ -63,7 +66,7 @@
                 @break
 
             @case('checks')
-                <div class="mt-1 flex flex-wrap gap-x-6 gap-y-2">
+                <div @class(['mt-1 flex flex-wrap gap-x-6 gap-y-2', $group])>
                     @foreach ($field['options'] as $value => $label)
                         <label class="inline-flex items-center text-sm">
                             <input type="checkbox" name="data[{{ $name }}][]" value="{{ $value }}" @checked(in_array((string) $value, array_map('strval', (array) $current), true)) x-model="d.{{ $name }}" class="rounded border-gray-300">
@@ -75,7 +78,7 @@
 
             @case('repeater')
                 @php($rows = $values[$name] ?? [])
-                <div class="mt-1 overflow-x-auto">
+                <div @class(['mt-1 overflow-x-auto', $group])>
                     <table class="w-full text-sm">
                         <thead>
                             <tr class="bg-gray-100 text-left">
@@ -121,6 +124,9 @@
         @if (! empty($field['help']))
             <p class="mt-1 text-xs text-gray-500">{{ $field['help'] }}</p>
         @endif
-        <x-input-error :for="'data.'.$name" class="mt-1" />
+    @endif
+
+    @if ($error && ! in_array($field['type'], ['heading', 'terms'], true))
+        <p class="mt-1 text-sm text-red-600" role="alert">{{ $error }}</p>
     @endif
 </div>

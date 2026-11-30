@@ -122,7 +122,10 @@ final class PaperFormSchema
                 $rules[$name] = self::fieldRules($field);
 
                 if ($field['type'] === 'checks') {
-                    $rules[$name.'.*'] = [Rule::in(array_keys($field['options']))];
+                    // A field such as the KYC source of funds is defined once per nature of account with different
+                    // options. Both sets of boxes are on the page, so a box ticked under the other nature is a stale
+                    // answer, not a bad one: clean() drops it, the same as any other answer of a hidden field.
+                    $rules[$name.'.*'] = [Rule::in(self::checksOptions()[$field['name']])];
                 }
 
                 if (isset($field['other'])) {
@@ -253,6 +256,28 @@ final class PaperFormSchema
     }
 
     /**
+     * Field name => label as the form shows it for these values. A field such as the e-mail is defined once per
+     * nature of account with a different label, so the label of the definition that applies wins.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, string>
+     */
+    public static function labelsFor(array $values): array
+    {
+        $labels = self::labels();
+
+        foreach (self::visibleSections(self::clean($values)) as $section) {
+            foreach ($section['fields'] as $field) {
+                if (! self::carriesNoValue($field)) {
+                    $labels[$field['name']] = $field['label'];
+                }
+            }
+        }
+
+        return array_map(fn (string $label): string => rtrim(rtrim($label, '*')), $labels);
+    }
+
+    /**
      * What the request list calls this form: the title of the account.
      *
      * @param  array<string, mixed>  $values
@@ -293,6 +318,46 @@ final class PaperFormSchema
     private static function isBlank(mixed $value): bool
     {
         return $value === null || $value === '' || $value === [] || $value === false;
+    }
+
+    /**
+     * Field name => every option key any definition of that tick-box field offers.
+     *
+     * @return array<string, list<string|int>>
+     */
+    private static function checksOptions(): array
+    {
+        $options = [];
+
+        foreach (self::sections() as $section) {
+            foreach ($section['fields'] as $field) {
+                if ($field['type'] === 'checks') {
+                    $options[$field['name']] = array_values(array_unique([...($options[$field['name']] ?? []), ...array_keys($field['options'])]));
+                }
+            }
+        }
+
+        return $options;
+    }
+
+    /**
+     * Field name => the label of each column of a repeater, for the validation messages.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public static function repeaterColumnLabels(): array
+    {
+        $labels = [];
+
+        foreach (self::sections() as $section) {
+            foreach ($section['fields'] as $field) {
+                if ($field['type'] === 'repeater') {
+                    $labels[$field['name']] = array_column($field['columns'], 'label', 'name');
+                }
+            }
+        }
+
+        return $labels;
     }
 
     /**

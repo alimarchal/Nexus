@@ -40,7 +40,7 @@
     <div class="py-6">
         <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
             <x-status-message />
-            <x-validation-errors class="mb-4" />
+            @include('account-openings.paper._error_summary')
 
             <form method="POST" action="{{ route('account-openings.paper.update', $accountOpeningRequest) }}" id="paper-form"
                 x-data="{
