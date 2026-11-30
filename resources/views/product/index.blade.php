@@ -1,165 +1,92 @@
+@php
+    $modules = [
+        'view aksics' => [
+            'route' => 'aksic.index',
+            'title' => 'AKSIC',
+            'description' => 'Youth loan applications and repayment schedules.',
+            'icon' => 'logo (1).png',
+            'iconTone' => 'bg-sky-50',
+            'count' => $aksicCount,
+            'unit' => 'loan case',
+        ],
+        'view aksic claims' => [
+            'route' => 'aksic-claims.index',
+            'title' => 'AKSIC Claims',
+            'description' => 'Submit and track markup claims.',
+            'icon' => 'audits.png',
+            'iconTone' => 'bg-violet-50',
+            'count' => $aksicClaimCount,
+            'unit' => 'claim',
+        ],
+        'view file management systems' => [
+            'route' => 'file-management-systems.index',
+            'title' => 'File Management',
+            'description' => 'Scanned documents, archive boxes, and transfers.',
+            'icon' => 'dispatch.png',
+            'iconTone' => 'bg-amber-50',
+            'count' => $fileManagementSystemCount,
+            'unit' => 'file',
+        ],
+        'view account openings' => [
+            'route' => 'account-openings.index',
+            'title' => 'Account Opening (AOF)',
+            'description' => 'Review and prepare individual and entity requests.',
+            'icon' => 'accounts.png',
+            'iconTone' => 'bg-emerald-50',
+            'count' => $accountOpeningCount,
+            'unit' => 'request',
+        ],
+    ];
+@endphp
+
 <x-app-layout>
-    @push('header')
-        <link rel="stylesheet" href="{{ url('jsandcss/daterangepicker.min.css') }}">
-        <script src="{{ url('jsandcss/moment.min.js') }}"></script>
-        <script src="{{ url('jsandcss/knockout-3.5.1.js') }}" defer></script>
-        <script src="{{ url('jsandcss/daterangepicker.min.js') }}" defer></script>
-    @endpush
-
     <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800 dark:text-gray-200 leading-tight inline-block">
-            Product
-        </h2>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h1 class="text-[1.75rem] font-semibold leading-tight tracking-tight text-gray-900">Product</h1>
 
-        <div class="flex justify-center items-center float-right">
-            <a href="{{ route('dashboard') }}" class="nexus-toolbar-action" aria-label="Back to dashboard" title="Back to dashboard">
-                <!-- Arrow Left Icon SVG -->
-                <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
-                    stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                        d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                </svg>
+            <a href="{{ route('dashboard') }}" class="nexus-toolbar-action px-4 text-sm font-medium">
+                <span aria-hidden="true">←</span> Dashboard
             </a>
         </div>
-
     </x-slot>
 
-    <div class="py-6">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-            <div class="grid grid-cols-12 mb-4 gap-6">
+    <div class="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+        @canany(array_keys($modules))
+            <nav aria-label="Product modules">
+                <ul class="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white lg:grid lg:grid-cols-2 lg:gap-4 lg:divide-y-0 lg:border-0 lg:bg-transparent xl:grid-cols-4">
+                    @foreach ($modules as $permission => $module)
+                        @can($permission)
+                            <li class="min-w-0 first:rounded-t-2xl last:rounded-b-2xl lg:rounded-2xl">
+                                <a href="{{ route($module['route']) }}"
+                                    class="product-module-link group grid min-h-20 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-[inherit] px-4 py-3 active:bg-slate-100 [@media(hover:hover)]:hover:bg-slate-50 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:gap-x-4 sm:px-5 lg:h-full lg:grid-cols-[minmax(0,1fr)_auto] lg:grid-rows-[auto_1fr_auto] lg:items-start lg:gap-y-2 lg:border lg:border-slate-200 lg:bg-white lg:p-4 lg:focus-visible:outline-offset-2">
+                                    <div class="row-span-2 flex size-10 items-center justify-center rounded-xl {{ $module['iconTone'] }} sm:row-span-1 lg:col-start-1 lg:row-start-1">
+                                        <img src="{{ asset('icons-images/'.$module['icon']) }}" alt="" width="26" height="26" class="size-[26px] object-contain">
+                                    </div>
 
-                @canany(['view aksics', 'view aksic claims', 'view file management systems', 'view account openings'])
-                @else
-                    <div class="col-span-12 rounded-lg bg-white p-8 text-center text-gray-600 shadow-xl" id="no-modules">
-                        No module has been enabled for your role yet. Ask the administrator to grant access from Settings &rarr; Roles.
-                    </div>
-                @endcanany
+                                    <div class="min-w-0 lg:col-span-2 lg:col-start-1 lg:row-start-2">
+                                        <h2 class="font-semibold leading-snug tracking-tight text-gray-900">{{ $module['title'] }}</h2>
+                                        <p class="mt-0.5 text-sm leading-snug text-slate-600">{{ $module['description'] }}</p>
+                                    </div>
 
-                @can('view aksics')
-                    <a href="{{ route('aksic.index') }}"
-                        class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
-                        <div class="p-5 flex justify-between">
-                            <div>
-                                <div class="text-3xl font-bold leading-8">{{ $aksicCount }}</div>
-                                <div class="mt-1 text-base font-extrabold text-black">AKSIC</div>
-                            </div>
-                            <img src="{{ url('icons-images/logo (1).png') }}" alt="AKSIC" class="h-16 w-16">
-                        </div>
-                    </a>
-                @endcan
+                                    <p class="col-start-2 row-start-2 text-xs text-slate-600 sm:col-start-3 sm:row-start-1 sm:rounded-full sm:bg-slate-100 sm:px-3 sm:py-1 lg:col-span-2 lg:col-start-1 lg:row-start-3 lg:justify-self-start">
+                                        <span class="font-semibold tabular-nums text-slate-900">{{ number_format($module['count']) }}</span>
+                                        {{ \Illuminate\Support\Str::plural($module['unit'], $module['count']) }}
+                                    </p>
 
-                @can('view aksic claims')
-                    <a href="{{ route('aksic-claims.index') }}"
-                        class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
-                        <div class="p-5 flex justify-between">
-                            <div>
-                                <div class="text-3xl font-bold leading-8">{{ $aksicClaimCount }}</div>
-                                <div class="mt-1 text-base font-extrabold text-black">AKSIC Claims</div>
-                            </div>
-                            <img src="{{ url('icons-images/logo (1).png') }}" alt="AKSIC Claims" class="h-16 w-16">
-                        </div>
-                    </a>
-                @endcan
-
-                <!-- File Management System Card (scanned documents - branch/region/division/head-office) -->
-                @can('view file management systems')
-                    <a href="{{ route('file-management-systems.index') }}"
-                        class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
-                        <div class="p-5 flex justify-between">
-                            <div>
-                                <div class="text-3xl font-bold leading-8">{{ $fileManagementSystemCount }}</div>
-                                <div class="mt-1 text-base font-extrabold text-black">File Management</div>
-                            </div>
-                            <img src="{{ url('icons-images/dispatch.png') }}" alt="File Management" class="h-16 w-16">
-                        </div>
-                    </a>
-                @endcan
-
-
-                <!-- Account Opening (AOF) Card - BAJK Account Opening Form wizard -->
-                @can('view account openings')
-                    <a href="{{ route('account-openings.index') }}"
-                        class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
-                        <div class="p-5 flex justify-between">
-                            <div>
-                                <div class="text-3xl font-bold leading-8">{{ $accountOpeningCount }}</div>
-                                <div class="mt-1 text-base font-extrabold text-black">Account Opening (AOF)</div>
-                                <div class="mt-1 text-xs font-medium text-gray-500">Individual / Joint / Sole Proprietor &amp; Entity forms</div>
-                            </div>
-                            <img src="{{ url('icons-images/logo (1).png') }}" alt="Account Opening" class="h-16 w-16">
-                        </div>
-                    </a>
-                @endcan
-
-
-                <!-- Add more cards for other resources as needed
-
-
-
-                <a href="{{ route('complaints.index') }}"
-                    class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
-                    <div class="p-5 flex justify-between">
-                        <div>
-                            <div class="text-3xl font-bold leading-8">{{ \App\Models\Complaint::count() }}</div>
-                            <div class="mt-1 text-base font-extrabold text-black">Complaints</div>
-                        </div>
-                        <img src="{{ url('icons-images/complaint.png') }}" alt="Account" class="h-16 w-16">
-                    </div>
-                </a>
-
-
-               
-                <a href="{{ route('aksic-applications.index') }}"
-                    class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
-                    <div class="p-5 flex justify-between">
-                        <div>
-                            <div class="text-3xl font-bold leading-8">{{ \App\Models\AksicApplication::count() }}</div>
-                            <div class="mt-1 text-base font-extrabold text-black">AKSIC Applications 2025</div>
-                        </div>
-                        <img src="{{ url('icons-images/logo (1).png') }}" alt="Audit" class="h-16 w-16">
-                    </div>
-                </a>
-                 -->
-
-
-
-
-                <!-- hide it 
-                <a href="{{ route('aksic-rules.index') }}"
-                    class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
-                    <div class="p-5 flex justify-between">
-                        <div>
-                            <div class="text-3xl font-bold leading-8">{{ \App\Models\AksicRule::count() }}</div>
-                            <div class="mt-1 text-base font-extrabold text-black">AKSIC Rules</div>
-                        </div>
-                        <img src="{{ url('icons-images/districts.png') }}" alt="AKSIC Rules" class="h-16 w-16">
-                    </div>
-                </a>
-
-               
-
-                 
-
-                <a href={{ route('employee_resources.index') }}
-                    class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
-                    <div class="p-5 flex justify-between">
-                        <div>
-                            <div class="text-3xl font-bold leading-8">{{ \App\Models\EmployeeResource::count() }}</div>
-                            <div class="mt-1 text-base font-extrabold text-black">Employee Resources</div>
-                        </div>
-                        <img src="{{ url('icons-images/er.png') }}" alt="Account" class="h-16 w-16">
-                    </div>
-                </a>
-
-
-
-
-
-
--->
-
-
-            </div>
-        </div>
+                                    <span aria-hidden="true" class="col-start-3 row-span-2 row-start-1 text-xl leading-none text-slate-500 group-focus-visible:text-blue-700 sm:col-start-4 sm:row-span-1 lg:col-start-2 lg:self-center">›</span>
+                                </a>
+                            </li>
+                        @endcan
+                    @endforeach
+                </ul>
+            </nav>
+        @else
+            <section id="no-modules" class="nexus-module-card bg-white p-6 sm:p-8" aria-labelledby="no-modules-title">
+                <h2 id="no-modules-title" class="text-xl font-semibold tracking-tight text-gray-900">No product access</h2>
+                <p class="mt-2 max-w-lg text-sm leading-relaxed text-slate-600">
+                    No module has been enabled for your role yet. Ask the administrator to grant access.
+                </p>
+            </section>
+        @endcanany
     </div>
 </x-app-layout>
