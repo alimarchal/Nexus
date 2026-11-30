@@ -24,7 +24,8 @@ beforeEach(function (): void {
         Permission::firstOrCreate(['name' => $permission]);
     }
     Role::firstOrCreate(['name' => 'head-office'])->givePermissionTo($permissions);
-    Role::firstOrCreate(['name' => 'region'])->givePermissionTo(['view aksics', 'view aksic claims']);
+    Role::firstOrCreate(['name' => 'region'])->givePermissionTo(['view aksics', 'view aksic claims',
+        'view aksic upcoming schedule report', 'view aksic overdue report', 'view aksic claim reconciliation report']);
 
     $this->district = District::factory()->create();
     $this->regionA = Region::create(['name' => 'Region A']);
@@ -222,18 +223,18 @@ test('upcoming, overdue and reconciliation reports respect office scope', functi
     $regionUser->assignRole('region');
     $this->actingAs($regionUser);
 
-    $upcoming = $this->get(route('aksic-ledger.report', ['upcoming', 'date_from' => '01.03.2026', 'date_to' => '31.03.2026']))->assertOk();
+    $upcoming = $this->get(route('reports.aksic.upcoming-schedule', ['date_from' => '01.03.2026', 'date_to' => '31.03.2026']))->assertOk();
     expect($upcoming->viewData('rows')->pluck('aksic_id')->all())->toBe([$caseA->id])
         ->and((float) $upcoming->viewData('totals')->principal_due)->toBe(1500.0)
         ->and((float) $upcoming->viewData('totals')->markup_claimable)->toBe(15.0);
 
-    $overdue = $this->get(route('aksic-ledger.report', ['overdue', 'as_of' => '15.04.2026']))->assertOk();
+    $overdue = $this->get(route('reports.aksic.overdue', ['as_of' => '15.04.2026']))->assertOk();
     expect($overdue->viewData('principal')->pluck('id')->all())->toBe([$caseA->id])
         ->and($overdue->viewData('principal_total'))->toBe(3000.0)
         ->and($overdue->viewData('markup')->pluck('installment_no')->all())->toBe([2, 3])
         ->and((float) $overdue->viewData('markup_totals')->markup)->toBe(45.0);
 
-    $reconciliation = $this->get(route('aksic-ledger.report', 'reconciliation'))->assertOk();
+    $reconciliation = $this->get(route('reports.aksic.claim-reconciliation'))->assertOk();
     expect($reconciliation->viewData('cases')->pluck('id')->all())->toBe([$caseA->id])
         ->and((float) $reconciliation->viewData('totals')->claimed)->toBe(10.0)
         ->and((float) $reconciliation->viewData('totals')->settled)->toBe(10.0)

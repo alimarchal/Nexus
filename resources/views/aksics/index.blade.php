@@ -93,12 +93,14 @@
                         Reports <span aria-hidden="true">▾</span>
                     </button>
                     <div class="ak-menu-list" x-show="open" x-cloak x-transition.opacity>
-                        <a href="{{ route('reports.aksic-rules-report') }}">Rules &amp; loans report</a>
+                        @if (\App\Support\AksicReports::visibleTo(auth()->user()) !== []) <a href="{{ route('reports.aksic.index') }}">All AKSIC reports</a> @endif
                         @can('view aksic budget') <a href="{{ route('aksic-budgets.index') }}">Markup budget</a> @endcan
                         @can('view aksic claims') <a href="{{ route('aksic-claims.index') }}">Claims</a> @endcan
-                        <a href="{{ route('aksic-ledger.report', 'upcoming') }}">Upcoming schedule</a>
-                        <a href="{{ route('aksic-ledger.report', 'overdue') }}">Overdue</a>
-                        @can('view aksic claims') <a href="{{ route('aksic-ledger.report', 'reconciliation') }}">Claim reconciliation</a> @endcan
+                        @foreach (['rules-loans', 'upcoming-schedule', 'overdue', 'claim-reconciliation'] as $reportKey)
+                            @can(\App\Support\AksicReports::REPORTS[$reportKey]['permission'])
+                                <a href="{{ route(\App\Support\AksicReports::route($reportKey)) }}">{{ \App\Support\AksicReports::REPORTS[$reportKey]['title'] }}</a>
+                            @endcan
+                        @endforeach
                     </div>
                 </div>
 

@@ -55,24 +55,44 @@ class AksicMarkupReportService
     public function __construct(private readonly AksicAmortizationScheduleGenerator $schedules) {}
 
     /**
+     * Filters: region / district limit the rows; branch, category (male /
+     * female / special / transgender) and nature (new / existing) limit the
+     * cases. Category and nature also narrow the quota to that share, so
+     * utilisation stays like for like.
+     *
+     * @param  array{region_id?: ?int, district_id?: ?int, branch_id?: ?int, category?: ?string, nature?: ?string}  $filters
      * @return array<string, mixed>
      */
-    public function build(?User $user, CarbonInterface $asOn): array
+    public function build(?User $user, CarbonInterface $asOn, array $filters = []): array
     {
         $budget = AksicBudget::active();
         $asOnDate = $asOn->toDateString();
+        $filters = array_filter($filters, fn ($value): bool => $value !== null && $value !== '');
 
         if (! $budget) {
-            return ['budget' => null, 'as_on' => $asOn, 'regions' => [], 'totals' => $this->emptyFigures(), 'undisbursed' => $this->emptyUndisbursed(), 'cases' => 0];
+            return ['budget' => null, 'as_on' => $asOn, 'regions' => [], 'totals' => $this->emptyFigures(), 'undisbursed' => $this->emptyUndisbursed(), 'cases' => 0, 'filters' => $filters];
         }
 
         $allocations = $this->allocations($budget, $user);
+        // Every case in the user's scope first, so the ledger factor (an estimate
+        // across the whole book) does not move when a filter is applied.
         $cases = $this->cases($user, $asOnDate, $allocations->pluck('district_id')->all());
+
+        $allocations = $allocations
+            ->when($filters['region_id'] ?? null, fn (Collection $rows, $id) => $rows->filter(fn (AksicBudgetAllocation $a): bool => (int) $a->district?->region_id === (int) $id))
+            ->when($filters['district_id'] ?? null, fn (Collection $rows, $id) => $rows->filter(fn (AksicBudgetAllocation $a): bool => (int) $a->district_id === (int) $id))
+            ->values();
+        $cases = $cases
+            ->when($filters['branch_id'] ?? null, fn (Collection $rows, $id) => $rows->where('branch_id', (int) $id))
+            ->when($filters['category'] ?? null, fn (Collection $rows, $key) => $rows->where('category', $key))
+            ->when($filters['nature'] ?? null, fn (Collection $rows, $key) => $rows->where('nature', $key))
+            ->values();
 
         $districts = $allocations->map(fn (AksicBudgetAllocation $allocation): array => $this->districtFigures(
             $allocation,
             $budget,
             $cases->where('district_id', (int) $allocation->district_id),
+            $filters,
         ));
 
         $regions = $districts
@@ -91,8 +111,9 @@ class AksicMarkupReportService
             'as_on' => $asOn,
             'regions' => $regions,
             'totals' => $this->sumFigures($districts),
-            'undisbursed' => $this->undisbursedSummary($cases),
+            'undisbursed' => $this->undisbursedSummary($cases->whereIn('district_id', $allocations->pluck('district_id')->map(fn ($id): int => (int) $id)->all())),
             'cases' => $cases->count(),
+            'filters' => $filters,
         ];
     }
 
@@ -145,7 +166,7 @@ class AksicMarkupReportService
                 ->orWhere(fn ($p) => $p
                     ->where('consent_entry', 'Yes')
                     ->where(fn ($c) => $c->whereNull('consent_date')->orWhereDate('consent_date', '<=', $asOnDate))))
-            ->select(['id', 'district_id', 'quota', 'business_type', 'status', 'principal_amount', 'tenure',
+            ->select(['id', 'district_id', 'branch_id', 'quota', 'business_type', 'status', 'principal_amount', 'tenure',
                 'disbursement_date', 'kibor_rate', 'spread_rate', 'total_interest']);
 
         OfficeAccess::scope($query, $user);
@@ -160,6 +181,7 @@ class AksicMarkupReportService
 
             return [
                 'district_id' => (int) $aksic->district_id,
+                'branch_id' => (int) $aksic->branch_id,
                 'category' => AksicBudgetService::genderKey($aksic->quota),
                 'nature' => AksicBudgetService::natureKey($aksic->business_type),
                 'disbursed' => $disbursed,
@@ -222,9 +244,10 @@ class AksicMarkupReportService
 
     /**
      * @param  Collection<int, array<string, mixed>>  $cases
+     * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
-    private function districtFigures(AksicBudgetAllocation $allocation, AksicBudget $budget, Collection $cases): array
+    private function districtFigures(AksicBudgetAllocation $allocation, AksicBudget $budget, Collection $cases, array $filters = []): array
     {
         $rule = $allocation->rule ?? AksicRule::query()->where('district_id', $allocation->district_id)->first();
         $quota = (float) $allocation->allocated_amount;
@@ -239,7 +262,12 @@ class AksicMarkupReportService
 
             $categories[$key] = [
                 'share' => $share,
-                'quota' => $categoryQuota,
+                // With a business-nature filter only that share of the quota applies.
+                'quota' => match ($filters['nature'] ?? null) {
+                    'new' => $categoryQuota * $freshShare,
+                    'existing' => $categoryQuota * $existingShare,
+                    default => $categoryQuota,
+                },
                 'utilised' => (float) $inCategory->sum('markup'),
                 'fresh_quota' => $categoryQuota * $freshShare,
                 'fresh_utilised' => (float) $inCategory->where('nature', 'new')->sum('markup'),
@@ -254,7 +282,10 @@ class AksicMarkupReportService
             'district_id' => (int) $allocation->district_id,
             'district' => $allocation->district?->name ?? $rule?->district_name ?? '—',
             'population_percentage' => (float) ($rule?->population_percentage ?? 0),
-            'quota' => $quota,
+            // Like for like: with a category / nature filter the quota is that share.
+            'quota' => isset($filters['category']) || isset($filters['nature'])
+                ? (float) collect($categories)->only(isset($filters['category']) ? [$filters['category']] : array_keys($categories))->sum('quota')
+                : $quota,
             'utilised' => (float) $cases->sum('markup'),
             'categories' => $categories,
             'undisbursed_cases' => $cases->where('disbursed', false)->count(),

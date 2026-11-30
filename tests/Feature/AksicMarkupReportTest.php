@@ -7,7 +7,9 @@ use App\Models\District;
 use App\Models\Region;
 use App\Models\User;
 use App\Services\AksicBudgetService;
+use App\Support\AksicReports;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 
 /*
  * Reports -> AKSIC -> Mark-up Quota & Utilisation pack (issue #236).
@@ -62,13 +64,13 @@ beforeEach(function (): void {
     $this->pipelineMarkup = 500000 * 0.13 * $this->ledgerFactor;
 
     $this->user = User::factory()->create();
-    $this->user->givePermissionTo(['view reports', 'view all aksic cases']);
+    $this->user->givePermissionTo(['view all aksic cases', ...AksicReports::permissions()]);
 });
 
-function markupReport(User $user, array $query = []): array
+function markupReport(User $user, array $filter = [], string $key = 'quota-utilisation'): array
 {
     return test()->actingAs($user)
-        ->get(route('reports.aksic-markup', $query + ['as_on' => '30.11.2026']))
+        ->get(route(AksicReports::route($key), ['filter' => $filter + ['as_on' => '30.11.2026']]))
         ->assertOk()
         ->viewData('report');
 }
@@ -131,7 +133,7 @@ test('a case disbursed after the as-on date is not yet utilised', function (): v
 
 test('region office sees only its own region', function (): void {
     $regionUser = User::factory()->create(['region_id' => $this->south->id]);
-    $regionUser->givePermissionTo('view reports');
+    $regionUser->givePermissionTo('view aksic quota utilisation report');
 
     $report = markupReport($regionUser);
 
@@ -143,22 +145,105 @@ test('region office sees only its own region', function (): void {
         ->and($report['totals']['utilised'])->toEqualWithDelta(54000 + $pipelineMarkup, 0.01);
 });
 
-test('report page, pdf and excel exports render', function (): void {
-    $this->actingAs($this->user)->get(route('reports.aksic-markup', ['as_on' => '30.11.2026']))
+test('each report has its own page, pdf and excel export', function (string $key, string $expected): void {
+    $filter = ['filter' => ['as_on' => '30.11.2026']];
+
+    $this->actingAs($this->user)->get(route(AksicReports::route($key), $filter))
         ->assertOk()
         ->assertSee('Position as on 30.11.2026')
         ->assertSee('Amounts in Rupees')
-        ->assertSee('NORTH REGION — TOTAL BY CATEGORY')
-        ->assertSee('AJ&amp;K — GRAND TOTAL BY CATEGORY', false)
-        ->assertSee('ledger factor');
+        ->assertSee($expected, false);
 
-    $this->actingAs($this->user)->get(route('reports.aksic-markup.export', ['format' => 'pdf', 'report' => 1]))
+    $this->actingAs($this->user)->get(route(AksicReports::route($key).'.export', ['format' => 'pdf'] + $filter))
         ->assertOk()->assertHeader('content-type', 'application/pdf');
 
-    $this->actingAs($this->user)->get(route('reports.aksic-markup.export', ['format' => 'xlsx']))
-        ->assertOk()->assertDownload('aksic-markup-quota-utilisation-'.now()->format('Y-m-d').'.xlsx');
+    $this->actingAs($this->user)->get(route(AksicReports::route($key).'.export', ['format' => 'xlsx'] + $filter))
+        ->assertOk()->assertDownload('aksic-'.$key.'-2026-11-30.xlsx');
+})->with([
+    ['quota-utilisation', 'Quota Utilisation by Region &amp; District'],
+    ['category-utilisation', 'NORTH REGION — TOTAL BY CATEGORY'],
+    ['fresh-existing', 'Fresh (75%) vs Existing (25%)'],
+    ['disabled-transgender', '25/75 split not applicable'],
+    ['grand-total', 'GRAND TOTAL &mdash; ALL CATEGORIES'],
+    ['undisbursed-summary', 'ledger factor'],
+]);
+
+test('each report needs its own permission', function (): void {
+    $user = User::factory()->create();
+    $user->givePermissionTo('view aksic grand total report');
+
+    $this->actingAs($user)->get(route(AksicReports::route('grand-total')))->assertOk();
+    $this->actingAs($user)->get(route(AksicReports::route('quota-utilisation')))->assertForbidden();
+    $this->actingAs($user)->get(route(AksicReports::route('quota-utilisation').'.export', ['format' => 'pdf']))->assertForbidden();
+    $this->actingAs(User::factory()->create())->get(route(AksicReports::route('grand-total')))->assertForbidden();
 });
 
-test('report requires the view reports permission', function (): void {
-    $this->actingAs(User::factory()->create())->get(route('reports.aksic-markup'))->assertForbidden();
+test('the hub shows a card only for the reports the user may open', function (): void {
+    $user = User::factory()->create();
+    $user->givePermissionTo(['view aksic grand total report', 'view aksic overdue report']);
+
+    $this->actingAs($user)->get(route('reports.aksic.index'))
+        ->assertOk()
+        ->assertSee(route(AksicReports::route('grand-total')))
+        ->assertSee(route(AksicReports::route('overdue')))
+        ->assertDontSee(route(AksicReports::route('quota-utilisation')))
+        ->assertSee('Mark-up quota &amp; utilisation', false)
+        ->assertDontSee('Cases &amp; rules', false);
+
+    $this->actingAs(User::factory()->create())->get(route('reports.aksic.index'))->assertForbidden();
+});
+
+test('region and district filters narrow the rows, category and nature narrow quota and utilisation', function (): void {
+    $south = markupReport($this->user, ['region_id' => $this->south->id]);
+    expect($south['regions'])->toHaveCount(1)
+        ->and($south['regions'][0]['name'])->toBe('South')
+        ->and($south['totals']['quota'])->toEqualWithDelta(400000, 0.01);
+
+    $north = markupReport($this->user, ['district_id' => $this->northDistrict->id]);
+    expect($north['totals']['utilised'])->toEqualWithDelta(320000, 0.01);
+
+    // Male only: quota = 48% of each district, utilised = male cases only.
+    $male = markupReport($this->user, ['category' => 'male']);
+    expect($male['totals']['quota'])->toEqualWithDelta(480000, 0.01)
+        ->and($male['totals']['utilised'])->toEqualWithDelta(320000, 0.01);
+
+    // Existing business only: quota = 25% share, utilised = existing cases only.
+    $existing = markupReport($this->user, ['nature' => 'existing']);
+    expect($existing['totals']['quota'])->toEqualWithDelta(250000, 0.01)
+        ->and($existing['totals']['utilised'])->toEqualWithDelta(70000, 0.01);
+
+    // The ledger factor is worked out before filtering, so estimates stay the same.
+    expect(markupReport($this->user, ['branch_id' => $this->southBranch->id])['undisbursed']['ledger_factor'])
+        ->toEqualWithDelta($this->ledgerFactor, 0.000001);
+});
+
+test('a filter that does not apply to a report is ignored', function (): void {
+    // Report 3 is the male / female fresh vs existing split: a category filter would empty it.
+    $report = markupReport($this->user, ['category' => 'transgender'], 'fresh-existing');
+
+    expect($report['totals']['quota'])->toEqualWithDelta(1000000, 0.01);
+});
+
+test('old report addresses redirect to the new pages', function (): void {
+    $this->actingAs($this->user)->get('/reports/aksic-markup')->assertRedirect(route('reports.aksic.index'));
+    $this->actingAs($this->user)->get('/reports/aksic-rules-report')->assertRedirect(route(AksicReports::route('rules-loans')));
+    $this->actingAs($this->user)->get('/product/aksic-ledger/overdue')->assertRedirect(route(AksicReports::route('overdue')));
+});
+
+test('the migration gives each report permission to the roles that could already open it', function (): void {
+    $reports = Role::create(['name' => 'reports-desk'])->givePermissionTo('view reports');
+    Permission::firstOrCreate(['name' => 'view aksics']);
+    Permission::firstOrCreate(['name' => 'view aksic claims']);
+    $cases = Role::create(['name' => 'case-desk'])->givePermissionTo('view aksics');
+    $claims = Role::create(['name' => 'claims-desk'])->givePermissionTo(['view aksics', 'view aksic claims']);
+
+    (require database_path('migrations/2026_11_30_103353_add_aksic_report_permissions.php'))->up();
+
+    expect($reports->fresh()->hasPermissionTo('view aksic quota utilisation report'))->toBeTrue()
+        ->and($reports->fresh()->hasPermissionTo('view aksic rules report'))->toBeTrue()
+        ->and($reports->fresh()->hasPermissionTo('view aksic overdue report'))->toBeFalse()
+        ->and($cases->fresh()->hasPermissionTo('view aksic overdue report'))->toBeTrue()
+        ->and($cases->fresh()->hasPermissionTo('view aksic claim reconciliation report'))->toBeFalse()
+        ->and($claims->fresh()->hasPermissionTo('view aksic claim reconciliation report'))->toBeTrue()
+        ->and(Permission::whereIn('name', AksicReports::permissions())->count())->toBe(count(AksicReports::REPORTS));
 });
