@@ -86,6 +86,12 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'terms_and_conditions_accepted.accepted' => 'Please review and accept the Terms and Conditions before continuing.',
             'nationalities.*.distinct' => 'Each nationality must be a different country.',
             'identifications.*.identification_document_type_id.required_with' => 'Please select the document type for the identification number you entered.',
+            'photograph.uploaded' => 'The photograph could not be uploaded. Please choose a JPG or PNG image under 2 MB.',
+            'photograph.mimes' => 'The photograph must be a JPG or PNG image.',
+            'photograph.max' => 'The photograph must be under 2 MB.',
+            'witness_signature.uploaded' => 'The witness signature could not be uploaded. Please choose a JPG or PNG image under 2 MB.',
+            'witness_signature.mimes' => 'The witness signature must be a JPG or PNG image.',
+            'witness_signature.max' => 'The witness signature must be under 2 MB.',
         ];
     }
 
