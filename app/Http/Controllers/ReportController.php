@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\District;
 use App\Models\Region;
 use App\Models\Report;
+use App\Support\AksicReports;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -18,7 +19,9 @@ class ReportController extends Controller implements HasMiddleware
     {
         return [
             // aksicRulesReport is guarded on its route (reports/aksic/rules-loans) by its own permission.
-            new Middleware('role_or_permission:view reports', only: ['index', 'show']),
+            // The Reports page also lists the AKSIC reports, so holders of any one of them may open it.
+            new Middleware('role_or_permission:'.implode('|', ['view reports', ...array_column(AksicReports::REPORTS, 'permission')]), only: ['index']),
+            new Middleware('role_or_permission:view reports', only: ['show']),
             new Middleware('role_or_permission:generate reports', only: ['generate']),
             new Middleware('role_or_permission:export reports', only: ['export']),
         ];

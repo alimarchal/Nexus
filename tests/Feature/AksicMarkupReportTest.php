@@ -182,15 +182,14 @@ test('the hub shows a card only for the reports the user may open', function ():
     $user = User::factory()->create();
     $user->givePermissionTo(['view aksic grand total report', 'view aksic overdue report']);
 
-    $this->actingAs($user)->get(route('reports.aksic.index'))
+    $this->actingAs($user)->get(route('reports.index'))
         ->assertOk()
         ->assertSee(route(AksicReports::route('grand-total')))
         ->assertSee(route(AksicReports::route('overdue')))
         ->assertDontSee(route(AksicReports::route('quota-utilisation')))
-        ->assertSee('Mark-up quota &amp; utilisation', false)
-        ->assertDontSee('Cases &amp; rules', false);
+        ->assertDontSee(route(AksicReports::route('rules-loans')));
 
-    $this->actingAs(User::factory()->create())->get(route('reports.aksic.index'))->assertForbidden();
+    $this->actingAs($user)->get(route('reports.aksic.index'))->assertRedirect(route('reports.index'));
 });
 
 test('region and district filters narrow the rows, category and nature narrow quota and utilisation', function (): void {

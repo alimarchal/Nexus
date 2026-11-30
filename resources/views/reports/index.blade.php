@@ -23,74 +23,8 @@
         </div>
     </x-slot>
 
-    <div class="py-6">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-            <div class="grid grid-cols-12 mb-4 gap-6">
+    @php($categories = \App\Support\AksicReports::menuCategoriesFor(auth()->user()))
 
-                @if (\App\Support\AksicReports::visibleTo(auth()->user()) !== [])
-                    <a href="{{ route('reports.aksic.index') }}"
-                        class="transform hover:scale-110 transition duration-300 shadow-xl rounded-lg col-span-12 sm:col-span-6 xl:col-span-4 intro-y bg-white block">
-                        <div class="p-5 flex justify-between">
-                            <div>
-                                <div class="text-2xl font-bold leading-8">AKSIC</div>
-                                <div class="mt-1 text-base font-extrabold text-black">{{ count(\App\Support\AksicReports::visibleTo(auth()->user())) }} reports: mark-up, rules, repayments &amp; claims</div>
-                            </div>
-                            <img src="{{ url('icons-images/districts.png') }}" alt="" class="h-16 w-16">
-                        </div>
-                    </a>
-                @endif
-
-                <!-- Add more cards for other reports as needed 
-
-
-
-
-                <a href="{{ route('reports.deposit-advances-reports-branch') }}"
-                    class="transform hover:scale-110 transition duration-300 shadow-xl rounded-lg col-span-12 sm:col-span-6 xl:col-span-4 intro-y bg-white block">
-                    <div class="p-5 flex justify-between">
-                        <div>
-                            <div class="text-2xl font-bold leading-8">Deposit & Advances</div>
-                            <div class="mt-1 text-base font-extrabold text-black">BranchWise</div>
-                        </div>
-                        <img src="{{ url('icons-images/deposit.png') }}" alt="Account" class="h-16 w-16">
-                    </div>
-                </a>
-                <a href="{{ route('reports.deposit-advances-reports-region') }}"
-                    class="transform hover:scale-110 transition duration-300 shadow-xl rounded-lg col-span-12 sm:col-span-6 xl:col-span-4 intro-y bg-white block">
-                    <div class="p-5 flex justify-between">
-                        <div>
-                            <div class="text-2xl font-bold leading-8">Deposit & Advances</div>
-                            <div class="mt-1 text-base font-extrabold text-black"> RegionWise</div>
-                        </div>
-                        <img src="{{ url('icons-images/regiondeposit.png') }}" alt="Account" class="h-16 w-16">
-                    </div>
-                </a>
-                <a href="{{ route('reports.accounts-regionwise-reports') }}"
-                    class="transform hover:scale-110 transition duration-300 shadow-xl rounded-lg col-span-12 sm:col-span-6 xl:col-span-4 intro-y bg-white block">
-                    <div class="p-5 flex justify-between">
-                        <div>
-                            <div class="text-2xl font-bold leading-8">Accounts</div>
-                            <div class="mt-1 text-base font-extrabold text-black">RegionWise</div>
-                        </div>
-                        <img src="{{ url('icons-images/accounts.png') }}" alt="Account" class="h-16 w-16">
-                    </div>
-                </a>
-                <a href="{{ route('reports.accounts-branchwise-reports') }}"
-                    class="transform hover:scale-110 transition duration-300 shadow-xl rounded-lg col-span-12 sm:col-span-6 xl:col-span-4 intro-y bg-white block">
-                    <div class="p-5 flex justify-between">
-                        <div>
-                            <div class="text-2xl font-bold leading-8">Accounts</div>
-                            <div class="mt-1 text-base font-extrabold text-black">BranchWise</div>
-                        </div>
-                        <img src="{{ url('icons-images/branchwise.png') }}" alt="Account" class="h-16 w-16">
-                    </div>
-                </a>
-
-                -->
-
-            </div>
-        </div>
-    </div>
-
-
+    <x-menu-page-head />
+    <x-menu-apple page="reports" title="Reports" noun="report" :categories="$categories" mode="recent" />
 </x-app-layout>

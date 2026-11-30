@@ -11,6 +11,7 @@ use App\Support\AksicReports;
 use App\Support\OfficeAccess;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
@@ -35,21 +36,10 @@ class AksicMarkupReportController extends Controller
 
     public function __construct(private readonly AksicMarkupReportService $reports) {}
 
-    /**
-     * Cards for every AKSIC report the user may open, grouped.
-     */
-    public function hub(Request $request): View
+    /** The AKSIC reports are a section of the main Reports page. */
+    public function hub(): RedirectResponse
     {
-        $visible = AksicReports::visibleTo($request->user());
-        abort_if($visible === [], 403);
-
-        $groups = collect(AksicReports::GROUPS)
-            ->map(fn (array $group, string $key): array => $group + [
-                'reports' => array_filter($visible, fn (array $report): bool => $report['group'] === $key),
-            ])
-            ->filter(fn (array $group): bool => $group['reports'] !== []);
-
-        return view('reports.aksic.hub', ['groups' => $groups]);
+        return redirect()->route('reports.index');
     }
 
     public function show(Request $request, string $report): View

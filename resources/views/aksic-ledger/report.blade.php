@@ -11,38 +11,25 @@
     $lbl = 'block text-sm font-medium text-gray-700 dark:text-gray-300';
     $th = 'px-3 py-2';
     $td = 'px-3 py-1.5';
-    $card = 'overflow-x-auto bg-white shadow-xl dark:bg-gray-800 sm:rounded-lg';
+    $card = 'overflow-x-auto bg-white shadow-lg dark:bg-gray-800 rounded';
     $h3 = 'border-b border-gray-200 px-6 py-3 text-sm font-bold uppercase tracking-wide text-green-800 dark:border-gray-700 dark:text-green-400';
     $caseLink = fn ($aksic) => $aksic ? '<a href="'.e(route('aksic-ledger.show', $aksic)).'" class="text-blue-700 hover:underline">'.e($aksic->application_no).'</a>' : '—';
 @endphp
 
 <x-app-layout>
     <x-slot name="header">
-        <div class="ak-head">
-            <div class="ak-head-text">
-                <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('reports.index') }}">Reports</a><span aria-hidden="true">›</span>
-                    <a href="{{ route('reports.aksic.index') }}">AKSIC</a><span aria-hidden="true">›</span>
-                    <span>Repayments &amp; claims</span>
-                </nav>
-                <h1 class="ak-title">{{ $reports[$report] }}</h1>
-            </div>
-            <div class="ak-head-actions">
-                @foreach ($reports as $key => $label)
-                    @php $reportKey = \App\Support\AksicReports::keyForLedger($key); @endphp
-                    @can(\App\Support\AksicReports::REPORTS[$reportKey]['permission'])
-                        <a href="{{ route(\App\Support\AksicReports::route($reportKey)) }}" class="ak-btn {{ $key === $report ? 'ak-btn-success' : 'ak-btn-outline' }}">{{ $label }}</a>
-                    @endcan
-                @endforeach
-            </div>
-        </div>
+        <x-page-header :title="$reports[$report]" :createRoute="null" createLabel="" :showSearch="false" :showRefresh="true" backRoute="reports.index">
+            <x-urdu-help.button />
+        </x-page-header>
     </x-slot>
+
+    <x-aksic-help :page="\App\Support\AksicReports::keyForLedger($report)" />
 
     @include('aksics._ui-style')
     @include('aksics._grid-style')
 
-    <div class="py-6">
-        <div class="mx-auto max-w-7xl space-y-4 sm:px-6 lg:px-8">
+    <div>
+        <div class="max-w-7xl mx-auto mt-4 sm:px-6 lg:px-8 mb-4 space-y-4">
             <x-status-message />
             <x-validation-errors />
 
@@ -72,7 +59,7 @@
             @endif
 
             <form method="GET" action="{{ route(\App\Support\AksicReports::route(\App\Support\AksicReports::keyForLedger($report))) }}"
-                class="grid grid-cols-1 items-end gap-4 bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg md:grid-cols-4 lg:grid-cols-7">
+                class="grid grid-cols-1 items-end gap-4 bg-white p-6 shadow-lg dark:bg-gray-800 rounded md:grid-cols-4 lg:grid-cols-7">
                 @if ($report === 'overdue')
                     <div>
                         <label class="{{ $lbl }}" for="as_of">As of (D.M.Y)</label>
