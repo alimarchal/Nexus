@@ -108,9 +108,9 @@
                                         </dl>
                                     </div>
                                     <div>
-                                        <x-label for="approve_business_sub_category_id" value="Business Sub Category" :required="true" />
+                                        <x-label for="approve_business_sub_category_id" value="Business Sub Category" :required="config('aksic.require_consent_and_sub_category')" />
                                         <select id="approve_business_sub_category_id" name="business_sub_category_id"
-                                            x-model="selectedSubCategoryId" required
+                                            x-model="selectedSubCategoryId" @required(config('aksic.require_consent_and_sub_category'))
                                             class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                                             <option value="">Select Business Sub Category</option>
                                             <template x-for="category in subCategories" :key="category.id">
@@ -131,7 +131,7 @@
                             class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-widest text-gray-700 shadow-sm transition hover:bg-gray-50">
                             Cancel
                         </button>
-                        <button type="submit" :disabled="isSubmitting || !selectedSubCategoryId"
+                        <button type="submit" :disabled="isSubmitting @if (config('aksic.require_consent_and_sub_category')) || !selectedSubCategoryId @endif"
                             class="inline-flex items-center rounded-md border border-transparent bg-emerald-600 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60">
                             <span x-show="!isSubmitting">Approve</span>
                             <span x-show="isSubmitting">Processing...</span>

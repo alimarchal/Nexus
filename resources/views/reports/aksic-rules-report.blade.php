@@ -1,24 +1,11 @@
 <x-app-layout>
     <x-slot name="header">
-        <div class="ak-head print:hidden">
-            <div class="ak-head-text">
-                <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('reports.index') }}">Reports</a><span aria-hidden="true">›</span><a href="{{ route('reports.aksic.index') }}">AKSIC</a><span aria-hidden="true">›</span><span>Rules &amp; loans</span>
-                </nav>
-                <h1 class="ak-title">AKSIC Rules &amp; Loans Report</h1>
-                <p class="ak-sub">District-wise scheme rules, gender quotas and loans done</p>
-            </div>
-            <div class="ak-head-actions">
-                <x-filter-toggle :open="request()->filled('filter')" />
-                <a href="{{ route('reports.aksic.index') }}" class="ak-btn ak-btn-outline" title="All AKSIC reports"><span aria-hidden="true">←</span> AKSIC reports</a>
-                <a href="{{ route('aksic.index') }}" class="ak-btn ak-btn-outline">AKSIC cases</a>
-                @can('view aksic budget')
-                    <a href="{{ route('aksic-budgets.index') }}" class="ak-btn ak-btn-outline">Markup budget</a>
-                @endcan
-                <button type="button" onclick="window.print()" class="ak-btn ak-btn-primary">Print report</button>
-            </div>
-        </div>
+        <x-page-header title="AKSIC Rules & Loans Report" :createRoute="null" createLabel="" :showSearch="true" :showRefresh="true" backRoute="reports.index">
+            <x-urdu-help.button />
+        </x-page-header>
     </x-slot>
+
+    <x-aksic-help page="rules-loans" />
 
     @include('aksics._ui-style')
     @include('aksics._grid-style')

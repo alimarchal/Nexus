@@ -167,4 +167,41 @@ final class AksicReports
 
         return array_filter(self::REPORTS, fn (array $report): bool => $user->can($report['permission']));
     }
+
+    /**
+     * The reports a user can open, as the categories of the Apple menu layout (<x-menu-apple>).
+     *
+     * @return list<array{key: string, name: string, blurb: string, color: string, icon: string, items: list<array<string, mixed>>}>
+     */
+    public static function menuCategoriesFor(?User $user): array
+    {
+        $visible = self::visibleTo($user);
+        $colors = ['markup' => '#5856d6', 'cases' => '#30b0c7', 'ledger' => '#ff9500'];
+        $categoryIcons = ['markup' => 'chart', 'cases' => 'doc', 'ledger' => 'cash'];
+        $icons = ['map' => 'building', 'users' => 'users', 'split' => 'scale', 'heart' => 'sparkle', 'sum' => 'cash', 'clock' => 'clock', 'rules' => 'doc', 'calendar' => 'calendar', 'alert' => 'shield', 'check' => 'shield'];
+
+        $categories = [];
+        foreach (self::GROUPS as $groupKey => $group) {
+            $items = [];
+            foreach ($visible as $reportKey => $report) {
+                if ($report['group'] !== $groupKey) {
+                    continue;
+                }
+                $items[] = [
+                    'id' => $reportKey,
+                    'label' => $report['title'],
+                    'description' => $report['description'],
+                    'url' => route(self::route($reportKey)),
+                    'icon' => $icons[$report['icon']] ?? 'doc',
+                    'count' => null,
+                    'search' => strtolower($report['title'].' '.$report['description'].' '.$group['title']),
+                ];
+            }
+            if ($items !== []) {
+                $categories[] = ['key' => $groupKey, 'name' => $group['title'], 'blurb' => $group['hint'], 'color' => $colors[$groupKey] ?? '#8e8e93', 'icon' => $categoryIcons[$groupKey] ?? 'doc', 'items' => $items];
+            }
+        }
+
+        return $categories;
+    }
 }

@@ -27,11 +27,11 @@
         'search' => 'Search', 'quota' => 'Quota', 'district_id' => 'District', 'business_name' => 'Business', 'business_type' => 'Business type',
         'date_from' => 'Entered from', 'date_to' => 'Entered to', 'amount_min' => 'Min principal',
         'amount_max' => 'Max principal', 'status' => 'Status', 'branch_id' => 'Branch', 'name' => 'Name', 'cnic' => 'CNIC',
-        'application_no' => 'Application', 'district_name' => 'District',
+        'application_no' => 'Application', 'district_name' => 'District', 'disbursement' => 'Disbursement', 'disbursed_from' => 'Disbursed from', 'disbursed_to' => 'Disbursed to', 'consent' => 'Consent', 'sub_category' => 'Sub-category',
     ];
     $branchNames = $branches->mapWithKeys(fn ($branch) => [$branch->id => $branch->code.' · '.$branch->name]);
     $districtNames = $districts->pluck('name', 'id');
-    $advancedKeys = ['branch_id', 'quota', 'business_name', 'business_type', 'amount_min', 'amount_max'];
+    $advancedKeys = ['branch_id', 'quota', 'business_name', 'business_type', 'amount_min', 'amount_max', 'disbursement', 'disbursed_from', 'disbursed_to', 'consent', 'sub_category', 'name', 'cnic', 'application_no'];
     $clearFiltersUrl = $withFilters($tab !== '' ? ['schedule' => $tab] : []);
     $withoutDates = \Illuminate\Support\Arr::except($filters, ['date_from', 'date_to']);
     $today = today();
@@ -76,6 +76,7 @@
                 @endcan
 
                 <x-filter-toggle id="aksic-filter-toggle" panel="aksic-list-filters" :open="$showFilters" />
+                <x-urdu-help.button />
                 <button type="button" class="nexus-toolbar-action" onclick="window.location.reload()" aria-label="Refresh" title="Refresh">
                     <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M20 7v5h-5M4 17v-5h5m11 0a8 8 0 0 0-14-5m-2 5a8 8 0 0 0 14 5" />
@@ -147,6 +148,8 @@
             </div>
         </div>
     </x-slot>
+
+    <x-aksic-help page="cases" />
 
     @include('aksics._ui-style')
     <style>
@@ -285,7 +288,7 @@
                 </div>
             </div>
 
-            <div id="ak-advanced" class="mt-4 grid min-w-0 grid-cols-1 gap-3 border-t border-gray-200 pt-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <div id="ak-advanced" class="mt-4 grid min-w-0 grid-cols-1 gap-3 border-t border-gray-200 pt-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 <div class="ak-field">
                     <label for="f_branch">Branch</label>
                     <select id="f_branch" name="filter[branch_id]">
@@ -316,6 +319,42 @@
                             <option value="{{ $businessType }}" @selected(($filters['business_type'] ?? '') === $businessType)>{{ $businessType }}</option>
                         @endforeach
                     </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_disbursement">Disbursement</label>
+                    <select id="f_disbursement" name="filter[disbursement]">
+                        <option value="">Disbursed and not disbursed</option>
+                        <option value="pending" @selected(($filters['disbursement'] ?? '') === 'pending')>Not disbursed yet</option>
+                        <option value="done" @selected(($filters['disbursement'] ?? '') === 'done')>Disbursed</option>
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_disbursed_from">Disbursed from</label>
+                    <input id="f_disbursed_from" type="date" name="filter[disbursed_from]" value="{{ $filters['disbursed_from'] ?? '' }}">
+                </div>
+                <div class="ak-field">
+                    <label for="f_disbursed_to">Disbursed to</label>
+                    <input id="f_disbursed_to" type="date" name="filter[disbursed_to]" value="{{ $filters['disbursed_to'] ?? '' }}">
+                </div>
+                <div class="ak-field">
+                    <label for="f_consent">Consent</label>
+                    <select id="f_consent" name="filter[consent]">
+                        <option value="">Any</option>
+                        <option value="yes" @selected(($filters['consent'] ?? '') === 'yes')>Consent given</option>
+                        <option value="missing" @selected(($filters['consent'] ?? '') === 'missing')>Consent missing</option>
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_sub_category">Sub-category</label>
+                    <select id="f_sub_category" name="filter[sub_category]">
+                        <option value="">Any</option>
+                        <option value="set" @selected(($filters['sub_category'] ?? '') === 'set')>Sub-category set</option>
+                        <option value="missing" @selected(($filters['sub_category'] ?? '') === 'missing')>Sub-category missing</option>
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_cnic">CNIC</label>
+                    <input id="f_cnic" type="text" name="filter[cnic]" value="{{ $filters['cnic'] ?? '' }}">
                 </div>
                 <div class="ak-field">
                     <label for="f_min">Min principal (Rs)</label>

@@ -181,6 +181,38 @@ class Aksic extends Model
                     $query->where('created_at', '<', $date);
                 }
             }),
+            // Disbursed or not: a case can be sanctioned (approved) before its money is released.
+            AllowedFilter::callback('disbursement', function ($query, $value): void {
+                match ($value) {
+                    'pending' => $query->whereNull('disbursement_date'),
+                    'done' => $query->whereNotNull('disbursement_date'),
+                    default => null,
+                };
+            }),
+            AllowedFilter::callback('disbursed_from', function ($query, $value): void {
+                if ($date = rescue(fn () => Carbon::parse((string) $value)->startOfDay(), null, false)) {
+                    $query->where('disbursement_date', '>=', $date);
+                }
+            }),
+            AllowedFilter::callback('disbursed_to', function ($query, $value): void {
+                if ($date = rescue(fn () => Carbon::parse((string) $value)->startOfDay(), null, false)) {
+                    $query->where('disbursement_date', '<=', $date);
+                }
+            }),
+            AllowedFilter::callback('consent', function ($query, $value): void {
+                match ($value) {
+                    'yes' => $query->where('consent_entry', 'Yes'),
+                    'missing' => $query->where(fn ($q) => $q->whereNull('consent_entry')->orWhere('consent_entry', '!=', 'Yes')),
+                    default => null,
+                };
+            }),
+            AllowedFilter::callback('sub_category', function ($query, $value): void {
+                match ($value) {
+                    'set' => $query->whereNotNull('business_sub_category_id'),
+                    'missing' => $query->whereNull('business_sub_category_id'),
+                    default => null,
+                };
+            }),
             AllowedFilter::callback('amount_min', function ($query, $value): void {
                 $query->where('principal_amount', '>=', $value);
             }),

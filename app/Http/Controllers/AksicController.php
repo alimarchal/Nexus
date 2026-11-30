@@ -301,9 +301,10 @@ class AksicController extends Controller implements HasMiddleware
                 ->with('error', 'Not approved -- this case was rejected.');
         }
 
+        $mustHaveSubCategory = (bool) config('aksic.require_consent_and_sub_category');
         $validated = $request->validate([
             'business_sub_category_id' => [
-                'required',
+                $mustHaveSubCategory ? 'required' : 'nullable',
                 'integer',
                 Rule::exists('aksic_business_categories', 'id')
                     ->where(fn ($query) => $query
@@ -326,7 +327,7 @@ class AksicController extends Controller implements HasMiddleware
                 .'. Enhance the allocation on the AKSIC Budget page, then approve again.');
         }
 
-        $this->approveCase($aksic, (int) $validated['business_sub_category_id']);
+        $this->approveCase($aksic, isset($validated['business_sub_category_id']) ? (int) $validated['business_sub_category_id'] : null);
 
         $redirect = $this->afterApprove($request, $aksic)
             ->with('success', 'AKSIC record approved and amortization schedule generated successfully.');
@@ -396,7 +397,7 @@ class AksicController extends Controller implements HasMiddleware
                 continue;
             }
 
-            $this->approveCase($aksic, (int) $aksic->business_sub_category_id);
+            $this->approveCase($aksic, $aksic->business_sub_category_id ? (int) $aksic->business_sub_category_id : null);
             $done++;
             if ($breach['text'] !== '') {
                 $overBudget++;
@@ -484,10 +485,16 @@ class AksicController extends Controller implements HasMiddleware
      */
     private function bulkApprovalProblem(Aksic $aksic): ?string
     {
-        $subCategory = $aksic->businessSubCategory;
+        if (config('aksic.require_consent_and_sub_category')) {
+            $subCategory = $aksic->businessSubCategory;
 
-        if (! $subCategory || (int) $subCategory->parent_id === 0 || (int) $subCategory->parent_id !== (int) $aksic->business_category_id) {
-            return 'Business sub-category is not set -- approve it from the case page.';
+            if (! $subCategory || (int) $subCategory->parent_id === 0 || (int) $subCategory->parent_id !== (int) $aksic->business_category_id) {
+                return 'Business sub-category is not set -- approve it from the case page.';
+            }
+
+            if ($aksic->consent_entry !== 'Yes') {
+                return 'Consent is not recorded (consent must be Yes).';
+            }
         }
 
         $blockers = $aksic->approvalBlockers();
@@ -524,10 +531,12 @@ class AksicController extends Controller implements HasMiddleware
     }
 
     /** Save the sub-category, generate the schedule and mark the case Approved. */
-    private function approveCase(Aksic $aksic, int $subCategoryId): void
+    private function approveCase(Aksic $aksic, ?int $subCategoryId): void
     {
         DB::transaction(function () use ($aksic, $subCategoryId): void {
-            $aksic->update(['business_sub_category_id' => $subCategoryId]);
+            if ($subCategoryId !== null) {
+                $aksic->update(['business_sub_category_id' => $subCategoryId]);
+            }
 
             $totalInterest = $this->syncSchedule($aksic);
 

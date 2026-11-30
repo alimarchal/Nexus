@@ -11,8 +11,6 @@
     .mk-district { font-size: 11px; font-weight: 700; margin: 8px 0 2px; }
     .mk-foot { font-size: 10px; margin: 4px 0 0; color: #111; }
     table.mk-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 10px; page-break-inside: auto; }
-    table.mk-table.mk-narrow, table.mk-table.mk-cat { width: auto; min-width: 60%; }
-    table.mk-table.mk-budget { min-width: 35%; }
     table.mk-table .ctr { text-align: center; }
     table.mk-table th.ctr:first-child { width: 32px; }
     table.mk-table th, table.mk-table td { border: 1px solid #000; padding: 3px 5px; vertical-align: middle; }

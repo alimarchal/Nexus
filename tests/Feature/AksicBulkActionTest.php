@@ -55,6 +55,7 @@ function readyAksic(array $attributes = []): Aksic
         'quota' => 'Male',
         'site_visit_completed' => true,
         'site_visit_date' => '2026-05-05',
+        'consent_entry' => 'Yes',
         'status' => 'Pending',
         'total_interest' => null,
         ...$attributes,
@@ -62,6 +63,7 @@ function readyAksic(array $attributes = []): Aksic
 }
 
 test('bulk approve approves ready cases and reports the skipped ones with the reason', function (): void {
+    config(['aksic.require_consent_and_sub_category' => true]);
     $ready = readyAksic();
     $noSiteVisit = readyAksic(['site_visit_completed' => false, 'site_visit_date' => null]);
     $noSubCategory = readyAksic(['business_sub_category_id' => null]);
@@ -183,4 +185,27 @@ test('the case list offers bulk actions only to approvers', function (): void {
         ->assertOk()->assertSee('Approve selected')->assertSee('Reject selected');
     $this->actingAs($viewer)->get(route('aksic.index'))
         ->assertOk()->assertDontSee('Approve selected');
+});
+
+test('consent and sub-category are not needed to approve unless the switch is on', function (): void {
+    $case = readyAksic(['business_sub_category_id' => null, 'consent_entry' => null]);
+
+    $this->actingAs($this->user)
+        ->post(route('aksic.bulk'), ['action' => 'approve', 'scope' => 'selected', 'ids' => [$case->id]])
+        ->assertSessionHas('success', '1 case approved, 0 skipped.');
+
+    config(['aksic.require_consent_and_sub_category' => true]);
+    $other = readyAksic(['consent_entry' => 'No']);
+
+    $this->actingAs($this->user)
+        ->post(route('aksic.bulk'), ['action' => 'approve', 'scope' => 'selected', 'ids' => [$other->id]])
+        ->assertSessionHas('bulk_skipped', fn (array $skipped): bool => str_contains($skipped[0]['reason'], 'Consent'));
+});
+
+test('the case list can show only cases that are not disbursed yet', function (): void {
+    $open = readyAksic(['disbursement_date' => null, 'name' => 'Open Case Person']);
+    $done = readyAksic(['name' => 'Done Case Person']);
+
+    $this->actingAs($this->user)->get(route('aksic.index', ['filter' => ['disbursement' => 'pending']]))
+        ->assertOk()->assertSee('Open Case Person')->assertDontSee('Done Case Person');
 });

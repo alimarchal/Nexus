@@ -7,32 +7,16 @@
 
 <x-app-layout>
     <x-slot name="header">
-        <div class="ak-head print:hidden">
-            <div class="ak-head-text">
-                <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('reports.index') }}">Reports</a><span aria-hidden="true">›</span>
-                    <a href="{{ route('reports.aksic.index') }}">AKSIC</a><span aria-hidden="true">›</span>
-                    <span aria-current="page">Mark-up</span>
-                </nav>
-                <h1 class="ak-title">{{ $definition['title'] }}</h1>
-                <p class="ak-sub">
-                    Position as on {{ $asOn->format('d.m.Y') }} &middot; amounts in Rupees
-                    @if ($filterSummary) &middot; <span class="mk-applied">{{ $filterSummary }}</span> @endif
-                </p>
-            </div>
-            <div class="ak-head-actions">
-                <x-filter-toggle :open="request()->filled('filter')" />
-                <a href="{{ route($routeName.'.export', ['format' => 'xlsx'] + $query) }}" class="ak-btn ak-btn-outline">Excel</a>
-                <a href="{{ route($routeName.'.export', ['format' => 'pdf'] + $query) }}" class="ak-btn ak-btn-outline">PDF</a>
-                <button type="button" onclick="window.print()" class="ak-btn ak-btn-primary">Print</button>
-                <a href="{{ route('reports.aksic.index') }}" class="nexus-toolbar-action" aria-label="All AKSIC reports" title="All AKSIC reports">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" />
-                    </svg>
-                </a>
-            </div>
-        </div>
+        <x-page-header :title="$definition['title']" :createRoute="null" createLabel="" :showSearch="true" :showRefresh="true" backRoute="reports.index">
+            <a href="{{ route($routeName.'.export', ['format' => 'xlsx'] + $query) }}" class="nexus-toolbar-action print:hidden" aria-label="Export Excel" title="Export Excel">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
+            </a>
+            <a href="{{ route($routeName.'.export', ['format' => 'pdf'] + $query) }}" class="nexus-toolbar-action print:hidden px-3 text-xs font-semibold" title="Download PDF">PDF</a>
+            <x-urdu-help.button />
+        </x-page-header>
     </x-slot>
+
+    <x-aksic-help :page="$key" />
 
     @include('aksics._ui-style')
     @include('reports.aksic-markup._style')
@@ -113,7 +97,7 @@
         </div>
     </x-filter-section>
 
-    <div class="mk-page mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div class="mk-page mx-auto w-full max-w-none space-y-5 px-4 py-6 sm:px-6 lg:px-8">
         <div class="mk-card">
             @include('reports.aksic-markup._sections')
         </div>

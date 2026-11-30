@@ -18,25 +18,12 @@
 
 <x-app-layout>
     <x-slot name="header">
-        <div class="ak-head">
-            <div class="ak-head-text">
-                <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('reports.index') }}">Reports</a><span aria-hidden="true">›</span>
-                    <a href="{{ route('reports.aksic.index') }}">AKSIC</a><span aria-hidden="true">›</span>
-                    <span>Repayments &amp; claims</span>
-                </nav>
-                <h1 class="ak-title">{{ $reports[$report] }}</h1>
-            </div>
-            <div class="ak-head-actions">
-                @foreach ($reports as $key => $label)
-                    @php $reportKey = \App\Support\AksicReports::keyForLedger($key); @endphp
-                    @can(\App\Support\AksicReports::REPORTS[$reportKey]['permission'])
-                        <a href="{{ route(\App\Support\AksicReports::route($reportKey)) }}" class="ak-btn {{ $key === $report ? 'ak-btn-success' : 'ak-btn-outline' }}">{{ $label }}</a>
-                    @endcan
-                @endforeach
-            </div>
-        </div>
+        <x-page-header :title="$reports[$report]" :createRoute="null" createLabel="" :showSearch="false" :showRefresh="true" backRoute="reports.index">
+            <x-urdu-help.button />
+        </x-page-header>
     </x-slot>
+
+    <x-aksic-help :page="\App\Support\AksicReports::keyForLedger($report)" />
 
     @include('aksics._ui-style')
     @include('aksics._grid-style')
