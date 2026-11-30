@@ -1,11 +1,10 @@
 /.phpunit.cache
 /node_modules
-/public/build
+# TEMPORARY: public/build and /vendor are committed for the server deploy; ignore them again afterwards.
 /public/hot
 /public/storage
 /storage/*.key
 /storage/pail
-/vendor
 .env
 .env.backup
 .env.production
