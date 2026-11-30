@@ -298,7 +298,7 @@
                     <h3 class="mb-4 text-base font-bold uppercase tracking-wide text-green-800 dark:text-green-400">Financing &amp; Security</h3>
                     <dl class="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
                         <div><dt class="text-gray-500 dark:text-gray-400">Account No</dt><dd class="font-semibold text-gray-900 dark:text-gray-100">{{ $val($aksic->account_no) }}</dd></div>
-                        <div><dt class="text-gray-500 dark:text-gray-400">Date of Disbursement</dt><dd class="font-semibold text-gray-900 dark:text-gray-100">{{ $date($aksic->disbursement_date) }}</dd></div>
+                        <div><dt class="text-gray-500 dark:text-gray-400">Date of Disbursement</dt><dd class="font-semibold text-gray-900 dark:text-gray-100">{{ \App\Support\AksicDate::display($aksic->disbursement_date, 'Not disbursed') }}</dd></div>
                         <div><dt class="text-gray-500 dark:text-gray-400">Principal Amount</dt><dd class="font-semibold text-gray-900 dark:text-gray-100">{{ $money($aksic->principal_amount) }}</dd></div>
                         <div><dt class="text-gray-500 dark:text-gray-400">Tenure</dt><dd class="text-gray-900 dark:text-gray-100">{{ $aksic->tenure ? $aksic->tenure.' Months' : $dash }}</dd></div>
                         <div>
@@ -335,7 +335,7 @@
                         <h3 class="text-base font-bold uppercase tracking-wide text-green-800 dark:text-green-400">Repayment Schedule</h3>
                         <p class="mt-1 text-sm text-gray-700 dark:text-gray-300">
                             Date of Disbursement:
-                            <span class="font-bold text-gray-900 dark:text-gray-100">{{ $date($aksic->disbursement_date) }}</span>
+                            <span class="font-bold text-gray-900 dark:text-gray-100">{{ \App\Support\AksicDate::display($aksic->disbursement_date, 'Not disbursed') }}</span>
                         </p>
                     </div>
                     <p class="text-xs text-gray-500 dark:text-gray-400">

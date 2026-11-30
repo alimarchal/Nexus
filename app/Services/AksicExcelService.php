@@ -134,9 +134,15 @@ class AksicExcelService
      */
     public function import(UploadedFile $file, ?array $allowedBranchIds = null): array
     {
+        // The template pre-formats 5,000 rows; reading values only (no styles,
+        // no empty cells, no hidden Lists sheet) keeps a large file within memory.
         $reader = new XlsxReader;
+        $reader->setReadDataOnly(true);
+        $reader->setReadEmptyCells(false);
+        $sheetNames = $reader->listWorksheetNames($file->getRealPath());
+        $reader->setLoadSheetsOnly([in_array('AKSIC Import', $sheetNames, true) ? 'AKSIC Import' : $sheetNames[0]]);
         $spreadsheet = $reader->load($file->getRealPath());
-        $sheet = $spreadsheet->getActiveSheet();
+        $sheet = $spreadsheet->getSheet(0);
         $highestRow = $sheet->getHighestDataRow();
         $errors = [];
         $imported = 0;
@@ -347,9 +353,11 @@ class AksicExcelService
     {
         $data = [];
 
+        // cellExists() first: getCell() would create (and keep) a cell for every
+        // blank template cell, which runs a 5,000-row file out of memory.
         foreach (array_keys(self::COLUMNS) as $index => $key) {
-            $cell = $sheet->getCell(Coordinate::stringFromColumnIndex($index + 1).$row);
-            $data[$key] = $cell->getValue();
+            $coordinate = Coordinate::stringFromColumnIndex($index + 1).$row;
+            $data[$key] = $sheet->cellExists($coordinate) ? $sheet->getCell($coordinate)->getValue() : null;
         }
 
         return $data;
@@ -424,7 +432,7 @@ class AksicExcelService
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
             'principal_amount' => ['required', 'numeric', 'gt:0'],
             'tenure' => ['required', 'integer', 'min:1', 'max:600'],
-            'disbursement_date' => ['required', 'date'],
+            'disbursement_date' => ['nullable', 'date'],
             'kibor_rate' => ['required', 'numeric', 'min:0', 'max:100'],
             'spread_rate' => ['required', 'numeric', 'min:0', 'max:100'],
             'total_rate' => ['required', 'numeric', 'min:0', 'max:200'],

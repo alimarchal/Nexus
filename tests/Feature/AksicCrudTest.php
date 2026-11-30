@@ -523,3 +523,26 @@ test('import reads the site visit columns and stops at the district beneficiary 
     expect(Aksic::where('application_no', 'AKSIC-CAP-002')->exists())->toBeFalse();
     expect(collect(session('import_errors'))->implode(' '))->toContain('quota is full');
 });
+
+test('import keeps rows without a disbursement date as not disbursed but still requires father name', function (): void {
+    $row = fn (string $app, string $cnic, string $father, string $disbursed) => [
+        $app, $cnic, 'Imported Applicant', $father, '03002222222', 'Imported Business', 'New', 'Male', '',
+        '', $this->district->name, $this->branch->code, 1000000, 60, $disbursed, 12, 2.04, 14.04,
+        'Yes', '20.05.2026', '', '', '', '', '', '',
+    ];
+
+    $this->actingAs($this->user)->post(route('aksic.import'), [
+        'file' => aksicImportFile([
+            $row('AKSIC-ND-001', '66666-6666666-6', 'Imported Father', ''),
+            $row('AKSIC-ND-002', '77777-7777777-7', '', ''),
+        ]),
+    ])->assertSessionHas('success', '1 AKSIC rows imported. 1 rows skipped.');
+
+    $notDisbursed = Aksic::where('application_no', 'AKSIC-ND-001')->firstOrFail();
+    expect($notDisbursed->disbursement_date)->toBeNull();
+    expect($notDisbursed->status)->toBe('Pending');
+    expect($notDisbursed->approvalBlockers())->toContain('Disbursement date is required.');
+    expect(collect(session('import_errors'))->implode(' '))->toContain('father name field is required');
+
+    $this->actingAs($this->user)->get(route('aksic.show', $notDisbursed))->assertOk()->assertSee('Not disbursed');
+});

@@ -74,7 +74,7 @@ class StoreAksicRequest extends FormRequest
             'tehsil_name' => ['nullable', 'string', 'max:255'],
             'principal_amount' => ['required', 'numeric', 'gt:0'],
             'tenure' => ['required', 'integer', 'min:1', 'max:600'],
-            'disbursement_date' => ['required', 'date'],
+            'disbursement_date' => ['nullable', 'date'],
             'site_visit_completed' => ['required', 'boolean'],
             'site_visit_date' => ['nullable', 'date'],
             'consent_entry' => ['nullable', Rule::in(['Yes', 'No'])],

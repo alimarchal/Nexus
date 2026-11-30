@@ -230,9 +230,10 @@
             </div>
 
             <div>
-                <label for="disbursement_date" class="{{ $lbl }}">Disbursement Date <span class="text-red-600">*</span></label>
+                <label for="disbursement_date" class="{{ $lbl }}">Disbursement Date</label>
                 <x-input id="disbursement_date" type="date" name="disbursement_date" class="{{ $control }}" max="2100-12-31"
-                    :value="\App\Support\AksicDate::forInput(old('disbursement_date', $aksic->disbursement_date ?? null))" required />
+                    :value="\App\Support\AksicDate::forInput(old('disbursement_date', $aksic->disbursement_date ?? null))" />
+                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Leave blank if the loan is not disbursed yet. The case cannot be approved until a date is entered.</p>
                 <x-input-error for="disbursement_date" class="mt-1" />
             </div>
 

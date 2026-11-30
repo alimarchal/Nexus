@@ -396,7 +396,7 @@
                                             <div class="ak-muted">{{ $aksic->total_rate === null ? '—' : number_format((float) $aksic->total_rate, 2).'%' }} · {{ $aksic->tenure ? $aksic->tenure.' mo' : '—' }}</div>
                                         </td>
                                         <td class="ak-num" data-label="Markup (Rs)">{{ $aksic->total_interest === null ? '—' : number_format((float) $aksic->total_interest, 0) }}</td>
-                                        <td class="ak-c ak-mono" data-label="Disbursed">{{ \App\Support\AksicDate::display($aksic->disbursement_date) }}</td>
+                                        <td class="ak-c ak-mono" data-label="Disbursed">{{ \App\Support\AksicDate::display($aksic->disbursement_date, 'Not disbursed') }}</td>
                                         <td data-label="Status">
                                             @if ($approved)
                                                 <span class="ak-status ak-status-green"><i aria-hidden="true"></i>Approved</span>
