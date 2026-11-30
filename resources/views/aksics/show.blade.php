@@ -82,6 +82,10 @@
                     @endif
                 @endcan
 
+                @if ($schedule->isNotEmpty())
+                    <a href="{{ route('aksic-ledger.show', $aksic) }}" class="ak-btn ak-btn-outline">Ledger</a>
+                @endif
+
                 <a href="{{ route('aksic.print', $aksic) }}" target="_blank" rel="noopener" class="ak-btn ak-btn-outline">
                     <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true" style="width:16px;height:16px">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V4h12v5M6 18h12v4H6v-4Zm-2 0h16a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2Z" />

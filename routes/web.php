@@ -5,6 +5,7 @@ use App\Http\Controllers\AksicApplicationController;
 use App\Http\Controllers\AksicBudgetController;
 use App\Http\Controllers\AksicClaimController;
 use App\Http\Controllers\AksicController;
+use App\Http\Controllers\AksicLedgerController;
 use App\Http\Controllers\AksicRuleController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BranchTargetController;
@@ -180,6 +181,15 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::post('/{aksicClaim}/status', [AksicClaimController::class, 'updateStatus'])->name('status');
         Route::delete('/{aksicClaim}', [AksicClaimController::class, 'destroy'])->name('destroy');
     });
+    // AKSIC ledger for claimed cases (issue #238): per-case ledger, customer repayments, schedule reports.
+    Route::get('product/aksic/{aksic}/ledger', [AksicLedgerController::class, 'show'])->name('aksic-ledger.show');
+    Route::get('product/aksic/{aksic}/ledger/print', [AksicLedgerController::class, 'print'])->name('aksic-ledger.print');
+    Route::get('product/aksic/{aksic}/ledger/export', [AksicLedgerController::class, 'export'])->name('aksic-ledger.export');
+    Route::post('product/aksic/{aksic}/repayments', [AksicLedgerController::class, 'storeRepayment'])->name('aksic-ledger.repayments.store');
+    Route::delete('product/aksic/{aksic}/repayments/{repayment}', [AksicLedgerController::class, 'destroyRepayment'])->name('aksic-ledger.repayments.destroy');
+    Route::get('product/aksic-repayments/template', [AksicLedgerController::class, 'repaymentTemplate'])->name('aksic-ledger.repayments.template');
+    Route::post('product/aksic-repayments/import', [AksicLedgerController::class, 'importRepayments'])->name('aksic-ledger.repayments.import');
+    Route::get('product/aksic-ledger/{report}', [AksicLedgerController::class, 'report'])->whereIn('report', ['upcoming', 'overdue', 'reconciliation'])->name('aksic-ledger.report');
     // Printable AKSIC loan case sheet + repayment schedule (standalone document view).
     Route::get('product/aksic-export', [AksicController::class, 'export'])->name('aksic.export');
     Route::post('product/aksic-demo-data', [AksicController::class, 'demoData'])->name('aksic.demo-data'); // local only

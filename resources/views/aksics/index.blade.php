@@ -96,6 +96,9 @@
                         <a href="{{ route('reports.aksic-rules-report') }}">Rules &amp; loans report</a>
                         @can('view aksic budget') <a href="{{ route('aksic-budgets.index') }}">Markup budget</a> @endcan
                         @can('view aksic claims') <a href="{{ route('aksic-claims.index') }}">Claims</a> @endcan
+                        <a href="{{ route('aksic-ledger.report', 'upcoming') }}">Upcoming schedule</a>
+                        <a href="{{ route('aksic-ledger.report', 'overdue') }}">Overdue</a>
+                        @can('view aksic claims') <a href="{{ route('aksic-ledger.report', 'reconciliation') }}">Claim reconciliation</a> @endcan
                     </div>
                 </div>
 

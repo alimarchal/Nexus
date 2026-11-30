@@ -215,6 +215,16 @@ class Aksic extends Model
         return $this->hasMany(AksicClaimItem::class);
     }
 
+    public function claimInstallments(): HasMany
+    {
+        return $this->hasMany(AksicClaimInstallment::class);
+    }
+
+    public function repayments(): HasMany
+    {
+        return $this->hasMany(AksicRepayment::class);
+    }
+
     public function businessCategory(): BelongsTo
     {
         return $this->belongsTo(AksicBusinessCategory::class, 'business_category_id');

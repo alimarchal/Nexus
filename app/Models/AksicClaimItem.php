@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One loan inside a lodged AKSIC claim, with its reporting snapshot.
@@ -34,6 +35,14 @@ class AksicClaimItem extends Model
     public function claim(): BelongsTo
     {
         return $this->belongsTo(AksicClaim::class, 'aksic_claim_id');
+    }
+
+    /**
+     * The schedule instalments this line claims markup for.
+     */
+    public function installments(): HasMany
+    {
+        return $this->hasMany(AksicClaimInstallment::class);
     }
 
     public function aksic(): BelongsTo
