@@ -377,6 +377,21 @@ class AksicExcelService
      */
     private function normalizeRow(array $data): array
     {
+        $consentDate = $this->dateValue($data['consent_date']);
+        $siteVisitCompleted = in_array(strtolower(trim((string) ($data['site_visit_completed'] ?? ''))), ['yes', 'y', '1', 'true'], true);
+        $siteVisitDate = $this->dateValue($data['site_visit_date'] ?? null);
+
+        // Issue #240 (approved approach): when both site visit columns are blank,
+        // the visit is taken as done on the consent date. A filled-in column
+        // (including an explicit "No") is always kept as entered.
+        $siteVisitColumnsBlank = trim((string) ($data['site_visit_completed'] ?? '')) === ''
+            && trim((string) ($data['site_visit_date'] ?? '')) === '';
+
+        if ($siteVisitColumnsBlank && $consentDate !== null) {
+            $siteVisitCompleted = true;
+            $siteVisitDate = $consentDate;
+        }
+
         return [
             'application_no' => trim((string) $data['application_no']),
             'cnic' => trim((string) $data['cnic']),
@@ -396,13 +411,13 @@ class AksicExcelService
             'principal_amount' => $data['principal_amount'],
             'tenure' => $data['tenure'],
             'disbursement_date' => $this->dateValue($data['disbursement_date']),
-            'site_visit_completed' => in_array(strtolower(trim((string) ($data['site_visit_completed'] ?? ''))), ['yes', 'y', '1', 'true'], true),
-            'site_visit_date' => $this->dateValue($data['site_visit_date'] ?? null),
+            'site_visit_completed' => $siteVisitCompleted,
+            'site_visit_date' => $siteVisitDate,
             'kibor_rate' => $data['kibor_rate'],
             'spread_rate' => $data['spread_rate'],
             'total_rate' => $data['total_rate'],
             'consent_entry' => $this->nullableString($data['consent_entry']),
-            'consent_date' => $this->dateValue($data['consent_date']),
+            'consent_date' => $consentDate,
             'liquid_security' => $this->nullableString($data['liquid_security']),
             'personal_guarantees' => $this->nullableString($data['personal_guarantees']),
             'account_no' => $this->nullableString($data['account_no'] ?? null),

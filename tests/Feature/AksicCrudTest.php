@@ -546,3 +546,29 @@ test('import keeps rows without a disbursement date as not disbursed but still r
 
     $this->actingAs($this->user)->get(route('aksic.show', $notDisbursed))->assertOk()->assertSee('Not disbursed');
 });
+
+test('import takes blank site visit columns as a visit on the consent date', function (): void {
+    $row = fn (string $app, string $cnic, string $consentDate, string $visited, string $visitDate) => [
+        $app, $cnic, 'Imported Applicant', 'Imported Father', '03002222222', 'Imported Business', 'New', 'Male', '',
+        '', $this->district->name, $this->branch->code, 1000000, 60, '02.06.2026', 12, 2.04, 14.04,
+        'Yes', $consentDate, '', '', '', '', $visited, $visitDate,
+    ];
+
+    $this->actingAs($this->user)->post(route('aksic.import'), [
+        'file' => aksicImportFile([
+            $row('AKSIC-SV-001', '11111-1111111-1', '20.05.2026', '', ''),
+            $row('AKSIC-SV-002', '22222-2222222-2', '', '', ''),
+            $row('AKSIC-SV-003', '33333-3333333-3', '20.05.2026', 'No', ''),
+        ]),
+    ])->assertSessionHas('success', '3 AKSIC rows imported. 0 rows skipped.');
+
+    $fromConsent = Aksic::where('application_no', 'AKSIC-SV-001')->firstOrFail();
+    expect($fromConsent->site_visit_completed)->toBeTrue();
+    expect($fromConsent->site_visit_date->toDateString())->toBe('2026-05-20');
+
+    $noConsent = Aksic::where('application_no', 'AKSIC-SV-002')->firstOrFail();
+    expect($noConsent->site_visit_completed)->toBeFalse();
+    expect($noConsent->site_visit_date)->toBeNull();
+
+    expect(Aksic::where('application_no', 'AKSIC-SV-003')->firstOrFail()->site_visit_completed)->toBeFalse();
+});
