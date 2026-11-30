@@ -28,16 +28,38 @@ class UpdatePaperAccountOpeningRequest extends FormRequest
     }
 
     /**
+     * Every key a message can name, including each ticked box (data.x.0), each "Other (specify)" box and each
+     * repeater cell, maps to the label on the form, so no message shows a raw key.
+     *
      * @return array<string, string>
      */
     public function attributes(): array
     {
-        $attributes = [];
+        $attributes = ['data' => 'form'];
 
-        foreach (PaperFormSchema::labels() as $name => $label) {
+        foreach (PaperFormSchema::labelsFor((array) $this->input('data', [])) as $name => $label) {
             $attributes['data.'.$name] = $label;
+            $attributes['data.'.$name.'.*'] = $label;
+            $attributes['data.'.$name.'_other'] = $label.' (Other, specify)';
+        }
+
+        foreach (PaperFormSchema::repeaterColumnLabels() as $name => $columns) {
+            foreach ($columns as $column => $columnLabel) {
+                $attributes['data.'.$name.'.*.'.$column] = $attributes['data.'.$name].': '.$columnLabel;
+            }
         }
 
         return $attributes;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'data.*.in' => ':attribute: the selected option is not valid.',
+            'data.*.*.in' => ':attribute: the selected option is not valid.',
+        ];
     }
 }
