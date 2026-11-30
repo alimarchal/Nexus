@@ -161,7 +161,7 @@ test('each report has its own page, pdf and excel export', function (string $key
         ->assertOk()->assertDownload('aksic-'.$key.'-2026-11-30.xlsx');
 })->with([
     ['quota-utilisation', 'Quota Utilisation by Region &amp; District'],
-    ['category-utilisation', 'AJ&amp;K GRAND TOTAL'],
+    ['category-utilisation', 'NORTH REGION — TOTAL BY CATEGORY'],
     ['fresh-existing', 'Fresh (75%) vs Existing (25%)'],
     ['disabled-transgender', '25/75 split not applicable'],
     ['grand-total', 'GRAND TOTAL &mdash; ALL CATEGORIES'],

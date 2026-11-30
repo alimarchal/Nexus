@@ -23,13 +23,7 @@
         </div>
     </x-slot>
 
-    @php
-        $aksicItems = collect(\App\Support\AksicReports::menuCategoriesFor(auth()->user()))->flatMap(fn (array $category) => $category['items'])->values()->all();
-        $categories = $aksicItems === [] ? [] : [[
-            'key' => 'aksic', 'name' => 'AKSIC', 'blurb' => 'Mark-up quota, rules, repayments & claims.', 'color' => '#5856d6', 'icon' => 'chart',
-            'items' => $aksicItems,
-        ]];
-    @endphp
+    @php($categories = \App\Support\AksicReports::menuCategoriesFor(auth()->user()))
 
     <x-menu-page-head />
     <x-menu-apple page="reports" title="Reports" noun="report" :categories="$categories" mode="recent" />

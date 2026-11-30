@@ -81,7 +81,7 @@
         }
     </style>
 
-    <div class="rr-page mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
+    <div class="rr-page max-w-7xl mx-auto mt-4 sm:px-6 lg:px-8 mb-4 space-y-5">
         {{-- Print header (paper only) --}}
         <div class="rr-print-only" style="color:#000;margin-bottom:6px">
             <p style="font-size:15px;font-weight:800;text-align:center">The Bank of Azad Jammu &amp; Kashmir</p>

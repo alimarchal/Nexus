@@ -23,11 +23,11 @@
 
     <style>
         .mk-applied { color: #1e3a8a; font-weight: 600; }
-        .mk-card { background: #fff; border: 1px solid #e1e2e7; border-radius: 12px; padding: 16px; overflow-x: auto; }
+        .mk-card { padding: 16px; overflow-x: auto; }
         @media print {
             html, body { background: #fff !important; }
             .mk-page { max-width: none !important; padding: 0 !important; margin: 0 !important; }
-            .mk-card { border: 0 !important; padding: 0 !important; overflow: visible !important; }
+            .mk-card { border: 0 !important; box-shadow: none !important; padding: 0 !important; overflow: visible !important; }
             table.mk-table { font-size: 8px !important; }
             table.mk-table th, table.mk-table td { padding: 2px 3px !important; }
         }
@@ -97,8 +97,8 @@
         </div>
     </x-filter-section>
 
-    <div class="mk-page mx-auto w-full max-w-none space-y-5 px-4 py-6 sm:px-6 lg:px-8">
-        <div class="mk-card">
+    <div class="mk-page max-w-7xl mx-auto mt-4 sm:px-6 lg:px-8 mb-4">
+        <div class="mk-card bg-white shadow-lg rounded">
             @include('reports.aksic-markup._sections')
         </div>
     </div>
