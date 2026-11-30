@@ -6,6 +6,7 @@ use App\Http\Controllers\AksicBudgetController;
 use App\Http\Controllers\AksicClaimController;
 use App\Http\Controllers\AksicController;
 use App\Http\Controllers\AksicLedgerController;
+use App\Http\Controllers\AksicMarkupReportController;
 use App\Http\Controllers\AksicRuleController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BranchTargetController;
@@ -65,6 +66,8 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     Route::get('reports/deposit-advances-reports-region', [ReportController::class, 'depositadvancesPositionReport'])->name('reports.deposit-advances-reports-region');
     Route::get('reports/accounts-branchwise-reports', [ReportController::class, 'accountsbranchwisePositionReport'])->name('reports.accounts-branchwise-reports');
     Route::get('reports/aksic-rules-report', [ReportController::class, 'aksicRulesReport'])->name('reports.aksic-rules-report');
+    Route::get('reports/aksic-markup', [AksicMarkupReportController::class, 'index'])->name('reports.aksic-markup');
+    Route::get('reports/aksic-markup/export/{format}', [AksicMarkupReportController::class, 'export'])->whereIn('format', ['pdf', 'xlsx'])->name('reports.aksic-markup.export');
     Route::get('settings/user-module', [UserModuleController::class, 'index'])->name('user.module');
     Route::get('settings/user-module/users', [UserController::class, 'index'])->name('users.index');
     Route::get('settings/user-module/permissions', [PermissionController::class, 'index'])->name('permissions.index');
