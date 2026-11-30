@@ -86,7 +86,37 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'terms_and_conditions_accepted.accepted' => 'Please review and accept the Terms and Conditions before continuing.',
             'nationalities.*.distinct' => 'Each nationality must be a different country.',
             'identifications.*.identification_document_type_id.required_with' => 'Please select the document type for the identification number you entered.',
+            ...$this->signatoryImageMessages(),
         ];
+    }
+
+    /**
+     * A file over the server's upload limit never reaches validation, so Laravel
+     * would only say "holders.0.signature_image failed to upload". These name
+     * the image and say what to choose instead.
+     *
+     * @return array<string, string>
+     */
+    private function signatoryImageMessages(): array
+    {
+        $images = [
+            'signature_image' => 'specimen signature',
+            'thumb_image' => 'thumb impression',
+            'stamp_image' => 'organisation stamp',
+        ];
+
+        $messages = [];
+
+        foreach ($images as $field => $label) {
+            $hint = 'Please choose a JPG or PNG image of 2 MB or less.';
+
+            $messages["holders.*.{$field}.uploaded"] = "The {$label} image could not be uploaded. {$hint}";
+            $messages["holders.*.{$field}.max"] = "The {$label} image is larger than 2 MB. {$hint}";
+            $messages["holders.*.{$field}.mimes"] = "The {$label} must be an image file. {$hint}";
+            $messages["holders.*.{$field}.file"] = "The {$label} must be an image file. {$hint}";
+        }
+
+        return $messages;
     }
 
     /**
