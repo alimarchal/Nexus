@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Traits\UserTracking;
 use Database\Factories\AksicFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -55,6 +56,9 @@ class Aksic extends Model
         'cnic_front_url',
         'cnic_back_url',
         'status',
+        'rejection_reason',
+        'rejected_at',
+        'rejected_by',
         'bank_status',
         'fee_branch_code',
         'district_name',
@@ -95,6 +99,7 @@ class Aksic extends Model
             'spread_rate' => 'decimal:2',
             'total_rate' => 'decimal:2',
             'total_interest' => 'decimal:6',
+            'rejected_at' => 'datetime',
         ];
     }
 
@@ -156,10 +161,14 @@ class Aksic extends Model
                         ->orWhere('name', 'like', $like);
                 });
             }),
-            // Pending = awaiting approval; generated = approved (schedule is created on approval).
-            // Uses the indexed status column instead of an EXISTS on the schedule table.
+            // Pending = awaiting approval; generated = approved (schedule is created on approval);
+            // rejected = turned down. Uses the indexed status column instead of an EXISTS on the schedule table.
             AllowedFilter::callback('schedule', function ($query, $value): void {
-                $query->where('status', $value === 'generated' ? 'Approved' : 'Pending');
+                $query->where('status', match ($value) {
+                    'generated' => 'Approved',
+                    'rejected' => 'Rejected',
+                    default => 'Pending',
+                });
             }),
             AllowedFilter::callback('date_from', function ($query, $value): void {
                 // Range on the raw column (not DATE()) so the created_at index is used.
@@ -179,6 +188,21 @@ class Aksic extends Model
                 $query->where('principal_amount', '<=', $value);
             }),
         ];
+    }
+
+    /**
+     * Cases that use up a district / gender quota place: rejected cases free theirs.
+     *
+     * @param  Builder<Aksic>  $query
+     */
+    public function scopeCountsTowardQuota(Builder $query): void
+    {
+        $query->where('status', '!=', 'Rejected');
+    }
+
+    public function rejectedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rejected_by');
     }
 
     public function amortizations(): HasMany

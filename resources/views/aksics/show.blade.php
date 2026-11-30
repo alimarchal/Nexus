@@ -32,7 +32,7 @@
         : null;
     $isNewSchedule = $schedule->isNotEmpty() && (float) $schedule->first()->installment_per_month === 0.0;
 
-    $canApprove = $aksic->status !== 'Reject' && $canModifyAksic;
+    $canApprove = ! in_array($aksic->status, ['Reject', 'Rejected'], true) && $canModifyAksic;
     // Scheme rules still open before this case can be approved (site visit, business nature, loan fields).
     $approvalBlockers = $schedule->isEmpty() ? $aksic->approvalBlockers() : [];
     $navQuery = $pendingOnly ? ['nav' => 'pending'] : [];
@@ -194,6 +194,11 @@
                         </span>
                         @if ($aksic->bank_status)
                             <span class="text-xs text-gray-500 dark:text-gray-400">Bank status: {{ $aksic->bank_status }}</span>
+                        @endif
+                        @if ($aksic->status === 'Rejected')
+                            <span class="text-xs text-red-700 dark:text-red-300">
+                                Rejected {{ $aksic->rejected_at?->format('d.m.Y H:i') }}{{ $aksic->rejectedBy ? ' by '.$aksic->rejectedBy->name : '' }}{{ $aksic->rejection_reason ? ': '.$aksic->rejection_reason : '' }}
+                            </span>
                         @endif
                     </div>
                     <p class="text-xs text-gray-500 dark:text-gray-400">

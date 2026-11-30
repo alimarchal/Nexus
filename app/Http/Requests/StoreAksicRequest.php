@@ -127,6 +127,7 @@ class StoreAksicRequest extends FormRequest
         }
 
         $districtUsage = Aksic::query()
+            ->countsTowardQuota()
             ->where('district_id', $rule->district_id)
             ->count();
 
@@ -139,6 +140,7 @@ class StoreAksicRequest extends FormRequest
         $quotaLimit = (int) floor($totalBeneficiaries * ($quotaPercentage / 100));
 
         $quotaUsage = Aksic::query()
+            ->countsTowardQuota()
             ->whereIn('quota', $this->quotaAliases($this->input('quota')))
             ->count();
 

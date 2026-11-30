@@ -184,6 +184,7 @@
     .ak-status i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
     .ak-status-green { background: var(--ak-green-bg); color: #166534; }
     .ak-status-amber { background: var(--ak-amber-bg); color: #92400e; }
+    .ak-status-red { background: #fee2e2; color: #991b1b; }
     /* Fixed slots (main button + print + edit + regenerate) so buttons line up in every row */
     .ak-actions { display: grid; grid-template-columns: repeat(3, 32px); align-items: center; justify-content: end; gap: 4px; }
     .ak-actions .ak-icon, .ak-slot { width: 32px; height: 32px; }

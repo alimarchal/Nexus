@@ -237,7 +237,7 @@ class AksicExcelService
      */
     private function capError(AksicRule $rule, string $quota): ?string
     {
-        if (Aksic::query()->where('district_id', $rule->district_id)->count() + 1 > $rule->proposed_beneficiaries) {
+        if (Aksic::query()->countsTowardQuota()->where('district_id', $rule->district_id)->count() + 1 > $rule->proposed_beneficiaries) {
             return "{$rule->district_name} quota is full (limit {$rule->proposed_beneficiaries} beneficiaries).";
         }
 
@@ -245,7 +245,7 @@ class AksicExcelService
         $total = (int) AksicRule::query()->where('is_active', true)->sum('proposed_beneficiaries');
         $limit = (int) floor($total * ((float) $rule->quotaPercentageFor($quota) / 100));
 
-        if ($limit > 0 && Aksic::query()->whereIn('quota', $aliases)->count() + 1 > $limit) {
+        if ($limit > 0 && Aksic::query()->countsTowardQuota()->whereIn('quota', $aliases)->count() + 1 > $limit) {
             return "{$quota} quota is full (limit {$limit} beneficiaries).";
         }
 
