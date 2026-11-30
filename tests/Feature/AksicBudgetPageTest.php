@@ -44,7 +44,7 @@ beforeEach(function (): void {
 
     $this->user = User::factory()->create();
     Permission::firstOrCreate(['name' => 'view reports']);
-    $this->user->givePermissionTo(['view aksic budget', 'manage aksic budget', 'view aksics', 'view reports']);
+    $this->user->givePermissionTo(['view aksic budget', 'manage aksic budget', 'view aksics', 'view reports', 'view aksic rules report']);
 });
 
 test('budget page shows the position with all three views ready for print', function (): void {
@@ -74,12 +74,12 @@ test('budget page shows the position with all three views ready for print', func
 });
 
 test('rules report totals match the cases', function (): void {
-    $html = $this->actingAs($this->user)->get(route('reports.aksic-rules-report'))->assertOk()->getContent();
+    $html = $this->actingAs($this->user)->get(route('reports.aksic.rules-loans'))->assertOk()->getContent();
 
     expect($html)->toContain('Muzaffarabad')->toContain('Bagh')->toContain('Applications by quota');
 
     // Applications = all cases; loans done and amounts = approved cases only.
-    $this->actingAs($this->user)->get(route('reports.aksic-rules-report'))
+    $this->actingAs($this->user)->get(route('reports.aksic.rules-loans'))
         ->assertViewHas('totals', fn (array $totals) => $totals['applications'] === Aksic::count()
             && $totals['loans_done'] === Aksic::where('status', 'Approved')->count()
             && $totals['pending'] === Aksic::where('status', 'Pending')->count()
@@ -89,4 +89,13 @@ test('rules report totals match the cases', function (): void {
     if ($dump = getenv('DUMP_REPORT_HTML')) {
         file_put_contents($dump, $html);
     }
+});
+
+test('rules report can be filtered by district', function (): void {
+    $bagh = AksicRule::where('district_name', 'Bagh')->firstOrFail();
+
+    $this->actingAs($this->user)->get(route('reports.aksic.rules-loans', ['filter' => ['district_id' => $bagh->district_id]]))
+        ->assertOk()
+        ->assertViewHas('reportRows', fn ($rows) => $rows->pluck('district')->all() === ['Bagh'])
+        ->assertViewHas('totals', fn (array $totals) => $totals['applications'] === Aksic::where('district_id', $bagh->district_id)->count());
 });

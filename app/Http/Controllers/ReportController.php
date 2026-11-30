@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AksicRule;
 use App\Models\Branch;
+use App\Models\District;
 use App\Models\Region;
 use App\Models\Report;
 use Illuminate\Http\Request;
@@ -16,7 +17,8 @@ class ReportController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('role_or_permission:view reports', only: ['index', 'show', 'aksicRulesReport']),
+            // aksicRulesReport is guarded on its route (reports/aksic/rules-loans) by its own permission.
+            new Middleware('role_or_permission:view reports', only: ['index', 'show']),
             new Middleware('role_or_permission:generate reports', only: ['generate']),
             new Middleware('role_or_permission:export reports', only: ['export']),
         ];
@@ -96,12 +98,25 @@ class ReportController extends Controller implements HasMiddleware
 
     public function aksicRulesReport(Request $request)
     {
+        $validated = $request->validate([
+            'filter' => ['nullable', 'array'],
+            'filter.region_id' => ['nullable', 'integer', 'exists:regions,id'],
+            'filter.district_id' => ['nullable', 'integer', 'exists:districts,id'],
+            'filter.branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+        ]);
+        $filters = array_filter($validated['filter'] ?? []);
+        $branchId = $filters['branch_id'] ?? null;
+
         // Applications = every live case (the district / quota caps count these);
-        // loans done, amount and markup = approved cases only.
-        $approved = fn ($query) => $query->where('status', 'Approved');
+        // loans done, amount and markup = approved cases only. A branch filter
+        // narrows the case counts; region / district narrow the rows.
+        $inBranch = fn ($query) => $query->when($branchId, fn ($q, $id) => $q->where('branch_id', $id));
+        $approved = fn ($query) => $inBranch($query)->where('status', 'Approved');
         $rules = AksicRule::query()
             ->where('is_active', true)
-            ->withCount(['aksics', 'aksics as approved_count' => $approved])
+            ->when($filters['region_id'] ?? null, fn ($q, $id) => $q->whereHas('district', fn ($d) => $d->where('region_id', $id)))
+            ->when($filters['district_id'] ?? null, fn ($q, $id) => $q->where('district_id', $id))
+            ->withCount(['aksics' => $inBranch, 'aksics as approved_count' => $approved])
             ->withSum(['aksics as principal_amount_sum' => $approved], 'principal_amount')
             ->withSum(['aksics as interest_amount_sum' => $approved], 'total_interest')
             ->orderBy('district_name')
@@ -111,6 +126,7 @@ class ReportController extends Controller implements HasMiddleware
             ->select('aksic_rule_id', 'quota', 'gender', DB::raw('COUNT(*) as loans_count'))
             ->whereNotNull('aksic_rule_id')
             ->whereNull('deleted_at')
+            ->when($branchId, fn ($q, $id) => $q->where('branch_id', $id))
             ->groupBy('aksic_rule_id', 'quota', 'gender')
             ->get()
             ->groupBy('aksic_rule_id');
@@ -198,7 +214,11 @@ class ReportController extends Controller implements HasMiddleware
             'interestAmounts' => $reportRows->pluck('interest_amount')->map(fn ($value) => round($value, 2))->values(),
         ];
 
-        return view('reports.aksic-rules-report', compact('reportRows', 'totals', 'chartData'));
+        return view('reports.aksic-rules-report', compact('reportRows', 'totals', 'chartData') + [
+            'regions' => Region::query()->orderBy('name')->get(['id', 'name']),
+            'districts' => District::query()->orderBy('name')->get(['id', 'name']),
+            'branches' => Branch::query()->orderBy('code')->get(['id', 'code', 'name']),
+        ]);
     }
 
     private function allocateAksicGenderQuota(AksicRule $rule): array

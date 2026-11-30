@@ -12,6 +12,7 @@ use App\Services\AksicLedgerService;
 use App\Services\AksicRepaymentExcelService;
 use App\Services\AksicScheduleReportService;
 use App\Support\AksicDate;
+use App\Support\AksicReports;
 use App\Support\OfficeAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -47,7 +48,8 @@ class AksicLedgerController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('role_or_permission:view aksics', only: ['show', 'print', 'export', 'report']),
+            // report() is guarded on its routes (reports/aksic/...) by one permission per report.
+            new Middleware('role_or_permission:view aksics', only: ['show', 'print', 'export']),
             new Middleware('role_or_permission:record aksic repayments', only: ['storeRepayment', 'destroyRepayment', 'repaymentTemplate', 'importRepayments']),
         ];
     }
@@ -163,7 +165,7 @@ class AksicLedgerController extends Controller implements HasMiddleware
 
         $result = $this->repaymentExcel->import($validated['file'], OfficeAccess::branchIds($request->user()));
 
-        return redirect()->route('aksic-ledger.report', 'overdue')
+        return redirect()->route(AksicReports::route('overdue'))
             ->with('success', "{$result['imported']} repayments imported. {$result['skipped']} rows skipped.")
             ->with('import_errors', $result['errors']);
     }
@@ -171,7 +173,6 @@ class AksicLedgerController extends Controller implements HasMiddleware
     public function report(Request $request, string $report): View
     {
         abort_unless(array_key_exists($report, self::REPORTS), 404);
-        abort_if($report === 'reconciliation' && ! $request->user()->can('view aksic claims'), 403);
 
         $user = $request->user();
         $filters = [

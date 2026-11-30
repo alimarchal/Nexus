@@ -194,7 +194,7 @@
                             <div class="db-card-head">
                                 <div><h3>{{ $breakdownTitle[$aksic['breakdown_by']] }}</h3><p class="db-card-sub">Top {{ count($aksic['breakdown']) }}, approved and pending</p></div>
                                 @if ($aksic['breakdown_by'] === 'district')
-                                    @can('view reports')<a href="{{ route('reports.aksic-rules-report') }}">Rules report →</a>@endcan
+                                    @can('view aksic rules report')<a href="{{ route('reports.aksic.rules-loans') }}">Rules report →</a>@endcan
                                 @endif
                             </div>
                             <div id="db-aksic-breakdown" class="db-chart" role="img" aria-label="{{ $breakdownTitle[$aksic['breakdown_by']] }}"></div>

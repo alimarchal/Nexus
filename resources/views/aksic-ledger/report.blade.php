@@ -21,17 +21,18 @@
         <div class="ak-head">
             <div class="ak-head-text">
                 <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('product.index') }}">Product</a><span aria-hidden="true">›</span>
-                    <a href="{{ route('aksic.index') }}">AKSIC</a><span aria-hidden="true">›</span>
-                    <span>Ledger reports</span>
+                    <a href="{{ route('reports.index') }}">Reports</a><span aria-hidden="true">›</span>
+                    <a href="{{ route('reports.aksic.index') }}">AKSIC</a><span aria-hidden="true">›</span>
+                    <span>Repayments &amp; claims</span>
                 </nav>
                 <h1 class="ak-title">{{ $reports[$report] }}</h1>
             </div>
             <div class="ak-head-actions">
                 @foreach ($reports as $key => $label)
-                    @if ($key !== 'reconciliation' || auth()->user()->can('view aksic claims'))
-                        <a href="{{ route('aksic-ledger.report', $key) }}" class="ak-btn {{ $key === $report ? 'ak-btn-success' : 'ak-btn-outline' }}">{{ $label }}</a>
-                    @endif
+                    @php $reportKey = \App\Support\AksicReports::keyForLedger($key); @endphp
+                    @can(\App\Support\AksicReports::REPORTS[$reportKey]['permission'])
+                        <a href="{{ route(\App\Support\AksicReports::route($reportKey)) }}" class="ak-btn {{ $key === $report ? 'ak-btn-success' : 'ak-btn-outline' }}">{{ $label }}</a>
+                    @endcan
                 @endforeach
             </div>
         </div>
@@ -70,7 +71,7 @@
                 @endcan
             @endif
 
-            <form method="GET" action="{{ route('aksic-ledger.report', $report) }}"
+            <form method="GET" action="{{ route(\App\Support\AksicReports::route(\App\Support\AksicReports::keyForLedger($report))) }}"
                 class="grid grid-cols-1 items-end gap-4 bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg md:grid-cols-4 lg:grid-cols-7">
                 @if ($report === 'overdue')
                     <div>

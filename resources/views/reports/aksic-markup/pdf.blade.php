@@ -2,7 +2,7 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>AKSIC Mark-up Quota &amp; Utilisation</title>
+    <title>AKSIC — {{ $definition['title'] }}</title>
     @include('reports.aksic-markup._style')
     <style>
         @page { margin: 8mm; }

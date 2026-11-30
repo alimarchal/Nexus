@@ -31,6 +31,7 @@ use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserModuleController;
+use App\Support\AksicReports;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
@@ -65,9 +66,27 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     Route::get('reports/deposit-advances-reports-branch', [ReportController::class, 'depositadvancesregionPositionReport'])->name('reports.deposit-advances-reports-branch');
     Route::get('reports/deposit-advances-reports-region', [ReportController::class, 'depositadvancesPositionReport'])->name('reports.deposit-advances-reports-region');
     Route::get('reports/accounts-branchwise-reports', [ReportController::class, 'accountsbranchwisePositionReport'])->name('reports.accounts-branchwise-reports');
-    Route::get('reports/aksic-rules-report', [ReportController::class, 'aksicRulesReport'])->name('reports.aksic-rules-report');
-    Route::get('reports/aksic-markup', [AksicMarkupReportController::class, 'index'])->name('reports.aksic-markup');
-    Route::get('reports/aksic-markup/export/{format}', [AksicMarkupReportController::class, 'export'])->whereIn('format', ['pdf', 'xlsx'])->name('reports.aksic-markup.export');
+    // AKSIC reports: a hub of cards, then one route + one permission per report (App\Support\AksicReports).
+    Route::get('reports/aksic', [AksicMarkupReportController::class, 'hub'])->name('reports.aksic.index');
+    foreach (AksicReports::REPORTS as $key => $aksicReport) {
+        $route = match (true) {
+            isset($aksicReport['number']) => Route::get("reports/aksic/{$key}", [AksicMarkupReportController::class, 'show'])->defaults('report', $key),
+            isset($aksicReport['ledger']) => Route::get("reports/aksic/{$key}", [AksicLedgerController::class, 'report'])->defaults('report', $aksicReport['ledger']),
+            default => Route::get("reports/aksic/{$key}", [ReportController::class, 'aksicRulesReport']),
+        };
+        $route->middleware('role_or_permission:'.$aksicReport['permission'])->name(AksicReports::route($key));
+
+        if (isset($aksicReport['number'])) {
+            Route::get("reports/aksic/{$key}/export/{format}", [AksicMarkupReportController::class, 'export'])
+                ->defaults('report', $key)
+                ->whereIn('format', ['pdf', 'xlsx'])
+                ->middleware('role_or_permission:'.$aksicReport['permission'])
+                ->name(AksicReports::route($key).'.export');
+        }
+    }
+    // Old addresses keep working (bookmarks, links in e-mails).
+    Route::get('reports/aksic-rules-report', fn () => redirect()->route(AksicReports::route('rules-loans'), request()->query()))->name('reports.aksic-rules-report');
+    Route::get('reports/aksic-markup/{any?}', fn () => redirect()->route('reports.aksic.index'))->where('any', '.*')->name('reports.aksic-markup');
     Route::get('settings/user-module', [UserModuleController::class, 'index'])->name('user.module');
     Route::get('settings/user-module/users', [UserController::class, 'index'])->name('users.index');
     Route::get('settings/user-module/permissions', [PermissionController::class, 'index'])->name('permissions.index');
@@ -192,7 +211,8 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     Route::delete('product/aksic/{aksic}/repayments/{repayment}', [AksicLedgerController::class, 'destroyRepayment'])->name('aksic-ledger.repayments.destroy');
     Route::get('product/aksic-repayments/template', [AksicLedgerController::class, 'repaymentTemplate'])->name('aksic-ledger.repayments.template');
     Route::post('product/aksic-repayments/import', [AksicLedgerController::class, 'importRepayments'])->name('aksic-ledger.repayments.import');
-    Route::get('product/aksic-ledger/{report}', [AksicLedgerController::class, 'report'])->whereIn('report', ['upcoming', 'overdue', 'reconciliation'])->name('aksic-ledger.report');
+    Route::get('product/aksic-ledger/{report}', fn (string $report) => redirect()->route(AksicReports::route(AksicReports::keyForLedger($report)), request()->query()))
+        ->whereIn('report', ['upcoming', 'overdue', 'reconciliation'])->name('aksic-ledger.report');
     // Printable AKSIC loan case sheet + repayment schedule (standalone document view).
     Route::get('product/aksic-export', [AksicController::class, 'export'])->name('aksic.export');
     Route::post('product/aksic-demo-data', [AksicController::class, 'demoData'])->name('aksic.demo-data'); // local only

@@ -3,13 +3,14 @@
         <div class="ak-head print:hidden">
             <div class="ak-head-text">
                 <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('reports.index') }}">Reports</a><span aria-hidden="true">›</span><span>AKSIC</span>
+                    <a href="{{ route('reports.index') }}">Reports</a><span aria-hidden="true">›</span><a href="{{ route('reports.aksic.index') }}">AKSIC</a><span aria-hidden="true">›</span><span>Rules &amp; loans</span>
                 </nav>
                 <h1 class="ak-title">AKSIC Rules &amp; Loans Report</h1>
                 <p class="ak-sub">District-wise scheme rules, gender quotas and loans done</p>
             </div>
             <div class="ak-head-actions">
-                <a href="{{ url()->previous() !== url()->current() ? url()->previous() : route('reports.index') }}" class="ak-btn ak-btn-outline" title="Back"><span aria-hidden="true">←</span> Back</a>
+                <x-filter-toggle :open="request()->filled('filter')" />
+                <a href="{{ route('reports.aksic.index') }}" class="ak-btn ak-btn-outline" title="All AKSIC reports"><span aria-hidden="true">←</span> AKSIC reports</a>
                 <a href="{{ route('aksic.index') }}" class="ak-btn ak-btn-outline">AKSIC cases</a>
                 @can('view aksic budget')
                     <a href="{{ route('aksic-budgets.index') }}" class="ak-btn ak-btn-outline">Markup budget</a>
@@ -21,6 +22,39 @@
 
     @include('aksics._ui-style')
     @include('aksics._grid-style')
+
+    @php $selectClass = 'block mt-1 w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500'; @endphp
+    <x-filter-section :action="route('reports.aksic.rules-loans')">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+                <x-label for="filter_region_id" value="Region" />
+                <select id="filter_region_id" name="filter[region_id]" class="{{ $selectClass }}">
+                    <option value="">All regions</option>
+                    @foreach ($regions as $region)
+                        <option value="{{ $region->id }}" @selected((string) request('filter.region_id') === (string) $region->id)>{{ $region->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <x-label for="filter_district_id" value="District" />
+                <select id="filter_district_id" name="filter[district_id]" class="{{ $selectClass }}">
+                    <option value="">All districts</option>
+                    @foreach ($districts as $district)
+                        <option value="{{ $district->id }}" @selected((string) request('filter.district_id') === (string) $district->id)>{{ $district->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <x-label for="filter_branch_id" value="Branch" />
+                <select id="filter_branch_id" name="filter[branch_id]" class="{{ $selectClass }}">
+                    <option value="">All branches</option>
+                    @foreach ($branches as $branch)
+                        <option value="{{ $branch->id }}" @selected((string) request('filter.branch_id') === (string) $branch->id)>{{ $branch->code }} &ndash; {{ $branch->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+        </div>
+    </x-filter-section>
 
     @php
         $n = fn ($v) => number_format((float) $v);
