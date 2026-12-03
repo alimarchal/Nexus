@@ -21,6 +21,7 @@
                 </p>
             </div>
             <div class="ak-head-actions">
+                <x-help.button :topic="match($accountOpeningRequest->status) { 'draft' => 'steps', 'submitted', 'under_review' => 'verify', 'verified', 'regional_review' => 'region', 'rejected' => 'returned', default => 'locked' }" />
                 <a href="{{ route('account-openings.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back to list</a>
                 <a href="{{ route('account-openings.print', $accountOpeningRequest) }}" target="_blank" class="ak-btn ak-btn-outline">Print form</a>
                 @can('edit account openings')
@@ -33,6 +34,8 @@
             </div>
         </div>
     </x-slot>
+
+    <x-help.window :guide="'account-opening-new'" :topic="match($accountOpeningRequest->status) { 'draft' => 'steps', 'submitted', 'under_review' => 'verify', 'verified', 'regional_review' => 'region', 'rejected' => 'returned', default => 'locked' }" />
 
     @include('settings.partials.ui-style')
     <style>
@@ -138,6 +141,7 @@
                 </section>
 
             @include('account-openings.partials.workflow')
+            @include('account-openings.partials.core-banking')
 
             {{-- Customer --}}
             <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg">

@@ -31,9 +31,9 @@ class BranchController extends Controller implements HasMiddleware
                 // One box searches code, name and address.
                 AllowedFilter::callback('search', function ($query, $value) {
                     $value = trim((string) $value);
-                    $query->where(fn ($q) => $q->where('code', 'like', "%{$value}%")
-                        ->orWhere('name', 'like', "%{$value}%")
-                        ->orWhere('address', 'like', "%{$value}%"));
+                    $query->where(fn ($q) => $q->whereLike('code', "%{$value}%")
+                        ->orWhereLike('name', "%{$value}%")
+                        ->orWhereLike('address', "%{$value}%"));
                 }),
                 AllowedFilter::partial('name'),
                 AllowedFilter::exact('region_id'),

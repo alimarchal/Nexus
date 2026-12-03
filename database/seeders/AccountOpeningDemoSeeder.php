@@ -26,6 +26,7 @@ use App\Models\WealthSource;
 use App\Services\OldFormRegistrar;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -37,7 +38,8 @@ use Illuminate\Support\Facades\DB;
  *
  * It is not part of a normal seed: DatabaseSeeder runs it only when SEED_ACCOUNT_OPENING_DEMO=true in .env.
  * The requests cycle through both forms (Individual/Joint/Sole and Entity), both editions (new wizard and old paper
- * form) and the statuses draft, submitted, approved and rejected, spread over the branches, each with its history.
+ * form) and every workflow status (draft, with the branch checker, verified and with the region, approved, returned by the
+ * checker or by the region), spread over the branches, each with its history, prints and core banking state.
  * Every sample request, customer and account number starts with "DEMO-", so re-running the seeder replaces them and
  * "ACCOUNT_OPENING_DEMO_COUNT=0" removes them without touching real data.
  * It needs the reference data of BajkAccountOpeningSeeder (a normal seed has it) and at least one branch and one user.
@@ -47,6 +49,9 @@ class AccountOpeningDemoSeeder extends Seeder
     private const PREFIX = 'DEMO-';
 
     private const STATUSES = ['draft', 'submitted', 'approved', 'rejected'];
+
+    /** Who gives the regional approval in the demo (the third user, else the checker). */
+    private ?User $regionalApprover = null;
 
     /** @var list<string> */
     private array $male = ['Muhammad Ali', 'Ahmed Raza', 'Usman Khan', 'Bilal Hussain', 'Zeeshan Abbasi', 'Faisal Mir', 'Kamran Awan', 'Imran Qureshi'];
@@ -70,7 +75,7 @@ class AccountOpeningDemoSeeder extends Seeder
         }
 
         $branches = Branch::query()->orderBy('id')->limit(12)->get();
-        $users = User::query()->orderBy('id')->limit(2)->get();
+        $users = User::query()->orderBy('id')->limit(3)->get();
 
         if ($branches->isEmpty() || $users->isEmpty() || ! CustomerCategory::query()->exists() || ! AccountProduct::query()->exists()) {
             $this->command?->error('Need branches, a user and the Account Opening reference data (BajkAccountOpeningSeeder) first.');
@@ -80,13 +85,20 @@ class AccountOpeningDemoSeeder extends Seeder
 
         mt_srand(20261026); // the same demo data every run
         $maker = $users->first();
-        $checker = $users->count() > 1 ? $users->last() : $maker;
+        $checker = $users->count() > 1 ? $users[1] : $maker;
+        $this->regionalApprover = $users->count() > 2 ? $users[2] : $checker;
         $bar = $this->command?->getOutput()->createProgressBar($count);
+
+        // The records' created_by / updated_by come from the signed-in user, so the demo maker is signed in meanwhile.
+        $previousUser = Auth::user();
+        Auth::setUser($maker);
 
         for ($i = 1; $i <= $count; $i++) {
             DB::transaction(fn () => $this->createRequest($i, $branches[($i - 1) % $branches->count()], $maker, $checker));
             $bar?->advance();
         }
+
+        $previousUser ? Auth::setUser($previousUser) : Auth::forgetUser();
 
         $bar?->finish();
         $this->command?->newLine();
@@ -105,7 +117,10 @@ class AccountOpeningDemoSeeder extends Seeder
             ? $this->oldRequest($i, $branch, $entity, $number, $date, $maker)
             : $this->newRequest($i, $branch, $entity, $number, $date, $maker);
 
-        $this->applyStatus($request, $status, $date, $maker, $checker);
+        // Started on the request date (not when the seeder ran), between 08:00 and 09:59, so the timings add up.
+        $request->forceFill(['created_at' => $date->copy()->setTime(mt_rand(8, 9), mt_rand(0, 59))])->saveQuietly();
+
+        $this->applyStatus($request, $status, $date, $maker, $checker, $i);
     }
 
     /* ------------------------------------------------------------------ */
@@ -156,7 +171,7 @@ class AccountOpeningDemoSeeder extends Seeder
 
     private function individualCustomer(int $i, Branch $branch, CustomerCategory $category, Carbon $date, string $prefix = self::PREFIX.'C'): Customer
     {
-        $female = $i % 2 === 1;
+        $female = intdiv($i - 1, 8) % 2 === 0;
         $name = $this->pick($female ? $this->female : $this->male);
         $pakistan = Country::query()->where('name', 'Pakistan')->first();
 
@@ -388,10 +403,11 @@ class AccountOpeningDemoSeeder extends Seeder
     /* Workflow state and history */
     /* ------------------------------------------------------------------ */
 
-    private function applyStatus(AccountOpeningRequest $request, string $status, Carbon $date, User $maker, User $checker): void
+    private function applyStatus(AccountOpeningRequest $request, string $status, Carbon $date, User $maker, User $checker, int $i = 1): void
     {
-        $this->history($request, 'created', $maker, $date->copy()->setTime(9, 0), note: 'Demo request started.');
-        $this->history($request, 'step_saved', $maker, $date->copy()->setTime(9, 30), $request->isOldEdition() ? 'paper' : 'cif');
+        $approver = $this->regionalApprover ?? $checker;
+        $this->history($request, 'created', $maker, $request->created_at->copy(), note: 'Demo request started.', to: 'draft', stage: 'maker');
+        $this->history($request, 'step_saved', $maker, $request->created_at->copy()->addMinutes(20), $request->isOldEdition() ? 'paper' : 'cif', stage: 'maker');
 
         if ($status === 'draft') {
             return;
@@ -400,63 +416,98 @@ class AccountOpeningDemoSeeder extends Seeder
         $submittedAt = $date->copy()->setTime(11, 0);
         $request->forceFill(['status' => 'submitted', 'submitted_by' => $maker->id, 'submitted_at' => $submittedAt])->save();
         $request->customer?->update(['status' => 'pending_verification']);
-        $this->history($request, 'submitted', $maker, $submittedAt);
+        $this->history($request, 'submitted', $maker, $submittedAt, from: 'draft', to: 'submitted', stage: 'maker');
 
-        if ($status === 'submitted') {
+        // The "submitted" requests are spread over the checker's and the region's queues.
+        $queue = $status === 'submitted' ? ['submitted', 'verified', 'regional_review', 'submitted'][($i - 1 + intdiv($i - 1, 16)) % 4] : null;
+        if ($queue === 'submitted') {
             return;
         }
 
-        $decidedAt = $date->copy()->setTime(15, 0);
+        $verifiedAt = $date->copy()->setTime(13, mt_rand(0, 59));
+        $decidedAt = $date->copy()->addDays(mt_rand(0, 4))->setTime(15, mt_rand(0, 59));
 
         if ($status === 'rejected') {
-            $request->forceFill(['status' => 'rejected', 'rejected_by' => $checker->id, 'rejected_at' => $decidedAt, 'rejection_reason' => 'Demo: the CNIC copy is not clear. Please attach a new copy.'])->save();
+            $byRegion = ($i - 1 + intdiv($i - 1, 16)) % 2 === 0;
+            $reason = $byRegion ? 'Demo: nominee details are missing. Please complete the Next of Kin section.' : 'Demo: the CNIC copy is not clear. Please attach a new copy.';
+            if ($byRegion) {
+                $this->history($request, 'verified', $checker, $verifiedAt, from: 'submitted', to: 'verified', stage: 'checker');
+            }
+            $request->forceFill(['status' => 'rejected', 'rejected_by' => $byRegion ? $approver->id : $checker->id, 'rejected_at' => $decidedAt, 'rejection_reason' => $reason,
+                'returned_stage' => $byRegion ? 'region' : 'checker', 'return_count' => 1 + $i % 2])->save();
             $request->customer?->update(['status' => 'draft']);
-            $this->history($request, 'rejected', $checker, $decidedAt, note: 'Demo: the CNIC copy is not clear. Please attach a new copy.');
+            $this->history($request, 'rejected', $byRegion ? $approver : $checker, $decidedAt, note: $reason, from: $byRegion ? 'regional_review' : 'under_review', to: 'rejected', stage: $byRegion ? 'region' : 'checker');
+
+            return;
+        }
+
+        $request->forceFill(['status' => 'verified', 'verified_by' => $checker->id, 'verified_at' => $verifiedAt, 'checker_name' => $checker->name, 'checked_on' => $verifiedAt->toDateString()])->save();
+        $this->history($request, 'verified', $checker, $verifiedAt, note: 'Checked against the original documents.', from: 'under_review', to: 'verified', stage: 'checker');
+
+        if ($queue !== null) {
+            if ($queue === 'regional_review') {
+                $request->forceFill(['status' => 'regional_review'])->save();
+                $this->history($request, 'regional_review', $approver, $verifiedAt->copy()->addHours(2), from: 'verified', to: 'regional_review', stage: 'region');
+            }
 
             return;
         }
 
         $request->forceFill([
-            'status' => 'approved', 'approved_by' => $checker->id, 'approved_at' => $decidedAt, 'locked_at' => $decidedAt,
-            'authorized_by_name' => $checker->name, 'authorized_on' => $date,
+            'status' => 'approved', 'approved_by' => $approver->id, 'approved_at' => $decidedAt, 'locked_at' => $decidedAt,
+            'authorized_by_name' => $approver->name, 'authorized_on' => $decidedAt->toDateString(),
         ])->save();
 
         if ($request->isOldEdition()) {
             // Approving an old request creates its customer and account, the same as in the application.
-            app(OldFormRegistrar::class)->register($request->loadMissing(['branch', 'paperForm', 'account']), $checker);
+            app(OldFormRegistrar::class)->register($request->loadMissing(['branch', 'paperForm', 'account']), $approver);
             $request->unsetRelation('customer')->unsetRelation('account');
-            $this->markDemo($request);
+            $this->markDemo($request, $i);
         } else {
-            $request->customer?->update(['status' => 'active', 'approved_by' => $checker->id, 'approved_at' => $decidedAt]);
-            $request->account?->update(['status' => 'active', 'approved_by' => $checker->id, 'approved_at' => $decidedAt]);
+            $request->customer?->update(['status' => 'active', 'approved_by' => $approver->id, 'approved_at' => $decidedAt]);
+            $request->account?->update(['status' => 'active', 'approved_by' => $approver->id, 'approved_at' => $decidedAt]);
         }
 
-        $this->history($request, 'approved', $checker, $decidedAt, note: 'Approved and locked.');
+        $this->history($request, 'approved', $approver, $decidedAt, note: 'Approved and locked.', from: 'regional_review', to: 'approved', stage: 'region');
+
+        $prints = $i % 3;
+        for ($p = 1; $p <= $prints; $p++) {
+            $this->history($request, 'printed', $checker, $decidedAt->copy()->addMinutes(10 * $p), note: 'Printed the account opening form.', stage: 'region');
+        }
+        $cbs = [0 => 'acknowledged', 1 => 'pending', 2 => 'acknowledged', 3 => 'failed'][$i % 4];
+        $request->forceFill([
+            'print_count' => $prints, 'last_printed_at' => $prints ? $decidedAt->copy()->addMinutes(10 * $prints) : null, 'last_printed_by' => $prints ? $checker->id : null,
+            'cbs_status' => $cbs, 'cbs_reference' => $cbs === 'acknowledged' ? 'DEMO-CBS-'.str_pad((string) $i, 5, '0', STR_PAD_LEFT) : null,
+            'cbs_pushed_at' => $cbs === 'pending' ? null : $decidedAt->copy()->addHour(), 'cbs_attempts' => $cbs === 'pending' ? 0 : 1,
+            'cbs_last_error' => $cbs === 'failed' ? 'Demo: core banking was not reachable.' : null,
+        ])->saveQuietly();
     }
 
     /**
      * The customer and account an old request created get the DEMO- prefix too, so they are removed with it.
      */
-    private function markDemo(AccountOpeningRequest $request): void
+    private function markDemo(AccountOpeningRequest $request, int $i): void
     {
         $request->refresh();
+        $suffix = '-'.$i;
 
         foreach ($request->account?->holders()->with('customer')->get() ?? [] as $holder) {
             if ($holder->customer && ! str_starts_with($holder->customer->cif_number, self::PREFIX)) {
-                $holder->customer->update(['cif_number' => self::PREFIX.$holder->customer->cif_number]);
+                $holder->customer->update(['cif_number' => self::PREFIX.$holder->customer->cif_number.$suffix]);
             }
         }
 
         if ($request->account && ! str_starts_with($request->account->account_number, self::PREFIX)) {
-            $request->account->update(['account_number' => self::PREFIX.$request->account->account_number]);
+            $request->account->update(['account_number' => self::PREFIX.$request->account->account_number.$suffix]);
         }
     }
 
-    private function history(AccountOpeningRequest $request, string $event, User $user, Carbon $when, ?string $step = null, ?string $note = null): void
+    private function history(AccountOpeningRequest $request, string $event, User $user, Carbon $when, ?string $step = null, ?string $note = null, ?string $from = null, ?string $to = null, ?string $stage = null): void
     {
         $history = new AccountOpeningHistory;
         $history->forceFill([
             'account_opening_request_id' => $request->id, 'event' => $event, 'step' => $step, 'user_id' => $user->id, 'note' => $note, 'created_at' => $when,
+            'from_status' => $from, 'to_status' => $to, 'stage' => $stage,
         ])->save();
     }
 

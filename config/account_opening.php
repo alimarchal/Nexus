@@ -12,6 +12,10 @@
 |                                      request cannot approve or reject it (super admin included).
 |   AOF_ALLOW_SELF_APPROVAL=false     Let one person act as maker and checker (small branches).
 |                                      Ignored when maker-checker is disabled.
+|   AOF_REGIONAL_APPROVAL=true        Three levels: the branch checker verifies a submitted request and the
+|                                      region (a user with "approve account openings" whose region holds the
+|                                      branch, or head office) gives the final approval. false = two levels:
+|                                      the branch checker's approval is final.
 |   AOF_LOCK_AFTER_APPROVAL=true      An approved request is locked for every user; only a
 |                                      super admin can unlock one particular request (with a reason).
 |   AOF_STRICT_STEPS=true             Step-wise wizard: a step opens only when the steps before it are
@@ -28,6 +32,10 @@ return [
     'maker_checker' => [
         'enabled' => (bool) env('AOF_MAKER_CHECKER_ENABLED', true),
         'allow_self_approval' => (bool) env('AOF_ALLOW_SELF_APPROVAL', false),
+    ],
+
+    'regional_approval' => [
+        'enabled' => (bool) env('AOF_REGIONAL_APPROVAL', true),
     ],
 
     'lock_after_approval' => (bool) env('AOF_LOCK_AFTER_APPROVAL', true),

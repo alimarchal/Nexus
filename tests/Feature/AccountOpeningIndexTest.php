@@ -54,9 +54,9 @@ test('the list shows the status counts as cards and tabs', function () {
     $response = $this->actingAs($this->admin)->get(route('account-openings.index'))->assertSuccessful();
 
     expect($response->viewData('stats'))->toMatchArray(['total' => 5, 'awaiting' => 2])
-        ->and($response->viewData('stats')['by_status'])->toBe(['draft' => 1, 'submitted' => 1, 'under_review' => 1, 'approved' => 2, 'rejected' => 0]);
+        ->and($response->viewData('stats')['by_status'])->toBe(['draft' => 1, 'submitted' => 1, 'under_review' => 1, 'verified' => 0, 'regional_review' => 0, 'approved' => 2, 'rejected' => 0]);
 
-    $response->assertSee('Awaiting approval')->assertSee('Under review')->assertSee('Rejected');
+    $response->assertSee('Waiting for checker')->assertSee('Waiting for region')->assertSee('Checker reviewing')->assertSee('Returned');
 });
 
 test('a status tab lists only that status while the tab counts ignore the tab itself', function () {

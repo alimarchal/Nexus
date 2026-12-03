@@ -5,6 +5,7 @@
         </h2>
         @php $canCreateBox = \App\Models\FileManagementSystem::canCreateBoxes(auth()->user()); @endphp
         <div class="float-right flex items-center justify-center">
+            <x-help.button :topic="'archive'" />
             @if ($canCreateBox)
                 <a href="{{ route('file-management-systems.boxes.create') }}"
                     class="inline-flex items-center rounded-md border border-transparent bg-green-600 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white transition duration-150 ease-in-out hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2">
@@ -15,6 +16,8 @@
             @endif
         </div>
     </x-slot>
+
+    <x-help.window :guide="'file-management'" :topic="'archive'" />
 
     <div class="py-6">
         <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">

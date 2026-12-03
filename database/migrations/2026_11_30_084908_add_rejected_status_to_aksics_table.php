@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Database\EnumColumn;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -13,8 +14,9 @@ return new class extends Migration
      */
     public function up(): void
     {
+        EnumColumn::change('aksics', 'status', ['Pending', 'Approved', 'Rejected'], 'Pending');
+
         Schema::table('aksics', function (Blueprint $table) {
-            $table->enum('status', ['Pending', 'Approved', 'Rejected'])->default('Pending')->change();
             $table->text('rejection_reason')->nullable()->after('status');
             $table->timestamp('rejected_at')->nullable()->after('rejection_reason');
             $table->foreignId('rejected_by')->nullable()->after('rejected_at')->constrained('users')->nullOnDelete();
@@ -30,8 +32,6 @@ return new class extends Migration
             $table->dropColumn(['rejection_reason', 'rejected_at']);
         });
 
-        Schema::table('aksics', function (Blueprint $table) {
-            $table->enum('status', ['Pending', 'Approved'])->default('Pending')->change();
-        });
+        EnumColumn::change('aksics', 'status', ['Pending', 'Approved'], 'Pending');
     }
 };

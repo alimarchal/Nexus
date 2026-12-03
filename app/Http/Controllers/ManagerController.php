@@ -35,7 +35,7 @@ class ManagerController extends Controller implements HasMiddleware
         }
 
         if ($title = $request->input('filter.title')) {
-            $query->where('title', 'LIKE', '%'.$title.'%');
+            $query->whereLike('title', '%'.$title.'%');
         }
 
         if ($createdByUserId = $request->input('filter.created_by_user_id')) {

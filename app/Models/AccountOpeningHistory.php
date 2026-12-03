@@ -9,8 +9,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * One line of an Account Opening request's history: a step save with the exact
- * old -> new values, or a workflow action (submitted, approved, rejected, unlocked).
+ * One line of an Account Opening request's history: a step save with the exact old -> new values, a workflow action
+ * (submitted, under_review, verified, regional_review, approved, rejected, unlocked) with the status before and after
+ * and the stage that acted (maker, checker, region, admin), a print, or a core banking hand-off. IP address and
+ * browser are kept for the audit trail.
  */
 class AccountOpeningHistory extends Model
 {

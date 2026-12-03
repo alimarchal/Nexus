@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Models\Branch;
 use App\Models\Contact;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class ContactSeeder extends Seeder
@@ -826,8 +826,16 @@ class ContactSeeder extends Seeder
             ],
         ];
 
+        // The numbers follow BranchSeeder's order: "branch_id" N is the N-th branch it created, whatever id the
+        // database gave it (ids do not start at 1 again on PostgreSQL / MySQL once a sequence has moved on).
+        $branchIds = Branch::query()->orderBy('id')->pluck('id')->values();
+
         foreach ($telephones as $telephone) {
-            Contact::create($telephone);
+            $branchId = $branchIds[$telephone['branch_id'] - 1] ?? null;
+
+            if ($branchId !== null) {
+                Contact::create(['branch_id' => $branchId] + $telephone);
+            }
         }
     }
 }

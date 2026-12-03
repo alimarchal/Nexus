@@ -30,7 +30,7 @@ class DistrictController extends Controller implements HasMiddleware
         $query = District::query()->with('region')->withCount('branches')->orderBy('name');
 
         if ($name = $request->input('filter.name')) {
-            $query->where('name', 'like', '%'.$name.'%');
+            $query->whereLike('name', '%'.$name.'%');
         }
 
         if ($regionId = $request->input('filter.region_id')) {

@@ -64,7 +64,7 @@ class UserController extends Controller implements HasMiddleware
                 ...User::getAllowedFilters(),
                 AllowedFilter::callback('search', function ($query, $value): void {
                     $term = trim((string) (is_array($value) ? implode(' ', $value) : $value));
-                    $query->where(fn ($inner) => $inner->where('name', 'like', "%{$term}%")->orWhere('email', 'like', "%{$term}%"));
+                    $query->where(fn ($inner) => $inner->whereLike('name', "%{$term}%")->orWhereLike('email', "%{$term}%"));
                 }),
                 AllowedFilter::exact('is_super_admin'),
                 AllowedFilter::callback('access', function ($query, $value): void {

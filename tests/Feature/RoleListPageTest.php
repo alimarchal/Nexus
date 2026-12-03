@@ -16,6 +16,7 @@ beforeEach(function () {
 });
 
 test('the roles list counts roles, permissions, users with roles and unused roles', function () {
+    $rolesFromMigrations = Role::query()->where('name', '!=', 'super-admin')->count();
     $used = Role::create(['name' => 'branch-checker']);
     $used->givePermissionTo('view file management systems');
     Role::create(['name' => 'spare-role']);
@@ -23,7 +24,7 @@ test('the roles list counts roles, permissions, users with roles and unused role
 
     $response = $this->actingAs($this->admin)->get(route('roles.index'))->assertSuccessful();
 
-    expect($response->viewData('stats'))->toBe(['roles' => 3, 'permissions' => Permission::count(), 'users_with_roles' => 2, 'unused' => 1]);
+    expect($response->viewData('stats'))->toBe(['roles' => 3 + $rolesFromMigrations, 'permissions' => Permission::count(), 'users_with_roles' => 2, 'unused' => 1 + $rolesFromMigrations]);
     $response->assertSee('Unused roles')->assertSee('Branch Checker');
 });
 

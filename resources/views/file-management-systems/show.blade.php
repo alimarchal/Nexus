@@ -51,6 +51,7 @@
                 </p>
             </div>
             <div class="ak-head-actions">
+                <x-help.button :topic="'approval'" />
                 <a href="{{ $listUrl }}" class="ak-btn ak-btn-outline" title="Back to the file list"><span aria-hidden="true">←</span> Back</a>
                 @can('delete file management systems')
                     @if ($canEditNow)
@@ -74,6 +75,8 @@
             </div>
         </div>
     </x-slot>
+
+    <x-help.window :guide="'file-management'" :topic="'approval'" />
 
     @include('aksics._ui-style')
     <style>

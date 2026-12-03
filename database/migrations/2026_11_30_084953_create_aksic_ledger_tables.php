@@ -96,7 +96,7 @@ return new class extends Migration
         }
 
         $parent = DB::selectOne(
-            'select column_type, character_set_name, collation_name from information_schema.columns
+            'select column_type as column_type, character_set_name as character_set_name, collation_name as collation_name from information_schema.columns
              where table_schema = database() and table_name = ? and column_name = ?',
             ['aksics', 'id'],
         );

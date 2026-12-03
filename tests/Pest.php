@@ -1,5 +1,19 @@
 <?php
 
+use App\Models\AccountOpeningRequest;
+use App\Models\AccountProduct;
+use App\Models\AccountPurpose;
+use App\Models\Currency;
+use App\Models\CustomerCategory;
+use App\Models\Gender;
+use App\Models\IdentificationDocumentType;
+use App\Models\IncomeSource;
+use App\Models\OperatingInstruction;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Tests\TestCase;
+
 /*
 |--------------------------------------------------------------------------
 | Test Case
@@ -11,12 +25,12 @@
 |
 */
 
-pest()->extend(Tests\TestCase::class)
-    ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
+pest()->extend(TestCase::class)
+    ->use(RefreshDatabase::class)
     ->in('Feature');
 
-pest()->extend(Tests\TestCase::class)
-    ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
+pest()->extend(TestCase::class)
+    ->use(RefreshDatabase::class)
     ->in('Unit');
 
 /*
@@ -48,4 +62,74 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/*
+| Account opening (AOF) helpers shared by the maker-checker and regional approval tests.
+*/
+
+/**
+ * Switch the acting user. Jetstream's AuthenticateSession compares the session's password hash with
+ * the current user's, so a second user in the same test needs a fresh session.
+ */
+function actAs(mixed $test, User $user): mixed
+{
+    $test->flushSession();
+
+    return $test->actingAs($user);
+}
+
+function pngFile(string $name): UploadedFile
+{
+    return UploadedFile::fake()->createWithContent($name, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
+}
+
+/**
+ * Start an AOF as $user and fill all six steps through the real endpoints.
+ */
+function completeAof(mixed $test, User $user): AccountOpeningRequest
+{
+    $response = actAs($test, $user)->post(route('account-openings.store'), [
+        'branch_id' => $test->branch->id,
+        'aof_form_type' => AccountOpeningRequest::FORM_INDIVIDUAL,
+        'customer_category_id' => CustomerCategory::code('INDIVIDUAL')->firstOrFail()->id,
+        'request_date' => now()->toDateString(),
+    ])->assertRedirect();
+
+    preg_match('/account-openings\/([0-9a-f-]{36})\//', $response->headers->get('Location'), $matches);
+    $request = AccountOpeningRequest::findOrFail($matches[1]);
+
+    $put = fn (string $step, array $data) => actAs($test, $user)
+        ->put(route('account-openings.steps.update', [$request, $step]), $data)
+        ->assertSessionHasNoErrors();
+
+    $put('cif', ['full_name' => 'Ali Raza', 'date_of_birth' => '1990-05-04', 'gender_id' => Gender::code('MALE')->firstOrFail()->id]);
+    $put('identification', [
+        'identifications' => [['identification_document_type_id' => IdentificationDocumentType::code('CNIC')->firstOrFail()->id, 'document_number' => '81303-1234567-1']],
+        'addresses' => ['permanent_residential' => ['city' => 'Muzaffarabad']],
+        'contacts' => ['mobile' => [1 => ['country_code' => '+92', 'value' => '3008169924']]],
+    ]);
+    $put('compliance', ['is_pep' => 0]);
+    $put('account', [
+        'title_of_account' => 'Ali Raza', 'opening_date' => now()->toDateString(),
+        'account_product_id' => AccountProduct::code('PLS')->firstOrFail()->id,
+        'currency_id' => Currency::code('PKR')->firstOrFail()->id,
+        'operating_instruction_id' => OperatingInstruction::code('SINGLY')->firstOrFail()->id,
+        'terms_and_conditions_accepted' => 1,
+    ]);
+    $put('holders', ['holders' => [[
+        'customer_id' => $request->fresh()->customer_id, 'holder_role' => 'primary', 'is_signatory' => 1,
+        'signature_image' => pngFile('sig.png'), 'thumb_image' => pngFile('thumb.png'),
+    ]]]);
+    $put('cdd', [
+        'income_sources' => [IncomeSource::code('SALARIED')->firstOrFail()->id],
+        'account_purposes' => [AccountPurpose::code('SAVING')->firstOrFail()->id],
+    ]);
+
+    return $request->fresh();
+}
+
+function submitAs(mixed $test, User $user, AccountOpeningRequest $request): void
+{
+    actAs($test, $user)->post(route('account-openings.submit', $request))->assertRedirect(route('account-openings.show', $request));
 }

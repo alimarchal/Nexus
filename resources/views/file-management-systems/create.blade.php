@@ -30,10 +30,13 @@
                 <p class="ak-sub">Record a document and upload its scanned pages. A digital ID is given when you save.</p>
             </div>
             <div class="ak-head-actions">
+                <x-help.button :topic="'create'" />
                 <a href="{{ session('fms.list_url', route('file-management-systems.index')) }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back</a>
             </div>
         </div>
     </x-slot>
+
+    <x-help.window :guide="'file-management'" :topic="'create'" />
 
     @include('aksics._ui-style')
     <style>

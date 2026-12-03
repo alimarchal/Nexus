@@ -1,9 +1,8 @@
 <?php
 
+use App\Support\Database\EnumColumn;
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -15,9 +14,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('aksic_applications', function (Blueprint $table) {
-            $table->enum('status', self::STATUSES)->default('Pending')->change();
-        });
+        EnumColumn::change('aksic_applications', 'status', self::STATUSES, 'Pending');
 
         DB::table('aksic_applications')
             ->whereNull('branch_id')
@@ -36,8 +33,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('aksic_applications', function (Blueprint $table) {
-            $table->enum('status', ['NotCompleted', 'Pending', 'Forwarded', 'Approved', 'Rejected'])->default('Pending')->change();
-        });
+        EnumColumn::change('aksic_applications', 'status', ['NotCompleted', 'Pending', 'Forwarded', 'Approved', 'Rejected'], 'Pending');
     }
 };

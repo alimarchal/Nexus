@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Services\FileManagementExportService;
 use App\Services\FileManagementSystemPathGenerator;
 use App\Services\FileManagementWorkflow;
+use App\Support\Database\Sql;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -196,9 +197,9 @@ class FileManagementSystemController extends Controller implements HasMiddleware
                 }
                 $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
                 $query->where(fn ($q) => $q
-                    ->where('digital_id', 'like', $escaped.'%')
-                    ->orWhere('file_no', 'like', $escaped.'%')
-                    ->orWhere('title', 'like', '%'.$escaped.'%'));
+                    ->whereLike('digital_id', $escaped.'%')
+                    ->orWhereLike('file_no', $escaped.'%')
+                    ->orWhereLike('title', '%'.$escaped.'%'));
             }),
             // Files with a pending transfer to the user's office (the "Incoming transfers" card).
             AllowedFilter::callback('incoming_transfer', function ($query, $value): void {
@@ -252,7 +253,7 @@ class FileManagementSystemController extends Controller implements HasMiddleware
             ->getEloquentBuilder();
 
         $totals = $scoped()->toBase()
-            ->selectRaw('count(*) as files, sum(case when is_archived = 1 then 1 else 0 end) as archived')
+            ->selectRaw('count(*) as files, sum(case when '.Sql::isTrue('is_archived').' then 1 else 0 end) as archived')
             ->first();
         $unit = FileManagementSystem::officeUnitOf($request->user());
 
