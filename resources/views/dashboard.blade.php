@@ -262,10 +262,8 @@
                         <p>{{ $accountOpenings['label'] }} &middot; account opening forms (AOF), approvals and products</p>
                     </div>
                     <div class="db-links">
+                        {{-- "New request" lives on the Open requests page only, so it is not duplicated here. --}}
                         <a href="{{ route('account-openings.index') }}" class="ak-btn ak-btn-outline">Open requests</a>
-                        @can('create account openings')
-                            <a href="{{ route('account-openings.create') }}" class="ak-btn ak-btn-primary">＋ New request</a>
-                        @endcan
                     </div>
                 </div>
 

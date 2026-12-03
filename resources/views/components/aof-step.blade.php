@@ -46,7 +46,20 @@
     <div class="py-6">
         <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
             <x-status-message />
-            <x-validation-errors class="mb-4" />
+            @if ($errors->any())
+                {{-- Each message is moved under its own field by the script below; one that has
+                     no field on this step (or when JavaScript is off) stays listed here. --}}
+                <div class="mb-4 rounded-md border border-red-300 bg-red-50 p-4 dark:border-red-800 dark:bg-red-900/20" role="alert" data-aof-errors>
+                    <p class="font-medium text-red-700 dark:text-red-300">
+                        Please correct the {{ count($errors->getMessages()) === 1 ? 'field' : count($errors->getMessages()).' fields' }} highlighted below.
+                    </p>
+                    <ul class="mt-2 list-inside list-disc text-sm text-red-600" data-aof-error-list>
+                        @foreach ($errors->getMessages() as $key => $messages)
+                            <li data-error-key="{{ $key }}">{{ $messages[0] }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
             @php
                 $lockedSteps = \App\Support\AccountOpeningSteps::locked($progress);
@@ -86,7 +99,7 @@
                 @endforeach
             </ol>
 
-            <form method="POST" action="{{ route('account-openings.steps.update', [$accountOpeningRequest, $step]) }}"
+            <form method="POST" action="{{ route('account-openings.steps.update', [$accountOpeningRequest, $step]) }}" data-aof-step-form
                 @if ($enctype) enctype="{{ $enctype }}" @endif>
                 @csrf
                 @method('PUT')
@@ -119,4 +132,79 @@
             </form>
         </div>
     </div>
+
+    @if ($errors->any())
+        <script>
+            // Show every validation message directly under its own field and highlight the field.
+            document.addEventListener('DOMContentLoaded', () => {
+                const box = document.querySelector('[data-aof-errors]');
+                const form = document.querySelector('form[data-aof-step-form]');
+                if (!box || !form) {
+                    return;
+                }
+
+                const invalidClasses = ['border-red-500', 'ring-1', 'ring-red-500', 'focus:border-red-500', 'focus:ring-red-500'];
+                // "next_of_kin.0.tehsil_district" -> "next_of_kin[0][tehsil_district]"
+                const fieldName = (key) => key.split('.').map((part, index) => index === 0 ? part : '[' + part + ']').join('');
+                let first = null;
+
+                box.querySelectorAll('[data-error-key]').forEach((item) => {
+                    const key = item.dataset.errorKey;
+                    const name = fieldName(key);
+                    const fields = [...form.querySelectorAll('[name="' + CSS.escape(name) + '"], [name="' + CSS.escape(name + '[]') + '"]')]
+                        .filter((field) => field.type !== 'hidden');
+                    if (fields.length === 0) {
+                        return;
+                    }
+
+                    fields.forEach((field) => {
+                        field.classList.add(...invalidClasses);
+                        field.setAttribute('aria-invalid', 'true');
+                    });
+                    const field = fields[fields.length - 1];
+                    first ??= fields[0];
+
+                    // The step may already print this error under the field (the input-error component).
+                    if (!form.querySelector('[data-error-for="' + CSS.escape(key) + '"]')) {
+                        // Place the message after the field's own wrapper (input groups, labels).
+                        let anchor = field;
+                        while (anchor.parentElement && anchor.parentElement.matches('label, .flex, .relative') && anchor.parentElement !== form) {
+                            anchor = anchor.parentElement;
+                        }
+                        const message = document.createElement('p');
+                        message.className = 'mt-1 text-sm text-red-600';
+                        message.dataset.inlineError = key;
+                        message.textContent = item.textContent;
+                        anchor.after(message);
+                        fields.forEach((input) => input.addEventListener('input', () => {
+                            fields.forEach((other) => other.classList.remove(...invalidClasses));
+                            message.remove();
+                        }, { once: true }));
+                    }
+
+                    item.remove();
+                });
+
+                const list = box.querySelector('[data-aof-error-list]');
+                if (list && list.children.length === 0) {
+                    list.remove();
+                }
+
+                // select2 hides the real <select>; outline its visible box instead.
+                window.addEventListener('load', () => {
+                    form.querySelectorAll('select[aria-invalid="true"]').forEach((select) => {
+                        const selection = select.nextElementSibling?.querySelector('.select2-selection');
+                        if (selection) {
+                            selection.style.borderColor = '#ef4444';
+                        }
+                    });
+                });
+
+                if (first) {
+                    first.scrollIntoView({ block: 'center' });
+                    first.focus({ preventScroll: true });
+                }
+            });
+        </script>
+    @endif
 </x-app-layout>

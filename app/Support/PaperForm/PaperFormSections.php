@@ -563,7 +563,7 @@ final class PaperFormSections
     {
         return [
             ['name' => $prefix.'_heading', 'type' => 'heading', 'label' => $label.($required ? ' *' : '')],
-            ['name' => $prefix.'_tehsil_district', 'type' => 'text', 'label' => $label.': Tehsil/District', 'required' => $required],
+            ['name' => $prefix.'_tehsil_district', 'type' => 'text', 'label' => $label.': Tehsil/District', 'required' => $required, 'max' => 255],
             ['name' => $prefix.'_city', 'type' => 'text', 'label' => $label.': City/Village/Raqba', 'required' => $required],
             ['name' => $prefix.'_post_code', 'type' => 'text', 'label' => $label.': Post Code', 'max' => 12],
             ['name' => $prefix.'_telephone', 'type' => 'text', 'label' => $label.': Telephone', 'required' => $required, 'max' => 30],

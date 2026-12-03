@@ -31,11 +31,11 @@
         header.form-head .variant { font-size: 10px; color: #555; margin-top: 2px; }
         h2.section { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; background: #14532d; color: #fff; padding: 4px 8px; margin: 14px 0 6px; }
         table.grid { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
-        table.grid th, table.grid td { border: 1px solid #b8b8b8; padding: 4px 6px; vertical-align: top; text-align: left; }
+        table.grid th, table.grid td { border: 1px solid #b8b8b8; padding: 4px 6px; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
         table.grid th { width: 22%; background: #f1f5f2; font-weight: 600; font-size: 9.5px; text-transform: uppercase; letter-spacing: .03em; color: #333; }
         table.list { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
         table.list th { border: 1px solid #b8b8b8; background: #f1f5f2; padding: 4px 6px; font-size: 9.5px; text-transform: uppercase; text-align: left; }
-        table.list td { border: 1px solid #b8b8b8; padding: 4px 6px; }
+        table.list td { border: 1px solid #b8b8b8; padding: 4px 6px; overflow-wrap: anywhere; }
         .checks span { display: inline-block; margin-right: 14px; white-space: nowrap; }
         .muted { color: #777; }
         .legal { border: 1px solid #999; padding: 6px 10px; font-size: 8.5pt; line-height: 1.35; margin-bottom: 8px; }

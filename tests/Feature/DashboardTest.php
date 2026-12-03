@@ -254,3 +254,17 @@ test('a dashboard page and its tab need that dashboard permission', function ():
         ->assertDontSee('href="'.route('dashboard.section', 'aksic').'"', false)
         ->assertSee('href="'.route('dashboard.section', 'file-management').'"', false);
 });
+
+test('the account opening dashboard links to open requests without a duplicate new request button', function (): void {
+    Permission::firstOrCreate(['name' => 'create account openings']);
+    $user = User::factory()->create(['branch_id' => $this->own->id]);
+    $user->assignRole('branch');
+    $user->givePermissionTo('create account openings');
+
+    $this->actingAs($user)->get(route('dashboard.section', 'account-opening'))->assertOk()
+        ->assertSee('href="'.route('account-openings.index').'"', false)
+        ->assertDontSee('＋ New request');
+
+    $this->actingAs($user)->get(route('account-openings.index'))->assertOk()
+        ->assertSee('href="'.route('account-openings.create').'"', false);
+});

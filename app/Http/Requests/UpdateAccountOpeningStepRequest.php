@@ -97,6 +97,53 @@ class UpdateAccountOpeningStepRequest extends FormRequest
     }
 
     /**
+     * Readable field names, so a message shown under its field says "The tehsil /
+     * district field ..." instead of "The next_of_kin.0.tehsil_district field ...".
+     *
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        $addressFields = [
+            'house_office_no' => 'house / office no.',
+            'street_area' => 'street / area',
+            'tehsil_district' => 'tehsil / district',
+            'nearest_landmark' => 'nearest landmark',
+            'city' => 'city',
+            'country_id' => 'country',
+            'postal_code' => 'postal code',
+        ];
+
+        $attributes = [];
+        foreach ($addressFields as $field => $label) {
+            $attributes["addresses.*.{$field}"] = $label;
+            $attributes["next_of_kin.*.{$field}"] = $label;
+        }
+
+        return [
+            ...$attributes,
+            'next_of_kin.*.postal_code' => 'post code',
+            'next_of_kin.*.name' => 'next of kin name',
+            'next_of_kin.*.relationship_id' => 'relationship',
+            'next_of_kin.*.identification_number' => 'CNIC / NICOP / POC no.',
+            'next_of_kin.*.address' => 'address',
+            'next_of_kin.*.telephone' => 'telephone',
+            'next_of_kin.*.email' => 'email',
+            'identifications.*.identification_document_type_id' => 'document type',
+            'identifications.*.document_number' => 'document number',
+            'identifications.*.issue_date' => 'issued date',
+            'identifications.*.expiry_date' => 'expiry date',
+            'identifications.*.place_of_issuance' => 'place of issuance',
+            'identifications.*.nadra_token_number' => 'NADRA token no.',
+            'contacts.mobile.1.value' => 'mobile no.',
+            'contacts.mobile.1.country_code' => 'mobile country code',
+            'contacts.email_personal_office.1.value' => 'e-mail',
+            'contacts.*.*.value' => 'contact number',
+            'contacts.*.*.country_code' => 'country code',
+        ];
+    }
+
+    /**
      * A file over the server's upload limit never reaches validation, so Laravel
      * would only say "holders.0.signature_image failed to upload". These name
      * the image and say what to choose instead.
@@ -522,8 +569,8 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'addresses' => ['required', 'array'],
             'addresses.*.house_office_no' => ['nullable', 'string', 'max:100'],
             'addresses.*.street_area' => ['nullable', 'string', 'max:150'],
-            'addresses.*.tehsil_district' => ['nullable', 'string', 'max:120'],
-            'addresses.*.nearest_landmark' => ['nullable', 'string', 'max:150'],
+            'addresses.*.tehsil_district' => ['nullable', 'string', 'max:255'],
+            'addresses.*.nearest_landmark' => ['nullable', 'string', 'max:255'],
             'addresses.*.city' => ['nullable', 'string', 'max:100'],
             'addresses.*.country_id' => ['nullable', 'uuid', 'exists:countries,id'],
             'addresses.*.postal_code' => ['nullable', 'string', 'max:20'],
@@ -546,8 +593,8 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'next_of_kin.*.identification_document_type_id' => ['nullable', 'uuid', 'exists:identification_document_types,id'],
             'next_of_kin.*.identification_number' => ['nullable', 'string', 'max:50'],
             'next_of_kin.*.address' => ['nullable', 'string', 'max:255'],
-            'next_of_kin.*.tehsil_district' => ['nullable', 'string', 'max:120'],
-            'next_of_kin.*.nearest_landmark' => ['nullable', 'string', 'max:150'],
+            'next_of_kin.*.tehsil_district' => ['nullable', 'string', 'max:255'],
+            'next_of_kin.*.nearest_landmark' => ['nullable', 'string', 'max:255'],
             'next_of_kin.*.city' => ['nullable', 'string', 'max:100'],
             'next_of_kin.*.country_id' => ['nullable', 'uuid', 'exists:countries,id'],
             'next_of_kin.*.postal_code' => ['nullable', 'string', 'max:20'],
