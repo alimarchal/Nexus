@@ -65,3 +65,21 @@ it('applies the same module tabs to the role permission form', function () {
 
     expect(implode(' ', permissionsInModule($html, 'file-management')))->not->toContain('account opening');
 });
+
+it('shows what a user really has in each module, including role permissions, with a one-click remove', function () {
+    $branchUser = User::factory()->create();
+    $branchUser->assignRole('branch');
+
+    $html = $this->actingAs($this->superAdmin)
+        ->get(route('users.edit', $branchUser))
+        ->assertSuccessful()
+        ->assertSee('data-module-effective="file-management"', false)
+        ->assertSee('data-module-remove="file-management"', false)
+        ->assertSee('data-module-restore="file-management"', false)
+        ->assertSee('Remove all access to this module')
+        ->assertSee('Modules the user can open')
+        ->getContent();
+
+    expect($html)->toContain('effectiveIn(')
+        ->and($html)->not->toContain('x-text="selectedIn(');
+});

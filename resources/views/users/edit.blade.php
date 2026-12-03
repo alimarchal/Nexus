@@ -23,6 +23,15 @@
     ]);
     $permissionNames = $permissions->mapWithKeys(fn ($p) => [(string) $p->id => $p->name]);
 
+    // Every module's permission ids, so the screen can show what the user will really
+    // have in a module (role permissions + extra permissions - revoked), not only extras.
+    $moduleAccess = collect($permissionModules)->mapWithKeys(fn ($permissionModule) => [
+        $permissionModule['key'] => [
+            'label' => $permissionModule['label'],
+            'ids' => collect($permissionModule['groups'])->flatMap(fn ($g) => $g['permissions']->pluck('id'))->map(fn ($id) => (string) $id)->values(),
+        ],
+    ]);
+
     $roleHelp = [
         'super-admin' => 'Full access to everything',
         'head-office' => 'Head office user, bank-wide access',
@@ -87,6 +96,7 @@
                     roleMap: {{ \Illuminate\Support\Js::from($roles->pluck('name', 'id')) }},
                     rolePermissions: {{ \Illuminate\Support\Js::from($rolePermissionMap) }},
                     permissionNames: {{ \Illuminate\Support\Js::from($permissionNames) }},
+                    modules: {{ \Illuminate\Support\Js::from($moduleAccess) }},
                     original: {
                         roles: {{ \Illuminate\Support\Js::from($selectedRoleIds) }},
                         isActive: {{ \Illuminate\Support\Js::from($user->is_active) }},
@@ -271,14 +281,36 @@
                             @php($moduleIds = collect($permissionModule['groups'])->flatMap(fn ($g) => $g['permissions']->pluck('id'))->map(fn ($id) => (string) $id)->values())
                             <button type="button" role="tab" data-module-tab="{{ $permissionModule['key'] }}" @click="module = '{{ $permissionModule['key'] }}'" :aria-selected="module === '{{ $permissionModule['key'] }}'"
                                 :class="module === '{{ $permissionModule['key'] }}' ? 'bg-blue-950 text-white' : 'bg-gray-100 text-black hover:bg-gray-200'"
-                                class="rounded-full border border-gray-400 px-3 py-1 text-xs font-semibold">
+                                class="rounded-full border border-gray-400 px-3 py-1 text-xs font-semibold"
+                                title="Permissions this user will have in the module: from roles and extra, minus revoked">
                                 {{ $permissionModule['label'] }}
-                                <span class="opacity-80">(<span x-text="selectedIn({{ \Illuminate\Support\Js::from($moduleIds) }})"></span>/{{ $permissionModule['count'] }})</span>
+                                {{-- Effective access (role + extra - revoked), so a role-granted module never reads as 0. --}}
+                                <span class="opacity-80">(<span data-module-effective="{{ $permissionModule['key'] }}" x-text="effectiveIn({{ \Illuminate\Support\Js::from($moduleIds) }})"></span>/{{ $permissionModule['count'] }})</span>
                             </button>
                         @endforeach
                     </div>
                     @foreach ($permissionModules as $permissionModule)
-                        <p class="px-5 pt-3 text-xs text-gray-700" x-show="module === '{{ $permissionModule['key'] }}'" x-cloak>{{ $permissionModule['hint'] }}</p>
+                        <div class="flex flex-wrap items-center justify-between gap-3 px-5 pt-3" x-show="module === '{{ $permissionModule['key'] }}'" x-cloak
+                            data-module-access="{{ $permissionModule['key'] }}">
+                            <div class="text-xs text-gray-700 dark:text-gray-300">
+                                <p>{{ $permissionModule['hint'] }}</p>
+                                <p class="mt-1 font-semibold"
+                                    :class="effectiveIn(modules['{{ $permissionModule['key'] }}'].ids) ? 'text-green-800' : 'text-gray-700'"
+                                    x-text="moduleSummary('{{ $permissionModule['key'] }}')"></p>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" data-module-remove="{{ $permissionModule['key'] }}" @click="removeModuleAccess('{{ $permissionModule['key'] }}')"
+                                    x-show="effectiveIn(modules['{{ $permissionModule['key'] }}'].ids) > 0"
+                                    class="rounded-md border border-red-700 bg-white px-3 py-1 text-xs font-semibold text-red-800 hover:bg-red-50">
+                                    Remove all access to this module
+                                </button>
+                                <button type="button" data-module-restore="{{ $permissionModule['key'] }}" @click="restoreModuleAccess('{{ $permissionModule['key'] }}')"
+                                    x-show="revokedIn(modules['{{ $permissionModule['key'] }}'].ids) > 0"
+                                    class="rounded-md border border-gray-500 bg-white px-3 py-1 text-xs font-semibold text-black hover:bg-gray-50">
+                                    Give back role access
+                                </button>
+                            </div>
+                        </div>
                     @endforeach
                     <div class="grid max-h-[28rem] grid-cols-1 gap-4 overflow-y-auto p-5 md:grid-cols-2 xl:grid-cols-3" style="max-height: 28rem;">
                         @foreach ($permissionModules as $permissionModule)
@@ -352,6 +384,7 @@
                                                 <div><dt class="text-gray-700">Super admin</dt><dd class="font-semibold text-black" x-text="isSuperAdmin"></dd></div>
                                                 <div class="sm:col-span-2"><dt class="text-gray-700">Roles</dt><dd class="font-semibold text-black" x-text="roleNames().join(', ') || 'None'"></dd></div>
                                                 <div><dt class="text-gray-700">Extra permissions</dt><dd class="font-semibold text-black" x-text="permissions.length"></dd></div>
+                                                <div class="sm:col-span-2"><dt class="text-gray-700">Modules the user can open</dt><dd class="font-semibold text-black" data-review-modules x-text="accessibleModules().join(', ') || 'None'"></dd></div>
                                                 <div><dt class="text-gray-700">Password</dt><dd class="font-semibold text-black" x-text="password ? '{{ $isCreate ? 'Set' : 'Will be changed' }}' : 'Unchanged'"></dd></div>
                                             </dl>
                                         </div>
@@ -386,6 +419,7 @@
                     roleMap: config.roleMap,
                     rolePermissions: config.rolePermissions,
                     permissionNames: config.permissionNames,
+                    modules: config.modules || {},
                     original: config.original,
                     isActive: config.original.isActive || 'Yes',
                     isSuperAdmin: config.original.isSuperAdmin || 'No',
@@ -410,6 +444,39 @@
                     },
                     selectedIn(ids) {
                         return ids.filter((id) => this.permissions.includes(id)).length;
+                    },
+                    hasEffective(id) {
+                        return this.permissions.includes(id) || (this.inheritedIds().includes(id) && !this.denied.includes(id));
+                    },
+                    effectiveIn(ids) {
+                        return ids.filter((id) => this.hasEffective(id)).length;
+                    },
+                    revokedIn(ids) {
+                        const inherited = this.inheritedIds();
+                        return ids.filter((id) => inherited.includes(id) && this.denied.includes(id)).length;
+                    },
+                    moduleSummary(key) {
+                        const ids = this.modules[key].ids;
+                        const fromRoles = ids.filter((id) => this.inheritedIds().includes(id) && !this.denied.includes(id)).length;
+                        const extra = this.selectedIn(ids);
+                        if (this.effectiveIn(ids) === 0) {
+                            return 'No access: the user will not see this module.';
+                        }
+                        return 'The user has ' + this.effectiveIn(ids) + ' permission(s) here: ' + fromRoles + ' from roles, ' + extra + ' extra.';
+                    },
+                    // Revoke every role permission of the module for this user and untick its extras.
+                    removeModuleAccess(key) {
+                        const ids = this.modules[key].ids;
+                        const inherited = this.inheritedIds();
+                        this.permissions = this.permissions.filter((id) => !ids.includes(id));
+                        this.denied = [...new Set([...this.denied, ...ids.filter((id) => inherited.includes(id))])];
+                    },
+                    restoreModuleAccess(key) {
+                        const ids = this.modules[key].ids;
+                        this.denied = this.denied.filter((id) => !ids.includes(id));
+                    },
+                    accessibleModules() {
+                        return Object.values(this.modules).filter((m) => this.effectiveIn(m.ids) > 0).map((m) => m.label);
                     },
                     matches(name) {
                         const q = this.search.trim().toLowerCase();
