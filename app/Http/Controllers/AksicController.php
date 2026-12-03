@@ -169,7 +169,7 @@ class AksicController extends Controller implements HasMiddleware
                 ->allowedFilters(Aksic::getAllowedFilters())
                 ->toBase()
                 ->selectRaw("COUNT(*) as cases,
-                    SUM(CASE WHEN status = 'Approved' THEN 1 ELSE 0 END) as generated,
+                    SUM(CASE WHEN status = 'Approved' THEN 1 ELSE 0 END) as approved_cases,
                     SUM(CASE WHEN status = 'Rejected' THEN 1 ELSE 0 END) as rejected,
                     COALESCE(SUM(principal_amount), 0) as principal,
                     COALESCE(SUM(total_interest), 0) as markup,
@@ -182,8 +182,8 @@ class AksicController extends Controller implements HasMiddleware
                 'cases' => (int) $totals->cases,
                 'principal' => (float) $totals->principal,
                 'markup' => (float) $totals->markup,
-                'generated' => (int) $totals->generated,
-                'pending' => (int) $totals->cases - (int) $totals->generated - (int) $totals->rejected,
+                'generated' => (int) $totals->approved_cases,
+                'pending' => (int) $totals->cases - (int) $totals->approved_cases - (int) $totals->rejected,
                 'rejected' => (int) $totals->rejected,
                 'male' => (int) $totals->male,
                 'female' => (int) $totals->female,

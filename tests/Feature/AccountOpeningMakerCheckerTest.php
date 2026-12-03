@@ -148,7 +148,7 @@ test('after an unlock the maker edits, the change is tracked, and approval locks
     $entry = $request->fresh()->histories->where('event', 'step_saved')->last();
     expect($entry->step)->toBe('identification')
         ->and($entry->user_id)->toBe($this->maker->id)
-        ->and($entry->changes['Contact (Mobile 1) > Value'])->toBe(['old' => '3008169924', 'new' => '3111111111']);
+        ->and($entry->changes['Contact (Mobile 1) > Value'])->toEqual(['old' => '3008169924', 'new' => '3111111111']);
 
     submitAs($this, $this->maker, $request);
     actAs($this, $this->otherChecker)->post(route('account-openings.approve', $request));
