@@ -12,6 +12,7 @@ use App\Models\FileManagementTransfer;
 use App\Models\HeadOffice;
 use App\Models\Region;
 use App\Models\User;
+use App\Support\Database\Sql;
 use App\Support\OfficeAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -53,9 +54,11 @@ class DashboardService
     public const AOF_STATUSES = [
         'draft' => 'Draft',
         'submitted' => 'Submitted',
-        'under_review' => 'Under review',
+        'under_review' => 'Checker reviewing',
+        'verified' => 'Verified, awaiting region',
+        'regional_review' => 'Region reviewing',
         'approved' => 'Approved',
-        'rejected' => 'Rejected',
+        'rejected' => 'Returned',
     ];
 
     public function __construct(private readonly AksicBudgetService $budgets) {}
@@ -140,7 +143,7 @@ class DashboardService
 
             $totals = $scoped()->toBase()->selectRaw('
                     count(*) as files,
-                    sum(case when is_archived = 1 then 1 else 0 end) as archived
+                    sum(case when '.Sql::isTrue('is_archived').' then 1 else 0 end) as archived
                 ')->first();
             $monthStart = now()->startOfMonth();
 
@@ -194,7 +197,7 @@ class DashboardService
         }
 
         [$level, $label] = $this->aofScope($user);
-        $key = 'dashboard:aof:v1:'.md5(json_encode([$level, $user->branch_id, $user->region_id]));
+        $key = 'dashboard:aof:v2:'.md5(json_encode([$level, $user->branch_id, $user->region_id]));
 
         return Cache::remember($key, 60, function () use ($user, $level, $label): array {
             $scoped = fn (): Builder => AccountOpeningRequest::query()->visibleTo($user);
@@ -215,7 +218,7 @@ class DashboardService
                 'totals' => [
                     'requests' => array_sum($status),
                     'in_progress' => $status['draft'],
-                    'awaiting' => $status['submitted'] + $status['under_review'],
+                    'awaiting' => $status['submitted'] + $status['under_review'] + $status['verified'] + $status['regional_review'],
                     'approved' => $status['approved'],
                     'rejected' => $status['rejected'],
                     'this_month' => $scoped()->where('request_date', '>=', now()->startOfMonth()->toDateString())->count(),
@@ -238,7 +241,7 @@ class DashboardService
                     ->groupBy('label')->orderByDesc('total')->limit(8)
                     ->pluck('total', 'label')->map(fn ($v) => (int) $v)->all(),
                 // Plain arrays: the cache store does not unserialize model objects.
-                'awaiting' => $scoped()->whereIn('status', ['submitted', 'under_review'])
+                'awaiting' => $scoped()->whereIn('status', ['submitted', 'under_review', 'verified', 'regional_review'])
                     ->with(['branch:id,code', 'customer.individual:id,customer_id,full_name', 'customer.organization:id,customer_id,business_name'])
                     ->latest('request_date')->orderByDesc('id')->limit(6)
                     ->get(['id', 'request_number', 'aof_form_type', 'branch_id', 'customer_id', 'request_date', 'status'])
@@ -383,7 +386,7 @@ class DashboardService
      */
     private function aofScope(User $user): array
     {
-        if ($user->is_super_admin === 'Yes' || $user->hasRole(['super-admin', 'head-office'])) {
+        if (AccountOpeningRequest::seesAllBranches($user)) {
             return ['all', 'All branches'];
         }
         if ($user->hasRole('branch') && $user->branch_id) {
@@ -406,9 +409,7 @@ class DashboardService
     {
         $approved = $approvedStatus !== null;
         $from = now()->startOfMonth()->subMonths(self::MONTHS - 1);
-        $month = DB::connection()->getDriverName() === 'sqlite'
-            ? "strftime('%Y-%m', {$column})"
-            : "date_format({$column}, '%Y-%m')";
+        $month = Sql::yearMonth($column);
 
         $rows = $query->toBase()->where($column, '>=', $from)
             ->selectRaw("{$month} as ym, count(*) as total".($approved ? ', sum(case when status = ? then 1 else 0 end) as approved' : ''), $approved ? [$approvedStatus] : [])

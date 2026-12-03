@@ -20,6 +20,7 @@ use App\Models\ComplaintWatcher;
 use App\Models\ComplaintWitness;
 use App\Models\Region;
 use App\Models\User;
+use App\Support\Database\Sql;
 use App\View\Components\Division;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -1597,15 +1598,15 @@ class ComplaintController extends Controller implements HasMiddleware
 
             $branchPerformance = (clone $baseQuery)
                 ->join('branches', 'complaints.branch_id', '=', 'branches.id')
-                ->selectRaw('branches.name as branch_name, COUNT(*) as total_complaints,
-                    SUM(CASE WHEN complaints.status IN ("Resolved", "Closed") THEN 1 ELSE 0 END) as resolved_complaints')
+                ->selectRaw("branches.name as branch_name, COUNT(*) as total_complaints,
+                    SUM(CASE WHEN complaints.status IN ('Resolved', 'Closed') THEN 1 ELSE 0 END) as resolved_complaints")
                 ->groupBy('branches.id', 'branches.name')
                 ->get();
 
             $userPerformance = (clone $baseQuery)
                 ->join('users', 'complaints.assigned_to', '=', 'users.id')
-                ->selectRaw('users.name as user_name, COUNT(*) as assigned_complaints,
-                    SUM(CASE WHEN complaints.status IN ("Resolved", "Closed") THEN 1 ELSE 0 END) as resolved_complaints')
+                ->selectRaw("users.name as user_name, COUNT(*) as assigned_complaints,
+                    SUM(CASE WHEN complaints.status IN ('Resolved', 'Closed') THEN 1 ELSE 0 END) as resolved_complaints")
                 ->groupBy('users.id', 'users.name')
                 ->get();
 
@@ -1613,7 +1614,7 @@ class ComplaintController extends Controller implements HasMiddleware
                 ->whereBetween('complaints.created_at', [$dateFrom, $dateTo])
                 ->whereNotNull('time_to_resolution')
                 ->when($request->filled('filter.category'), function ($q) use ($request) {
-                    $q->where('complaints.category', 'like', '%'.$request->input('filter.category').'%');
+                    $q->whereLike('complaints.category', '%'.$request->input('filter.category').'%');
                 })
                 ->avg('time_to_resolution');
 
@@ -1627,7 +1628,7 @@ class ComplaintController extends Controller implements HasMiddleware
                     // Apply the same non-date filters for consistency
                     $this->applyAnalyticsFilters($q, $request, null, null, true); // skip date in second pass
                 })
-                ->selectRaw('YEAR(created_at) as year, MONTH(created_at) as month, COUNT(*) as count')
+                ->selectRaw(Sql::year('created_at').' as year, '.Sql::month('created_at').' as month, COUNT(*) as count')
                 ->groupBy('year', 'month')
                 ->orderBy('year')
                 ->orderBy('month')
@@ -1680,7 +1681,7 @@ class ComplaintController extends Controller implements HasMiddleware
                 ->limit(5)
                 ->get();
             $categoryResolutionRates = (clone $baseQuery)
-                ->selectRaw('category, COUNT(*) as total, SUM(CASE WHEN status IN ("Resolved","Closed") THEN 1 ELSE 0 END) as resolved')
+                ->selectRaw("category, COUNT(*) as total, SUM(CASE WHEN status IN ('Resolved','Closed') THEN 1 ELSE 0 END) as resolved")
                 ->groupBy('category')
                 ->get()
                 ->map(function ($r) {
@@ -1766,7 +1767,7 @@ class ComplaintController extends Controller implements HasMiddleware
                 ->tap(function ($q) use ($request) {
                     $this->applyAnalyticsFilters($q, $request, null, null, true);
                 })
-                ->selectRaw('YEAR(created_at) as year, MONTH(created_at) as month, COUNT(*) as count, SUM(CASE WHEN status IN ("Resolved","Closed") THEN 1 ELSE 0 END) as resolved_count')
+                ->selectRaw(Sql::year('created_at').' as year, '.Sql::month('created_at')." as month, COUNT(*) as count, SUM(CASE WHEN status IN ('Resolved','Closed') THEN 1 ELSE 0 END) as resolved_count")
                 ->groupBy('year', 'month')
                 ->orderBy('year')
                 ->orderBy('month')
@@ -1803,7 +1804,7 @@ class ComplaintController extends Controller implements HasMiddleware
                 ->limit(5)
                 ->get();
             $categoryResolutionRates = (clone $baseQuery)
-                ->selectRaw('category, COUNT(*) as total, SUM(CASE WHEN status IN ("Resolved","Closed") THEN 1 ELSE 0 END) as resolved')
+                ->selectRaw("category, COUNT(*) as total, SUM(CASE WHEN status IN ('Resolved','Closed') THEN 1 ELSE 0 END) as resolved")
                 ->groupBy('category')
                 ->get()
                 ->map(function ($r) {
@@ -1814,14 +1815,14 @@ class ComplaintController extends Controller implements HasMiddleware
 
             $branchPerformance = (clone $baseQuery)
                 ->leftJoin('branches', 'complaints.branch_id', '=', 'branches.id')
-                ->selectRaw('COALESCE(branches.name, "(None)") as branch_name, COUNT(*) as total_complaints, SUM(CASE WHEN complaints.status IN ("Resolved","Closed") THEN 1 ELSE 0 END) as resolved_complaints')
+                ->selectRaw("COALESCE(branches.name, '(None)') as branch_name, COUNT(*) as total_complaints, SUM(CASE WHEN complaints.status IN ('Resolved','Closed') THEN 1 ELSE 0 END) as resolved_complaints")
                 ->groupBy('branch_name')
                 ->orderByDesc('total_complaints')
                 ->limit(10)
                 ->get();
             $userPerformance = (clone $baseQuery)
                 ->leftJoin('users', 'complaints.assigned_to', '=', 'users.id')
-                ->selectRaw('COALESCE(users.name, "(Unassigned)") as user_name, COUNT(*) as assigned_complaints, SUM(CASE WHEN complaints.status IN ("Resolved","Closed") THEN 1 ELSE 0 END) as resolved_complaints')
+                ->selectRaw("COALESCE(users.name, '(Unassigned)') as user_name, COUNT(*) as assigned_complaints, SUM(CASE WHEN complaints.status IN ('Resolved','Closed') THEN 1 ELSE 0 END) as resolved_complaints")
                 ->groupBy('user_name')
                 ->orderByDesc('assigned_complaints')
                 ->limit(10)
@@ -1888,10 +1889,10 @@ class ComplaintController extends Controller implements HasMiddleware
                     $query->where('id', $value);
                     break;
                 case 'complaint_number':
-                    $query->where('complaint_number', 'like', $like($value));
+                    $query->whereLike('complaint_number', $like($value));
                     break;
                 case 'title':
-                    $query->where('title', 'like', $like($value));
+                    $query->whereLike('title', $like($value));
                     break;
                 case 'status':
                     $query->where('status', $value);
@@ -1903,7 +1904,7 @@ class ComplaintController extends Controller implements HasMiddleware
                     $query->where('source', $value);
                     break;
                 case 'category':
-                    $query->where('category', 'like', $like($value));
+                    $query->whereLike('category', $like($value));
                     break;
                 case 'branch_id':
                     $query->where('branch_id', $value);
@@ -1931,10 +1932,10 @@ class ComplaintController extends Controller implements HasMiddleware
                     $query->where('division_id', $value);
                     break;
                 case 'complainant_name':
-                    $query->where('complainant_name', 'like', $like($value));
+                    $query->whereLike('complainant_name', $like($value));
                     break;
                 case 'complainant_email':
-                    $query->where('complainant_email', 'like', $like($value));
+                    $query->whereLike('complainant_email', $like($value));
                     break;
                 case 'escalated':
                     if ($value === '1') {
@@ -1965,7 +1966,7 @@ class ComplaintController extends Controller implements HasMiddleware
                     }
                     break;
                 case 'harassment_sub_category':
-                    $query->where('harassment_sub_category', 'like', $like($value));
+                    $query->whereLike('harassment_sub_category', $like($value));
                     break;
                 case 'date_from':
                     $query->whereDate('complaints.created_at', '>=', $value);

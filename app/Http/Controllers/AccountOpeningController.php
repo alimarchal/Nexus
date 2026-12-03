@@ -30,6 +30,7 @@ use App\Models\IncomeSource;
 use App\Models\MaritalStatus;
 use App\Models\OperatingInstruction;
 use App\Models\Profession;
+use App\Models\Region;
 use App\Models\Relationship;
 use App\Models\SpecialCategory;
 use App\Models\StatementDeliveryMode;
@@ -84,11 +85,12 @@ class AccountOpeningController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('role_or_permission:view account openings', only: ['index', 'show', 'print']),
+            new Middleware('role_or_permission:verify account openings|approve account openings', only: ['verify', 'reject']),
             new Middleware('role_or_permission:create account openings', only: ['create', 'store']),
             new Middleware('role_or_permission:edit account openings', only: ['editStep', 'updateStep']),
             new Middleware('role_or_permission:submit account openings', only: ['submit']),
             new Middleware('role_or_permission:edit account openings', only: ['searchCustomers']),
-            new Middleware('role_or_permission:approve account openings', only: ['approve', 'reject']),
+            new Middleware('role_or_permission:approve account openings', only: ['approve']),
             new Middleware('role_or_permission:unlock account openings', only: ['unlock']),
             new Middleware('role_or_permission:delete account openings', only: ['destroy']),
         ];
@@ -98,7 +100,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
     public const PER_PAGE = [10, 25, 50, 100];
 
     /** Status tabs on the list, in workflow order. */
-    public const LIST_STATUSES = ['draft', 'submitted', 'under_review', 'approved', 'rejected'];
+    public const LIST_STATUSES = ['draft', 'submitted', 'under_review', 'verified', 'regional_review', 'approved', 'rejected'];
 
     public function index(Request $request): View
     {
@@ -111,7 +113,11 @@ class AccountOpeningController extends Controller implements HasMiddleware
 
         return view('account-openings.index', [
             'accountOpeningRequests' => $accountOpeningRequests,
-            'branches' => Branch::orderBy('name')->get(),
+            'branches' => $visibleBranches = Branch::query()
+                ->when(AccountOpeningRequest::branchIdsVisibleTo($request->user()) !== null, fn ($query) => $query->whereIn('id', AccountOpeningRequest::branchIdsVisibleTo($request->user())))
+                ->orderBy('name')
+                ->get(),
+            'regions' => Region::query()->whereIn('id', $visibleBranches->pluck('region_id')->filter()->unique())->orderBy('name')->get(),
             'stats' => $this->listStats($request),
             'perPage' => $perPage,
         ]);
@@ -128,30 +134,42 @@ class AccountOpeningController extends Controller implements HasMiddleware
                     $term = trim((string) (is_array($value) ? implode(' ', $value) : $value));
 
                     $query->where(function ($inner) use ($term): void {
-                        $inner->where('request_number', 'like', "%{$term}%")
-                            ->orWhereHas('customer', fn ($q) => $q->where('cif_number', 'like', "%{$term}%"))
-                            ->orWhereHas('customer.individual', fn ($q) => $q->where('full_name', 'like', "%{$term}%"))
-                            ->orWhereHas('customer.organization', fn ($q) => $q->where('business_name', 'like', "%{$term}%"))
-                            ->orWhereHas('customer.identifications', fn ($q) => $q->where('document_number', 'like', "%{$term}%"))
-                            ->orWhereHas('account', fn ($q) => $q->where('account_number', 'like', "%{$term}%"))
+                        $inner->whereLike('request_number', "%{$term}%")
+                            ->orWhereHas('customer', fn ($q) => $q->whereLike('cif_number', "%{$term}%"))
+                            ->orWhereHas('customer.individual', fn ($q) => $q->whereLike('full_name', "%{$term}%"))
+                            ->orWhereHas('customer.organization', fn ($q) => $q->whereLike('business_name', "%{$term}%"))
+                            ->orWhereHas('customer.identifications', fn ($q) => $q->whereLike('document_number', "%{$term}%"))
+                            ->orWhereHas('account', fn ($q) => $q->whereLike('account_number', "%{$term}%"))
                             // An old request not yet approved has no customer or account: search what its paper form holds (CNIC, account no.).
-                            ->orWhereHas('paperForm', fn ($q) => $q->where('display_name', 'like', "%{$term}%")->orWhere('data', 'like', "%{$term}%"));
+                            ->orWhereHas('paperForm', fn ($q) => $q->whereLike('display_name', "%{$term}%")->orWhereLike('data', "%{$term}%"));
                     });
                 }),
                 AllowedFilter::partial('request_number'),
                 AllowedFilter::exact('aof_form_type'),
                 AllowedFilter::exact('form_edition'),
                 AllowedFilter::exact('status'),
+                AllowedFilter::callback('queue', function ($query, $value): void {
+                    match ((string) $value) {
+                        'checker' => $query->awaitingChecker(),
+                        'region' => $query->awaitingRegion(),
+                        'maker' => $query->whereIn('status', ['draft', 'rejected']),
+                        'locked' => $query->whereNotNull('locked_at'),
+                        default => null,
+                    };
+                }),
+                AllowedFilter::callback('region_id', fn ($query, $value) => $query->whereIn('branch_id', Branch::query()->where('region_id', $value)->select('id'))),
+                AllowedFilter::callback('cbs_status', fn ($query, $value) => $value === 'none' ? $query->whereNull('cbs_status') : $query->where('cbs_status', $value)),
+                AllowedFilter::callback('returned', fn ($query, $value) => $query->where('return_count', '>', 0)),
                 AllowedFilter::scope('branch_id'),
                 AllowedFilter::scope('request_date_from', 'requestDateFrom'),
                 AllowedFilter::scope('request_date_to', 'requestDateTo'),
                 AllowedFilter::callback('customer', function ($query, $value): void {
                     $query->where(function ($inner) use ($value): void {
-                        $inner->whereHas('customer', fn ($q) => $q->where('cif_number', 'like', "%{$value}%"))
-                            ->orWhereHas('customer.individual', fn ($q) => $q->where('full_name', 'like', "%{$value}%"))
-                            ->orWhereHas('customer.organization', fn ($q) => $q->where('business_name', 'like', "%{$value}%"))
-                            ->orWhereHas('customer.identifications', fn ($q) => $q->where('document_number', 'like', "%{$value}%"))
-                            ->orWhereHas('paperForm', fn ($q) => $q->where('display_name', 'like', "%{$value}%"));
+                        $inner->whereHas('customer', fn ($q) => $q->whereLike('cif_number', "%{$value}%"))
+                            ->orWhereHas('customer.individual', fn ($q) => $q->whereLike('full_name', "%{$value}%"))
+                            ->orWhereHas('customer.organization', fn ($q) => $q->whereLike('business_name', "%{$value}%"))
+                            ->orWhereHas('customer.identifications', fn ($q) => $q->whereLike('document_number', "%{$value}%"))
+                            ->orWhereHas('paperForm', fn ($q) => $q->whereLike('display_name', "%{$value}%"));
                     });
                 }),
             ]);
@@ -189,7 +207,9 @@ class AccountOpeningController extends Controller implements HasMiddleware
             'total' => (int) $byStatus->sum(),
             'by_status' => $counts,
             'this_month' => AccountOpeningRequest::query()->visibleTo($request->user())->where('request_date', '>=', now()->startOfMonth()->toDateString())->count(),
-            'awaiting' => $counts['submitted'] + $counts['under_review'],
+            'awaiting' => $counts['submitted'] + $counts['under_review'] + $counts['verified'] + $counts['regional_review'],
+            'awaiting_checker' => $counts['submitted'] + $counts['under_review'],
+            'awaiting_region' => $counts['verified'] + $counts['regional_review'],
         ];
     }
 
@@ -309,7 +329,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
 
         $this->workflow->markUnderReview($accountOpeningRequest, auth()->user());
 
-        $accountOpeningRequest->load(['histories.user', 'submitter', 'approver', 'rejecter', 'unlocker', 'creator']);
+        $accountOpeningRequest->load(['histories.user', 'submitter', 'verifier', 'approver', 'rejecter', 'unlocker', 'creator', 'lastPrinter', 'cbsTransmissions.user']);
         $user = auth()->user();
 
         return view('account-openings.show', [
@@ -317,6 +337,8 @@ class AccountOpeningController extends Controller implements HasMiddleware
             'progress' => $this->progress($accountOpeningRequest),
             'workflow' => $this->workflow,
             'canDecide' => $this->workflow->canDecide($accountOpeningRequest, $user),
+            'canVerify' => $this->workflow->canVerify($accountOpeningRequest, $user),
+            'canApprove' => $this->workflow->canApprove($accountOpeningRequest, $user),
             'isMaker' => $this->workflow->isMaker($accountOpeningRequest, $user),
             'nextStep' => AccountOpeningSteps::next($this->progress($accountOpeningRequest)),
             'canUnlock' => $accountOpeningRequest->isLocked() && $user->can('unlock account openings') && $this->workflow->isSuperAdmin($user),
@@ -327,7 +349,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
     {
         $this->workflow->markUnderReview($accountOpeningRequest, auth()->user());
 
-        $accountOpeningRequest->load(['branch', 'paperForm', 'histories.user', 'submitter', 'approver', 'rejecter', 'unlocker', 'creator', 'customer', 'account.holders.customer.individual', 'account.holders.customer.organization']);
+        $accountOpeningRequest->load(['branch', 'paperForm', 'histories.user', 'submitter', 'verifier', 'approver', 'rejecter', 'unlocker', 'creator', 'lastPrinter', 'cbsTransmissions.user', 'customer', 'account.holders.customer.individual', 'account.holders.customer.organization']);
         $user = auth()->user();
         $values = $accountOpeningRequest->paperForm?->values() ?? [];
 
@@ -337,6 +359,8 @@ class AccountOpeningController extends Controller implements HasMiddleware
             'missing' => PaperFormSchema::missingRequired($values),
             'workflow' => $this->workflow,
             'canDecide' => $this->workflow->canDecide($accountOpeningRequest, $user),
+            'canVerify' => $this->workflow->canVerify($accountOpeningRequest, $user),
+            'canApprove' => $this->workflow->canApprove($accountOpeningRequest, $user),
             'isMaker' => $this->workflow->isMaker($accountOpeningRequest, $user),
             'canUnlock' => $accountOpeningRequest->isLocked() && $user->can('unlock account openings') && $this->workflow->isSuperAdmin($user),
         ]);
@@ -349,6 +373,9 @@ class AccountOpeningController extends Controller implements HasMiddleware
     public function print(AccountOpeningRequest $accountOpeningRequest): View
     {
         $this->authorizeVisibility($accountOpeningRequest);
+
+        // Every print is written to the request's history (who, when, which copy, in which status).
+        $this->workflow->recordPrint($accountOpeningRequest, auth()->user());
 
         if ($accountOpeningRequest->isOldEdition()) {
             return view('account-openings.paper.print', [
@@ -502,10 +529,14 @@ class AccountOpeningController extends Controller implements HasMiddleware
      */
     private function submittedMessage(AccountOpeningRequest $accountOpeningRequest): string
     {
-        $message = 'Account opening request submitted for approval.';
+        $message = $this->workflow->regionalApprovalEnabled()
+            ? 'Account opening request submitted to the branch checker. It is locked for editing until it is returned.'
+            : 'Account opening request submitted for approval.';
 
         if (! $this->workflow->hasAnotherChecker($accountOpeningRequest, auth()->user())) {
-            $message .= ' Warning: no other user has the permission to approve it. Ask an administrator to add a head-office checker, otherwise it will wait for ever.';
+            $message .= $this->workflow->regionalApprovalEnabled()
+                ? ' Warning: no other user has the permission to verify it. Ask an administrator to give a branch checker the "aof-checker" role, otherwise it will wait for ever.'
+                : ' Warning: no other user has the permission to approve it. Ask an administrator to add a head-office checker, otherwise it will wait for ever.';
         }
 
         return $message;
@@ -520,6 +551,27 @@ class AccountOpeningController extends Controller implements HasMiddleware
         });
     }
 
+    /**
+     * The branch checker verifies the request and sends it to the region (with regional approval off, this approves it).
+     */
+    public function verify(Request $request, AccountOpeningRequest $accountOpeningRequest): RedirectResponse
+    {
+        $this->authorizeVisibility($accountOpeningRequest);
+
+        $note = $request->validate(['note' => ['nullable', 'string', 'max:2000']])['note'] ?? null;
+        $message = $this->workflow->regionalApprovalEnabled()
+            ? 'Verified and sent to the region for approval. The request is locked for the maker and the checker.'
+            : 'Account opening request approved. The account is now active and the request is locked.';
+
+        if ($this->workflow->regionalApprovalEnabled() && ! $this->workflow->hasRegionalApprover($accountOpeningRequest)) {
+            $message .= ' Warning: no regional approver is set up for this branch\'s region yet. Ask an administrator to give a regional user the "aof-regional-approver" role.';
+        }
+
+        return $this->runWorkflow($accountOpeningRequest, $message, function () use ($accountOpeningRequest, $note): void {
+            $this->workflow->verify($accountOpeningRequest, auth()->user(), $note);
+        });
+    }
+
     public function reject(Request $request, AccountOpeningRequest $accountOpeningRequest): RedirectResponse
     {
         $this->authorizeVisibility($accountOpeningRequest);
@@ -528,7 +580,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
             'reason.required' => 'Please give a reason so the maker knows what to correct.',
         ])['reason'];
 
-        return $this->runWorkflow($accountOpeningRequest, 'Request rejected and returned to the maker.', function () use ($accountOpeningRequest, $reason): void {
+        return $this->runWorkflow($accountOpeningRequest, 'Request returned to the maker. It has to be corrected, submitted and checked again.', function () use ($accountOpeningRequest, $reason): void {
             $this->workflow->reject($accountOpeningRequest, auth()->user(), $reason);
         });
     }
@@ -756,10 +808,10 @@ class AccountOpeningController extends Controller implements HasMiddleware
                 $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
 
                 $query->where(function ($inner) use ($like): void {
-                    $inner->where('cif_number', 'like', $like)
-                        ->orWhereHas('individual', fn ($q) => $q->where('full_name', 'like', $like))
-                        ->orWhereHas('organization', fn ($q) => $q->where('business_name', 'like', $like))
-                        ->orWhereHas('identifications', fn ($q) => $q->where('document_number', 'like', $like));
+                    $inner->whereLike('cif_number', $like)
+                        ->orWhereHas('individual', fn ($q) => $q->whereLike('full_name', $like))
+                        ->orWhereHas('organization', fn ($q) => $q->whereLike('business_name', $like))
+                        ->orWhereHas('identifications', fn ($q) => $q->whereLike('document_number', $like));
                 });
             })
             ->orderBy('cif_number')
@@ -1264,7 +1316,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
         $requiredTypeIds = array_keys($request->input('documents', []));
 
         $accountOpeningRequest->documents()
-            ->whereNotIn('document_type_id', $requiredTypeIds ?: ['-'])
+            ->when($requiredTypeIds !== [], fn ($query) => $query->whereNotIn('document_type_id', $requiredTypeIds))
             ->whereNull('file_path')
             ->where('status', 'pending')
             ->delete();

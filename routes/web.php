@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\AccountOpeningAnalyticsController;
 use App\Http\Controllers\AccountOpeningController;
+use App\Http\Controllers\AccountOpeningCoreBankingController;
 use App\Http\Controllers\AksicApplicationController;
 use App\Http\Controllers\AksicBudgetController;
 use App\Http\Controllers\AksicClaimController;
@@ -20,6 +22,7 @@ use App\Http\Controllers\DownloadController;
 use App\Http\Controllers\EmployeeResourceController;
 use App\Http\Controllers\FileCategoryController;
 use App\Http\Controllers\FileManagementSystemController;
+use App\Http\Controllers\HelpController;
 use App\Http\Controllers\ManagerController;
 use App\Http\Controllers\PaperAccountOpeningController;
 use App\Http\Controllers\PaperAccountOpeningUploadController;
@@ -161,6 +164,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::get('/create', [AccountOpeningController::class, 'create'])->name('create');
         Route::post('/', [AccountOpeningController::class, 'store'])->name('store');
         Route::get('/customers/search', [AccountOpeningController::class, 'searchCustomers'])->name('customers.search');
+        Route::get('/analytics/{edition?}', AccountOpeningAnalyticsController::class)->whereIn('edition', ['new', 'old'])->name('analytics');
         Route::get('/{accountOpeningRequest}', [AccountOpeningController::class, 'show'])->name('show');
         Route::get('/{accountOpeningRequest}/print', [AccountOpeningController::class, 'print'])->name('print');
         Route::get('/{accountOpeningRequest}/paper', [PaperAccountOpeningController::class, 'edit'])->name('paper.edit');
@@ -171,9 +175,12 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::get('/{accountOpeningRequest}/steps/{step}', [AccountOpeningController::class, 'editStep'])->name('steps.edit');
         Route::put('/{accountOpeningRequest}/steps/{step}', [AccountOpeningController::class, 'updateStep'])->name('steps.update');
         Route::post('/{accountOpeningRequest}/submit', [AccountOpeningController::class, 'submit'])->name('submit');
+        Route::post('/{accountOpeningRequest}/verify', [AccountOpeningController::class, 'verify'])->name('verify');
         Route::post('/{accountOpeningRequest}/approve', [AccountOpeningController::class, 'approve'])->name('approve');
         Route::post('/{accountOpeningRequest}/reject', [AccountOpeningController::class, 'reject'])->name('reject');
         Route::post('/{accountOpeningRequest}/unlock', [AccountOpeningController::class, 'unlock'])->name('unlock');
+        Route::post('/{accountOpeningRequest}/core-banking', [AccountOpeningCoreBankingController::class, 'push'])->name('core-banking.push');
+        Route::get('/{accountOpeningRequest}/core-banking/payload', [AccountOpeningCoreBankingController::class, 'payload'])->name('core-banking.payload');
         Route::delete('/{accountOpeningRequest}', [AccountOpeningController::class, 'destroy'])->name('destroy');
     });
 
@@ -217,6 +224,9 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     Route::get('product/aksic-export', [AksicController::class, 'export'])->name('aksic.export');
     Route::post('product/aksic-demo-data', [AksicController::class, 'demoData'])->name('aksic.demo-data'); // local only
     Route::get('product/aksic/{aksic}/print', [AksicController::class, 'print'])->name('aksic.print');
+    Route::get('guides', [HelpController::class, 'index'])->name('help.index');
+    Route::get('guides/{guide}', [HelpController::class, 'show'])->name('help.show');
+    Route::get('guides/{guide}/topics', [HelpController::class, 'topics'])->name('help.topics');
     Route::get('product/aksic-help', fn () => view('aksics.help'))->middleware('role_or_permission:view aksics')->name('aksic.help');
     Route::resource('product/aksic', AksicController::class)->names('aksic');
     Route::resource('product/aksic-rules', AksicRuleController::class)->parameters(['aksic-rules' => 'aksic_rule'])->names('aksic-rules');

@@ -26,10 +26,13 @@
                 <p class="ak-sub">Pick the printed form and the customer category; the wizard then shows only the sections that form contains.</p>
             </div>
             <div class="ak-head-actions">
+                <x-help.button :topic="'start'" />
                 <a href="{{ route('account-openings.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back to list</a>
             </div>
         </div>
     </x-slot>
+
+    <x-help.window :guide="request('edition') === 'old' ? 'account-opening-old' : 'account-opening-new'" :topic="'start'" />
 
     @include('settings.partials.ui-style')
 

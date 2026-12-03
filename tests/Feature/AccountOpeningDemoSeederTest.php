@@ -35,11 +35,13 @@ test('the seeder creates demo requests of both forms and editions in every workf
 
     expect($requests)->toHaveCount(16)
         ->and($requests->every(fn ($request) => str_starts_with($request->request_number, 'DEMO-')))->toBeTrue()
-        ->and($requests->pluck('status')->unique()->sort()->values()->all())->toBe(['approved', 'draft', 'rejected', 'submitted'])
+        ->and($requests->pluck('status')->unique()->sort()->values()->all())->toBe(['approved', 'draft', 'regional_review', 'rejected', 'submitted', 'verified'])
         ->and($requests->pluck('aof_form_type')->unique()->sort()->values()->all())->toBe([AccountOpeningRequest::FORM_ENTITY, AccountOpeningRequest::FORM_INDIVIDUAL])
         ->and($requests->pluck('form_edition')->unique()->sort()->values()->all())->toBe(['new', 'old'])
         ->and($requests->pluck('branch_id')->unique()->count())->toBeGreaterThan(1)
-        ->and($requests->every(fn ($request) => $request->histories->isNotEmpty()))->toBeTrue();
+        ->and($requests->every(fn ($request) => $request->histories->isNotEmpty()))->toBeTrue()
+        ->and($requests->pluck('created_by')->unique()->all())->toBe([User::query()->orderBy('id')->value('id')])
+        ->and(auth()->user())->toBeNull();
 
     foreach (['submitted', 'approved', 'rejected'] as $status) {
         expect($requests->firstWhere('status', $status)->histories->pluck('event')->all())->toContain('submitted');

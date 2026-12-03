@@ -131,7 +131,7 @@ class AksicClaimService
         $prefix = 'CLM-'.date('Ym', strtotime($claimDate)).'-';
 
         $last = AksicClaim::withTrashed()
-            ->where('claim_no', 'like', $prefix.'%')
+            ->whereLike('claim_no', $prefix.'%')
             ->lockForUpdate()
             ->orderByDesc('claim_no')
             ->value('claim_no');

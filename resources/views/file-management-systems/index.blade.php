@@ -71,6 +71,7 @@
                 </p>
             </div>
             <div class="ak-head-actions">
+                <x-help.button :topic="'search'" />
                 <x-filter-toggle panel="list-filters" :open="(bool) $chips" />
                 <a href="{{ route('product.index') }}" class="ak-btn ak-btn-outline" title="Back to Product"><span aria-hidden="true">←</span> Back</a>
 
@@ -109,6 +110,8 @@
             </div>
         </div>
     </x-slot>
+
+    <x-help.window :guide="'file-management'" :topic="'search'" />
 
     @include('aksics._ui-style')
     <style>

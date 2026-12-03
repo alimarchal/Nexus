@@ -27,7 +27,7 @@ class RegionController extends Controller implements HasMiddleware
         $regions = Region::query()->withCount(['districts', 'branches', 'users'])->orderBy('name');
 
         if ($name = $request->input('filter.name')) {
-            $regions->where('name', 'like', '%'.$name.'%');
+            $regions->whereLike('name', '%'.$name.'%');
         }
 
         if ($createdAt = $request->input('filter.created_at')) {

@@ -51,6 +51,12 @@ class AccountOpeningRequest extends Model implements HasMedia
             'authorized_on' => 'date',
             'checked_on' => 'date',
             'submitted_at' => 'datetime',
+            'verified_at' => 'datetime',
+            'last_printed_at' => 'datetime',
+            'cbs_pushed_at' => 'datetime',
+            'return_count' => 'integer',
+            'print_count' => 'integer',
+            'cbs_attempts' => 'integer',
             'approved_at' => 'datetime',
             'rejected_at' => 'datetime',
             'locked_at' => 'datetime',
@@ -95,6 +101,26 @@ class AccountOpeningRequest extends Model implements HasMedia
     public function submitter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'submitted_by');
+    }
+
+    public function verifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verified_by');
+    }
+
+    public function lastPrinter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'last_printed_by');
+    }
+
+    /**
+     * Every hand-off of this request to the core banking system, newest first.
+     *
+     * @return HasMany<AccountOpeningCbsTransmission, $this>
+     */
+    public function cbsTransmissions(): HasMany
+    {
+        return $this->hasMany(AccountOpeningCbsTransmission::class)->latest('created_at');
     }
 
     public function approver(): BelongsTo
@@ -184,31 +210,59 @@ class AccountOpeningRequest extends Model implements HasMedia
     }
 
     /**
-     * Restrict the query to the org unit the given user belongs to.
+     * Restrict the query to the requests the given user may see, following the bank's organogram:
      *
-     * Mirrors FileManagementSystem::scopeVisibleTo(): super-admin and head-office
-     * see every branch, region users see the branches of their region, and branch
-     * users only see their own branch.
+     *   super admin, head office, President Office, "view all account openings" (CRBD) -> every branch
+     *   region office (region role, or a region set on a user without a branch)      -> the branches of that region
+     *   branch (branch role, or any user posted at a branch)                          -> that branch only
+     *   anything else                                                                 -> nothing
      */
     public function scopeVisibleTo(Builder $query, ?User $user): Builder
     {
-        if (! $user) {
-            return $query->whereRaw('1 = 0');
-        }
+        $branchIds = self::branchIdsVisibleTo($user);
 
-        if ($user->is_super_admin === 'Yes' || $user->hasRole(['super-admin', 'head-office'])) {
+        if ($branchIds === null) {
             return $query;
         }
 
-        if ($user->hasRole('branch') && $user->branch_id) {
-            return $query->where('branch_id', $user->branch_id);
+        return $branchIds === [] ? $query->whereRaw('1 = 0') : $query->whereIn('branch_id', $branchIds);
+    }
+
+    /**
+     * The branches whose requests this user may see: null means every branch.
+     *
+     * @return array<int, int>|null
+     */
+    public static function branchIdsVisibleTo(?User $user): ?array
+    {
+        if (! $user) {
+            return [];
         }
 
-        if ($user->hasRole('region') && $user->region_id) {
-            return $query->whereIn('branch_id', Branch::where('region_id', $user->region_id)->select('id'));
+        if (self::seesAllBranches($user)) {
+            return null;
         }
 
-        return $query->whereRaw('1 = 0');
+        if ($user->hasRole('region') || ($user->region_id && ! $user->hasRole('branch') && ! $user->branch_id)) {
+            return $user->region_id
+                ? Branch::query()->where('region_id', $user->region_id)->pluck('id')->map(fn ($id): int => (int) $id)->all()
+                : [];
+        }
+
+        if ($user->hasRole('branch') || $user->branch_id) {
+            return $user->branch_id ? [(int) $user->branch_id] : [];
+        }
+
+        return [];
+    }
+
+    /** Bank-wide reach: super admin, head office, President Office or the "view all account openings" permission. */
+    public static function seesAllBranches(User $user): bool
+    {
+        return $user->is_super_admin === 'Yes'
+            || (bool) $user->is_president_office
+            || $user->hasRole(['super-admin', 'head-office', 'president-office'])
+            || rescue(fn () => $user->hasPermissionTo('view all account openings'), false, false);
     }
 
     /**
@@ -218,23 +272,19 @@ class AccountOpeningRequest extends Model implements HasMedia
      */
     public static function branchIdsStartableBy(?User $user): ?array
     {
-        if (! $user) {
-            return [];
-        }
+        return self::branchIdsVisibleTo($user);
+    }
 
-        if ($user->is_super_admin === 'Yes' || $user->hasRole(['super-admin', 'head-office'])) {
-            return null;
-        }
+    /** Requests waiting for the branch checker. */
+    public function scopeAwaitingChecker(Builder $query): Builder
+    {
+        return $query->whereIn('status', ['submitted', 'under_review']);
+    }
 
-        if ($user->hasRole('branch') && $user->branch_id) {
-            return [(int) $user->branch_id];
-        }
-
-        if ($user->hasRole('region') && $user->region_id) {
-            return Branch::where('region_id', $user->region_id)->pluck('id')->map(fn ($id): int => (int) $id)->all();
-        }
-
-        return [];
+    /** Requests verified at the branch and waiting for the region. */
+    public function scopeAwaitingRegion(Builder $query): Builder
+    {
+        return $query->whereIn('status', ['verified', 'regional_review']);
     }
 
     public function scopeBranchId(Builder $query, string $branchId): Builder

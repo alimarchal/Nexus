@@ -18,6 +18,9 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
+    // These cases cover the two-level (maker → checker) mode; the regional step has its own file.
+    config(['account_opening.regional_approval.enabled' => false]);
+
     foreach (['view account openings', 'create account openings', 'edit account openings', 'delete account openings', 'approve account openings', 'submit account openings'] as $permission) {
         Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
     }

@@ -77,7 +77,7 @@ class RoleController extends Controller implements HasMiddleware
 
         // Filters: one search box (name), plus the older name and created date filters
         if ($term = trim((string) $request->input('filter.search', $request->input('filter.name', '')))) {
-            $query->where('name', 'LIKE', '%'.$term.'%');
+            $query->whereLike('name', '%'.$term.'%');
         }
 
         if ($createdAt = $request->input('filter.created_at')) {

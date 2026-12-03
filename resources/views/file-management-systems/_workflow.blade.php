@@ -12,7 +12,7 @@
 @if ($workflow->makerCheckerEnabled())
     <section class="fm-card" id="fm-workflow" aria-labelledby="fm-workflow-title">
         <div class="fm-card-head">
-            <h2 id="fm-workflow-title">Approval (maker-checker)</h2>
+            <h2 id="fm-workflow-title">Approval (maker-checker) <x-help.info topic="approval" label="How approval works" /></h2>
             <div class="flex flex-wrap items-center gap-2">
                 <span class="ak-status {{ $tone[$file->status] ?? 'ak-status-slate' }}" data-approval-status><i aria-hidden="true"></i>{{ \Illuminate\Support\Str::headline($file->status) }}</span>
                 @if ($file->isLocked())
@@ -33,7 +33,7 @@
             </dl>
 
             @if ($file->status === 'rejected' && $file->rejection_reason)
-                <div class="ak-alert ak-alert-error" role="status"><b>Rejected:</b> {{ $file->rejection_reason }}. Correct the record and resubmit it.</div>
+                <div class="ak-alert ak-alert-error" role="status"><b>Rejected:</b> {{ rtrim($file->rejection_reason, '. ') }}. Correct the record and resubmit it.</div>
             @endif
 
             @if ($file->isLocked())

@@ -323,6 +323,6 @@ class FileManagementSystem extends Model implements HasMedia
 
     public function scopeBoxNumber($query, string $boxNumber)
     {
-        return $query->whereHas('box', fn ($q) => $q->where('box_number', 'like', "%{$boxNumber}%"));
+        return $query->whereHas('box', fn ($q) => $q->whereLike('box_number', "%{$boxNumber}%"));
     }
 }

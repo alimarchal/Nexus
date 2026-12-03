@@ -82,7 +82,7 @@ class Box extends Model
 
         // The box number is unique across the whole bank, so the sequence runs across all offices for the year.
         $last = self::query()
-            ->where('box_number', 'like', "BOX-{$year}-%")
+            ->whereLike('box_number', "BOX-{$year}-%")
             ->pluck('box_number')
             ->map(fn (string $number): int => (int) substr($number, strlen("BOX-{$year}-")))
             ->max() ?? 0;

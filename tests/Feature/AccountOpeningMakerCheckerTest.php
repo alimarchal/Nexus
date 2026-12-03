@@ -1,23 +1,18 @@
 <?php
 
 use App\Models\AccountOpeningRequest;
-use App\Models\AccountProduct;
-use App\Models\AccountPurpose;
 use App\Models\Branch;
-use App\Models\Currency;
-use App\Models\CustomerCategory;
-use App\Models\Gender;
 use App\Models\IdentificationDocumentType;
-use App\Models\IncomeSource;
-use App\Models\OperatingInstruction;
 use App\Models\User;
 use Database\Seeders\BajkAccountOpeningSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function () {
+    // These cases cover the two-level (maker → checker) mode; the regional step has its own file.
+    config(['account_opening.regional_approval.enabled' => false]);
+
     Storage::fake('public');
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(BajkAccountOpeningSeeder::class);
@@ -31,72 +26,6 @@ beforeEach(function () {
     $this->otherChecker->assignRole('head-office');
     $this->superAdmin = User::where('email', 'superadmin@example.com')->firstOrFail();
 });
-
-/**
- * Switch the acting user. Jetstream's AuthenticateSession compares the session's password hash with
- * the current user's, so a second user in the same test needs a fresh session.
- */
-function actAs(mixed $test, User $user): mixed
-{
-    $test->flushSession();
-
-    return $test->actingAs($user);
-}
-
-function pngFile(string $name): UploadedFile
-{
-    return UploadedFile::fake()->createWithContent($name, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
-}
-
-/**
- * Start an AOF as $user and fill all six steps through the real endpoints.
- */
-function completeAof(mixed $test, User $user): AccountOpeningRequest
-{
-    $response = actAs($test, $user)->post(route('account-openings.store'), [
-        'branch_id' => $test->branch->id,
-        'aof_form_type' => AccountOpeningRequest::FORM_INDIVIDUAL,
-        'customer_category_id' => CustomerCategory::code('INDIVIDUAL')->firstOrFail()->id,
-        'request_date' => now()->toDateString(),
-    ])->assertRedirect();
-
-    preg_match('/account-openings\/([0-9a-f-]{36})\//', $response->headers->get('Location'), $matches);
-    $request = AccountOpeningRequest::findOrFail($matches[1]);
-
-    $put = fn (string $step, array $data) => actAs($test, $user)
-        ->put(route('account-openings.steps.update', [$request, $step]), $data)
-        ->assertSessionHasNoErrors();
-
-    $put('cif', ['full_name' => 'Ali Raza', 'date_of_birth' => '1990-05-04', 'gender_id' => Gender::code('MALE')->firstOrFail()->id]);
-    $put('identification', [
-        'identifications' => [['identification_document_type_id' => IdentificationDocumentType::code('CNIC')->firstOrFail()->id, 'document_number' => '81303-1234567-1']],
-        'addresses' => ['permanent_residential' => ['city' => 'Muzaffarabad']],
-        'contacts' => ['mobile' => [1 => ['country_code' => '+92', 'value' => '3008169924']]],
-    ]);
-    $put('compliance', ['is_pep' => 0]);
-    $put('account', [
-        'title_of_account' => 'Ali Raza', 'opening_date' => now()->toDateString(),
-        'account_product_id' => AccountProduct::code('PLS')->firstOrFail()->id,
-        'currency_id' => Currency::code('PKR')->firstOrFail()->id,
-        'operating_instruction_id' => OperatingInstruction::code('SINGLY')->firstOrFail()->id,
-        'terms_and_conditions_accepted' => 1,
-    ]);
-    $put('holders', ['holders' => [[
-        'customer_id' => $request->fresh()->customer_id, 'holder_role' => 'primary', 'is_signatory' => 1,
-        'signature_image' => pngFile('sig.png'), 'thumb_image' => pngFile('thumb.png'),
-    ]]]);
-    $put('cdd', [
-        'income_sources' => [IncomeSource::code('SALARIED')->firstOrFail()->id],
-        'account_purposes' => [AccountPurpose::code('SAVING')->firstOrFail()->id],
-    ]);
-
-    return $request->fresh();
-}
-
-function submitAs(mixed $test, User $user, AccountOpeningRequest $request): void
-{
-    actAs($test, $user)->post(route('account-openings.submit', $request))->assertRedirect(route('account-openings.show', $request));
-}
 
 test('the maker submits a complete request and it is recorded', function () {
     $request = completeAof($this, $this->maker);
@@ -219,7 +148,7 @@ test('after an unlock the maker edits, the change is tracked, and approval locks
     $entry = $request->fresh()->histories->where('event', 'step_saved')->last();
     expect($entry->step)->toBe('identification')
         ->and($entry->user_id)->toBe($this->maker->id)
-        ->and($entry->changes['Contact (Mobile 1) > Value'])->toBe(['old' => '3008169924', 'new' => '3111111111']);
+        ->and($entry->changes['Contact (Mobile 1) > Value'])->toEqual(['old' => '3008169924', 'new' => '3111111111']);
 
     submitAs($this, $this->maker, $request);
     actAs($this, $this->otherChecker)->post(route('account-openings.approve', $request));
@@ -302,13 +231,13 @@ test('the request page shows the right actions to each role and the full history
     actAs($this, $this->maker)->get(route('account-openings.show', $request))
         ->assertSuccessful()
         ->assertDontSee('Approve &amp; Activate Account', false)
-        ->assertSee('a different user has to approve or reject it')
-        ->assertSee('History')
+        ->assertSee('a different user has to approve or return it')
+        ->assertSee('Timeline')
         ->assertSee($this->maker->name);
 
     actAs($this, $this->checker)->get(route('account-openings.show', $request))
         ->assertSee('Approve &amp; Activate Account', false)
-        ->assertSee('Reject this request');
+        ->assertSee('Return this request to the maker');
 
     actAs($this, $this->checker)->post(route('account-openings.approve', $request));
 

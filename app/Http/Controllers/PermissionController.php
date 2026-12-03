@@ -68,7 +68,7 @@ class PermissionController extends Controller implements HasMiddleware
             ->with('roles:id,name');
 
         if ($term = trim((string) $request->input('filter.search', $request->input('filter.name', '')))) {
-            $query->where('name', 'LIKE', '%'.$term.'%');
+            $query->whereLike('name', '%'.$term.'%');
         }
 
         // Module = the product module the permission belongs to (see PermissionCatalog).

@@ -155,10 +155,10 @@ class Aksic extends Model
 
                 $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value).'%';
                 $query->where(function ($q) use ($like): void {
-                    $q->where('application_no', 'like', $like)
-                        ->orWhere('account_no', 'like', $like)
-                        ->orWhere('cnic', 'like', $like)
-                        ->orWhere('name', 'like', $like);
+                    $q->whereLike('application_no', $like)
+                        ->orWhereLike('account_no', $like)
+                        ->orWhereLike('cnic', $like)
+                        ->orWhereLike('name', $like);
                 });
             }),
             // Pending = awaiting approval; generated = approved (schedule is created on approval);

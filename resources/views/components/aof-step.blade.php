@@ -29,6 +29,7 @@
             </div>
 
             <div class="flex items-center space-x-2">
+                <x-help.button :topic="'steps'" />
                 <a href="{{ route('account-openings.show', $accountOpeningRequest) }}"
                     class="inline-flex items-center rounded-md border border-transparent bg-blue-950 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white transition duration-150 ease-in-out hover:bg-green-800">
                     Summary
@@ -42,6 +43,8 @@
             </div>
         </div>
     </x-slot>
+
+    <x-help.window :guide="'account-opening-new'" :topic="'steps'" />
 
     <div class="py-6">
         <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
