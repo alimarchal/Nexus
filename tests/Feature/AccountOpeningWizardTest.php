@@ -709,3 +709,75 @@ test('the identification step renders without a broken empty template', function
         ->assertSuccessful()
         ->assertDontSee('x-for="index in rows"', false);
 });
+
+/**
+ * Identification step payload with a valid mobile, plus the given addresses and next of kin.
+ *
+ * @param  array<string, mixed>  $addresses
+ * @param  array<int, array<string, mixed>>  $nextOfKin
+ */
+function submitIdentificationStep(mixed $test, AccountOpeningRequest $request, array $addresses, array $nextOfKin = []): TestResponse
+{
+    return $test->actingAs($test->admin)
+        ->from(route('account-openings.steps.edit', [$request, 'identification']))
+        ->put(route('account-openings.steps.update', [$request, 'identification']), [
+            'identifications' => [[
+                'identification_document_type_id' => IdentificationDocumentType::code('CNIC')->firstOrFail()->id,
+                'document_number' => '81303-1234567-1',
+            ]],
+            'addresses' => $addresses,
+            'contacts' => ['mobile' => [1 => ['country_code' => '+92', 'value' => '3008169924']]],
+            'next_of_kin' => $nextOfKin,
+        ]);
+}
+
+test('tehsil / district and nearest landmark longer than 120 characters save on addresses and next of kin', function () {
+    $accountOpeningRequest = startAccountOpening($this);
+    $tehsil = trim(str_repeat('Tehsil Muzaffarabad, District Muzaffarabad, ', 5));
+    $landmark = trim(str_repeat('Near Government Boys High School, ', 6));
+    expect(mb_strlen($tehsil))->toBeGreaterThan(120)->toBeLessThanOrEqual(255)
+        ->and(mb_strlen($landmark))->toBeGreaterThan(150)->toBeLessThanOrEqual(255);
+
+    submitIdentificationStep($this, $accountOpeningRequest,
+        ['permanent_residential' => ['city' => 'Muzaffarabad', 'tehsil_district' => $tehsil, 'nearest_landmark' => $landmark]],
+        [['name' => 'Ali Raza', 'tehsil_district' => $tehsil, 'nearest_landmark' => $landmark]],
+    )->assertSessionHasNoErrors();
+
+    $customer = $accountOpeningRequest->fresh()->customer;
+    expect($customer->addresses->first()->tehsil_district)->toBe($tehsil)
+        ->and($customer->addresses->first()->nearest_landmark)->toBe($landmark)
+        ->and($customer->nextOfKin->first()->tehsil_district)->toBe($tehsil)
+        ->and($customer->nextOfKin->first()->nearest_landmark)->toBe($landmark);
+});
+
+test('tehsil / district and nearest landmark over 255 characters get a readable error', function () {
+    $accountOpeningRequest = startAccountOpening($this);
+    $tooLong = str_repeat('a', 256);
+
+    submitIdentificationStep($this, $accountOpeningRequest,
+        ['permanent_residential' => ['city' => 'Muzaffarabad', 'tehsil_district' => $tooLong]],
+        [['name' => 'Ali Raza', 'nearest_landmark' => $tooLong]],
+    )->assertSessionHasErrors([
+        'addresses.permanent_residential.tehsil_district' => 'The tehsil / district field must not be greater than 255 characters.',
+        'next_of_kin.0.nearest_landmark' => 'The nearest landmark field must not be greater than 255 characters.',
+    ]);
+});
+
+test('step validation errors are tied to their fields so they show under each field', function () {
+    $accountOpeningRequest = startAccountOpening($this);
+
+    $response = submitIdentificationStep($this, $accountOpeningRequest,
+        ['permanent_residential' => ['city' => 'Muzaffarabad', 'postal_code' => str_repeat('1', 21)]],
+        [['name' => 'Ali Raza', 'tehsil_district' => str_repeat('a', 256)]],
+    );
+    $response->assertSessionHasErrors(['addresses.permanent_residential.postal_code', 'next_of_kin.0.tehsil_district']);
+
+    $this->followRedirects($response)->assertOk()
+        ->assertSee('Please correct the 2 fields highlighted below.')
+        ->assertSee('data-error-key="addresses.permanent_residential.postal_code"', false)
+        ->assertSee('data-error-key="next_of_kin.0.tehsil_district"', false)
+        ->assertSee('name="addresses[permanent_residential][postal_code]"', false)
+        ->assertSee('name="next_of_kin[0][tehsil_district]"', false)
+        ->assertSee('The postal code field must not be greater than 20 characters.')
+        ->assertDontSee('next_of_kin.0.tehsil_district field');
+});
