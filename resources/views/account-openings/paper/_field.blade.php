@@ -8,6 +8,12 @@
     $control = 'mt-1 block w-full rounded-md shadow-sm '.($error ? '!border-red-500 focus:!border-red-500 focus:!ring-red-500' : 'border-gray-300');
     $group = $error ? 'rounded-md p-2 ring-1 ring-red-500' : '';
     $show = $field['show'] ?? [];
+    // What the box may hold (CNIC, phone, NTN, name …): browser pattern, keyboard, length and the typing mask.
+    $formats = \App\Support\PaperForm\PaperFieldFormats::FORMATS;
+    $byAnswer = $field['type'] === 'text' ? \App\Support\PaperForm\PaperFieldFormats::byAnswer($name) : null;
+    $format = $field['type'] === 'text' && ! $byAnswer ? \App\Support\PaperForm\PaperFieldFormats::forField($name) : null;
+    $spec = $format ? $formats[$format] : null;
+    $maxLength = $spec ? min($spec['max'], $field['max'] ?? 150) : ($field['max'] ?? 150);
 @endphp
 
 <div @class(['md:col-span-2' => in_array($field['type'], ['textarea', 'repeater', 'heading', 'terms'], true)]) data-field="{{ $name }}" @if ($error) data-invalid @endif
@@ -27,6 +33,26 @@
 
         @switch($field['type'])
             @case('text')
+                @if ($byAnswer)
+                    {{-- The identification number follows the identification type: CNIC, passport or registration card. --}}
+                    @php($specs = collect($byAnswer['map'])->map(fn ($f) => ['mask' => $f] + \Illuminate\Support\Arr::only($formats[$f], ['pattern', 'inputmode', 'max', 'placeholder']))->all())
+                    <input id="{{ $id }}" name="data[{{ $name }}]" type="text" autocomplete="off" value="{{ $current }}" class="{{ $control }} border-gray-300 focus:border-indigo-500 focus:ring-indigo-500"
+                        x-model="d.{{ $name }}" x-data="{ specs: @js($specs) }" x-bind:data-mask="(specs[d.{{ $byAnswer['field'] }}] || {}).mask || 'code'"
+                        x-bind:pattern="(specs[d.{{ $byAnswer['field'] }}] || {}).pattern || @js($formats['code']['pattern'])" x-bind:inputmode="(specs[d.{{ $byAnswer['field'] }}] || {}).inputmode || 'text'"
+                        x-bind:maxlength="(specs[d.{{ $byAnswer['field'] }}] || {}).max || 40" x-bind:placeholder="(specs[d.{{ $byAnswer['field'] }}] || {}).placeholder || ''"
+                        aria-describedby="{{ $id }}_hint">
+                    <p id="{{ $id }}_hint" class="mt-1 text-xs text-gray-500" x-text="d.{{ $byAnswer['field'] }} === 'cnic' ? 'CNIC: 13 digits, the dashes are added for you.' : (d.{{ $byAnswer['field'] }} === 'passport' ? 'Passport: 6 to 15 letters and digits.' : 'Letters, digits, - and /.')"></p>
+                @else
+                    <x-input :id="$id" :name="'data['.$name.']'" type="{{ $format === 'phone' ? 'tel' : 'text' }}" autocomplete="off"
+                        :maxlength="$maxLength" :value="$current" class="{{ $control }}" x-model="d.{{ $name }}"
+                        :pattern="$spec['pattern'] ?? null" :inputmode="$spec['inputmode'] ?? null" :placeholder="$spec['placeholder'] ?? null" :data-mask="$format"
+                        :title="$spec ? \Illuminate\Support\Str::ucfirst(\Illuminate\Support\Str::after($spec['message'], 'must be ')) : null" />
+                    @if ($format && $format !== 'name')
+                        <p class="mt-1 text-xs text-gray-500">{{ \App\Support\PaperForm\PaperFormHelp::HINTS[$format] }}</p>
+                    @endif
+                @endif
+                @break
+
             @case('email')
             @case('secret')
                 <x-input :id="$id" :name="'data['.$name.']'" type="{{ $field['type'] === 'email' ? 'email' : 'text' }}" autocomplete="off"
@@ -99,7 +125,10 @@
                                                 <input type="checkbox" name="data[{{ $name }}][{{ $row }}][{{ $column['name'] }}]" value="1" @checked($rows[$row][$column['name']] ?? false)
                                                     aria-label="{{ $column['label'] }} {{ $row + 1 }}" class="rounded border-gray-300">
                                             @else
-                                                <input type="text" name="data[{{ $name }}][{{ $row }}][{{ $column['name'] }}]" maxlength="{{ $column['max'] ?? 150 }}"
+                                                @php($cellFormat = \App\Support\PaperForm\PaperFieldFormats::forColumn($column['name']))
+                                                @php($cellSpec = $cellFormat ? $formats[$cellFormat] : null)
+                                                <input type="{{ $cellFormat === 'phone' ? 'tel' : 'text' }}" name="data[{{ $name }}][{{ $row }}][{{ $column['name'] }}]" maxlength="{{ $cellSpec ? min($cellSpec['max'], $column['max'] ?? 150) : ($column['max'] ?? 150) }}"
+                                                    @if ($cellSpec) pattern="{{ $cellSpec['pattern'] }}" inputmode="{{ $cellSpec['inputmode'] }}" data-mask="{{ $cellFormat }}" @endif
                                                     value="{{ $rows[$row][$column['name']] ?? '' }}" aria-label="{{ $column['label'] }} {{ $row + 1 }}"
                                                     class="block w-full rounded-md border-gray-300 text-sm shadow-sm">
                                             @endif

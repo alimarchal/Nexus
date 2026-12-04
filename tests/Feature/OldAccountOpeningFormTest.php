@@ -605,7 +605,7 @@ test('a joint old request creates a customer for each applicant', function () {
 test('a business old request creates an entity customer linked by its NTN', function () {
     config(['account_opening.maker_checker.allow_self_approval' => true]);
     $request = startOldForm($this);
-    saveOldForm($this, $request, ['account_nature' => 'business', 'business_kind' => 'partnership', 'partnership_kind' => 'registered', 'business_name' => 'Kashmir Traders', 'title_of_account' => 'Kashmir Traders', 'business_ntn' => 'NTN-77', 'pkr_account_types' => ['current']]);
+    saveOldForm($this, $request, ['account_nature' => 'business', 'business_kind' => 'partnership', 'partnership_kind' => 'registered', 'business_name' => 'Kashmir Traders', 'title_of_account' => 'Kashmir Traders', 'business_ntn' => '1234567-8', 'pkr_account_types' => ['current']]);
     expect($request->fresh()->aof_form_type)->toBe(AccountOpeningRequest::FORM_ENTITY);
 
     $workflow = app(AccountOpeningWorkflow::class);
@@ -841,4 +841,16 @@ test('the print of an old form never shows the "text has not been loaded" warnin
 
     $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))->assertSee('has not been loaded yet');
     $this->actingAs($this->admin)->get(route('account-openings.print', $request))->assertSuccessful()->assertDontSee('has not been loaded yet');
+});
+
+test('each box only takes its own kind of data: CNIC, phone, NTN, post code and names are checked, a bare 13-digit CNIC gets its dashes', function () {
+    $request = startOldForm($this);
+
+    saveOldForm($this, $request, ['account_nature' => 'individual', 'individual_kind' => 'single', 'nok_cnic' => '8210-1234', 'mobile' => '0300-12ab567', 'a1_ntn' => 'NTN77', 'a1_name' => 'Ali 123', 'mailing_post_code' => '1025'])
+        ->assertSessionHasErrors(['data.nok_cnic', 'data.mobile', 'data.a1_ntn', 'data.a1_name']);
+
+    saveOldForm($this, $request, ['account_nature' => 'individual', 'individual_kind' => 'single', 'nok_cnic' => '8210112345671', 'mobile' => '+92 300 1234567', 'a1_ntn' => '1234567-8', 'a1_name' => 'Ali Raza', 'a1_id_type' => 'passport', 'a1_id_number' => 'AB1234567'])
+        ->assertSessionHasNoErrors();
+
+    expect($request->fresh()->paperForm->data)->toMatchArray(['nok_cnic' => '82101-1234567-1', 'a1_id_number' => 'AB1234567']);
 });

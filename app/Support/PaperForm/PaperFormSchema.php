@@ -98,8 +98,9 @@ final class PaperFormSchema
     public static function rules(array $values): array
     {
         $rules = ['data' => ['required', 'array']];
+        $clean = self::clean($values);
 
-        foreach (self::visibleSections(self::clean($values)) as $section) {
+        foreach (self::visibleSections($clean) as $section) {
             foreach ($section['fields'] as $field) {
                 if (self::carriesNoValue($field)) {
                     continue;
@@ -111,15 +112,20 @@ final class PaperFormSchema
                     $rules[$name] = ['nullable', 'array', 'max:'.$field['rows']];
 
                     foreach ($field['columns'] as $column) {
+                        $format = PaperFieldFormats::forColumn($column['name']);
                         $rules[$name.'.*.'.$column['name']] = ($column['type'] ?? 'text') === 'checkbox'
                             ? ['nullable', 'boolean']
-                            : ['nullable', 'string', 'max:'.($column['max'] ?? 150)];
+                            : ['nullable', 'string', 'max:'.($column['max'] ?? 150), ...($format ? [PaperFieldFormats::rule($format)] : [])];
                     }
 
                     continue;
                 }
 
                 $rules[$name] = self::fieldRules($field);
+
+                if ($field['type'] === 'text' && ($format = PaperFieldFormats::resolve($field['name'], $clean))) {
+                    $rules[$name][] = PaperFieldFormats::rule($format);
+                }
 
                 if ($field['type'] === 'checks') {
                     // A field such as the KYC source of funds is defined once per nature of account with different
