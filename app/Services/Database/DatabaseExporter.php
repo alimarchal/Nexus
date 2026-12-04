@@ -128,7 +128,7 @@ class DatabaseExporter
         $driver = $this->inventory->driver();
         $rows = 0;
 
-        fwrite($out, "-- ".config('app.name')." database export (phpMyAdmin-style SQL)\n-- Engine: {$driver} ".$this->serverVersion()."\n-- Database: ".$this->inventory->connection->getDatabaseName()."\n-- Created: ".now()->toDateTimeString()."\n-- Tables: ".count($tables)."\n\n");
+        fwrite($out, '-- '.config('app.name')." database export (phpMyAdmin-style SQL)\n-- Engine: {$driver} ".$this->serverVersion()."\n-- Database: ".$this->inventory->connection->getDatabaseName()."\n-- Created: ".now()->toDateTimeString()."\n-- Tables: ".count($tables)."\n\n");
         fwrite($out, match ($driver) {
             'mysql', 'mariadb' => "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\nSET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';\nSET time_zone = '+00:00';\nSTART TRANSACTION;\n\n",
             'pgsql' => "SET client_encoding = 'UTF8';\nSET standard_conforming_strings = on;\nBEGIN;\n\n",
@@ -280,7 +280,7 @@ class DatabaseExporter
         }
 
         $after = [];
-        foreach ($connection->select("select conname, contype, pg_get_constraintdef(oid) as definition from pg_constraint where conrelid = ? order by contype, conname", [$oid]) as $constraint) {
+        foreach ($connection->select('select conname, contype, pg_get_constraintdef(oid) as definition from pg_constraint where conrelid = ? order by contype, conname', [$oid]) as $constraint) {
             $definition = 'CONSTRAINT '.$this->quoteIdentifier($constraint->conname).' '.$constraint->definition;
             if ($constraint->contype === 'f') {
                 $after[] = "ALTER TABLE {$quoted} ADD {$definition};";

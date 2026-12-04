@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AccountOpeningRequest;
 use App\Services\CoreBanking\AccountOpeningPayload;
 use App\Services\CoreBanking\CoreBankingClient;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -109,7 +110,7 @@ class CoreBankingAccountOpeningController extends Controller
     }
 
     /**
-     * @return \Illuminate\Database\Eloquent\Builder<AccountOpeningRequest>
+     * @return Builder<AccountOpeningRequest>
      */
     private function approved(Request $request)
     {
