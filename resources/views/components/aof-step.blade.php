@@ -138,8 +138,9 @@
 
     @if ($errors->any())
         <script>
-            // Show every validation message directly under its own field and highlight the field.
-            document.addEventListener('DOMContentLoaded', () => {
+            // Show every validation message directly under its own field and highlight the field. Runs once Alpine has
+            // applied x-show and Select2 has built its boxes, so hidden sections and Select2 containers are known.
+            const placeAofErrors = () => {
                 const box = document.querySelector('[data-aof-errors]');
                 const form = document.querySelector('form[data-aof-step-form]');
                 if (!box || !form) {
@@ -149,6 +150,16 @@
                 const invalidClasses = ['border-red-500', 'ring-1', 'ring-red-500', 'focus:border-red-500', 'focus:ring-red-500'];
                 // "next_of_kin.0.tehsil_district" -> "next_of_kin[0][tehsil_district]"
                 const fieldName = (key) => key.split('.').map((part, index) => index === 0 ? part : '[' + part + ']').join('');
+                const messageId = (key) => 'aof-error-' + key.replace(/[^A-Za-z0-9_-]/g, '-');
+                // A Select2 <select> is visually hidden but its container is shown; anything else inside a hidden
+                // (x-show) section has no box.
+                const shown = (field) => field.getClientRects().length > 0 || (field.nextElementSibling?.classList.contains('select2') && field.nextElementSibling.getClientRects().length > 0);
+                const describe = (field, id) => {
+                    const ids = (field.getAttribute('aria-describedby') || '').split(' ').filter(Boolean);
+                    if (!ids.includes(id)) {
+                        field.setAttribute('aria-describedby', [...ids, id].join(' '));
+                    }
+                };
                 let first = null;
 
                 box.querySelectorAll('[data-error-key]').forEach((item) => {
@@ -156,7 +167,8 @@
                     const name = fieldName(key);
                     const fields = [...form.querySelectorAll('[name="' + CSS.escape(name) + '"], [name="' + CSS.escape(name + '[]') + '"]')]
                         .filter((field) => field.type !== 'hidden');
-                    if (fields.length === 0) {
+                    // No field, or only in a hidden section: the message stays in the list at the top.
+                    if (fields.length === 0 || !fields.some(shown)) {
                         return;
                     }
 
@@ -165,24 +177,36 @@
                         field.setAttribute('aria-invalid', 'true');
                     });
                     const field = fields[fields.length - 1];
-                    first ??= fields[0];
+                    first ??= fields.find(shown);
 
                     // The step may already print this error under the field (the input-error component).
-                    if (!form.querySelector('[data-error-for="' + CSS.escape(key) + '"]')) {
-                        // Place the message after the field's own wrapper (input groups, labels).
+                    const existing = form.querySelector('[data-error-for="' + CSS.escape(key) + '"]');
+                    if (existing) {
+                        existing.id ||= messageId(key);
+                        fields.forEach((input) => describe(input, existing.id));
+                    } else {
+                        // Place the message after the field's own wrapper (input groups, labels), and after the
+                        // Select2 box of a Select2 field, so the select and its container stay together.
                         let anchor = field;
                         while (anchor.parentElement && anchor.parentElement.matches('label, .flex, .relative') && anchor.parentElement !== form) {
                             anchor = anchor.parentElement;
                         }
+                        if (anchor === field && field.nextElementSibling?.classList.contains('select2')) {
+                            anchor = field.nextElementSibling;
+                        }
                         const message = document.createElement('p');
                         message.className = 'mt-1 text-sm text-red-600';
+                        message.id = messageId(key);
                         message.dataset.inlineError = key;
                         message.textContent = item.textContent;
                         anchor.after(message);
-                        fields.forEach((input) => input.addEventListener('input', () => {
-                            fields.forEach((other) => other.classList.remove(...invalidClasses));
-                            message.remove();
-                        }, { once: true }));
+                        fields.forEach((input) => {
+                            describe(input, message.id);
+                            input.addEventListener('input', () => {
+                                fields.forEach((other) => other.classList.remove(...invalidClasses));
+                                message.remove();
+                            }, { once: true });
+                        });
                     }
 
                     item.remove();
@@ -194,20 +218,20 @@
                 }
 
                 // select2 hides the real <select>; outline its visible box instead.
-                window.addEventListener('load', () => {
-                    form.querySelectorAll('select[aria-invalid="true"]').forEach((select) => {
-                        const selection = select.nextElementSibling?.querySelector('.select2-selection');
-                        if (selection) {
-                            selection.style.borderColor = '#ef4444';
-                        }
-                    });
+                form.querySelectorAll('select[aria-invalid="true"]').forEach((select) => {
+                    const selection = select.nextElementSibling?.querySelector('.select2-selection');
+                    if (selection) {
+                        selection.style.borderColor = '#ef4444';
+                    }
                 });
 
                 if (first) {
-                    first.scrollIntoView({ block: 'center' });
+                    const target = first.nextElementSibling?.classList.contains('select2') && first.getClientRects().length === 0 ? first.nextElementSibling : first;
+                    target.scrollIntoView({ block: 'center' });
                     first.focus({ preventScroll: true });
                 }
-            });
+            };
+            document.readyState === 'complete' ? placeAofErrors() : window.addEventListener('load', placeAofErrors);
         </script>
     @endif
 </x-app-layout>

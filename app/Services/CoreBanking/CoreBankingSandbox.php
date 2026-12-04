@@ -74,6 +74,11 @@ class CoreBankingSandbox
             $errors['roots.customer_ids'] = 'A new-form request needs at least one customer.';
         }
         foreach ($document['attachments'] ?? [] as $i => $attachment) {
+            if (($attachment['missing'] ?? false) || empty($attachment['sha256'])) {
+                $errors["attachments.{$i}"] = 'Attachment '.($attachment['file_name'] ?? $i).' is missing from the document (no file or no sha256).';
+
+                continue;
+            }
             if (isset($attachment['content_base64']) && hash('sha256', (string) base64_decode($attachment['content_base64'], true)) !== ($attachment['sha256'] ?? '')) {
                 $errors["attachments.{$i}"] = 'Attachment '.($attachment['file_name'] ?? $i).' does not match its sha256.';
             }

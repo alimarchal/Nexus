@@ -197,7 +197,9 @@ class DashboardService
         }
 
         [$level, $label] = $this->aofScope($user);
-        $key = 'dashboard:aof:v2:'.md5(json_encode([$level, $user->branch_id, $user->region_id]));
+        // Keyed on exactly what visibleTo() shows: the branch list, plus the user for the requests referred to them.
+        $branchIds = AccountOpeningRequest::branchIdsVisibleTo($user);
+        $key = 'dashboard:aof:v3:'.md5(json_encode($branchIds === null ? ['all'] : [$level, $branchIds, $user->id]));
 
         return Cache::remember($key, 60, function () use ($user, $level, $label): array {
             $scoped = fn (): Builder => AccountOpeningRequest::query()->visibleTo($user);
@@ -389,11 +391,12 @@ class DashboardService
         if (AccountOpeningRequest::seesAllBranches($user)) {
             return ['all', 'All branches'];
         }
-        if ($user->hasRole('branch') && $user->branch_id) {
-            return ['branch', 'Branch: '.trim(($user->branch?->code ?? '').' - '.($user->branch?->name ?? ''), ' -')];
-        }
+        // The region wins over the branch, as in AccountOpeningRequest::branchIdsVisibleTo().
         if ($user->hasRole('region') && $user->region_id) {
             return ['region', 'Region: '.($user->region?->name ?? '#'.$user->region_id)];
+        }
+        if ($user->hasRole('branch') && $user->branch_id) {
+            return ['branch', 'Branch: '.trim(($user->branch?->code ?? '').' - '.($user->branch?->name ?? ''), ' -')];
         }
 
         return ['none', 'No office set'];

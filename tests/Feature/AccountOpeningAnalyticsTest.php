@@ -131,3 +131,10 @@ test('the analytics page needs the account opening view permission', function ()
 
     $this->actingAs($stranger)->get(route('account-openings.analytics'))->assertForbidden();
 });
+
+test('malformed id filters are a validation error, not a database error', function () {
+    $this->actingAs($this->superAdmin)
+        ->get(route('account-openings.analytics', ['edition' => 'new', 'filter' => ['product_id' => 'invalid', 'branch_id' => 'x', 'region_id' => '1;drop']]))
+        ->assertRedirect()
+        ->assertSessionHasErrors(['product_id', 'branch_id', 'region_id']);
+});

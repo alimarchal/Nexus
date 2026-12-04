@@ -70,11 +70,31 @@ class AccountOpeningPayload
             'attachments' => $this->attachments($request, $records, $inlineAttachments),
         ];
 
-        $contentHash = hash('sha256', $this->encode([$document['records'], array_map(fn ($a) => $a['sha256'] ?? null, $document['attachments'])]));
+        $contentHash = hash('sha256', $this->encode([$this->stableRecords($records), array_map(fn ($a) => $a['sha256'] ?? null, $document['attachments'])]));
         $document = ['schema' => self::SCHEMA, 'generated_at' => now()->toIso8601String(), 'idempotency_key' => 'aof-'.$request->id.'-'.substr($contentHash, 0, 16)] + $document;
         $document['checksum'] = hash('sha256', $this->encode($document));
 
         return $document;
+    }
+
+    /**
+     * The records without what changes when the request is only sent, printed or reviewed (the timeline, comments,
+     * referrals, the core banking and print columns, updated_at), so the idempotency key stays the same across
+     * retries and pull / push of the same approved data: the receiver can drop a repeat even when the first answer
+     * was lost.
+     *
+     * @param  array<string, array<int, array<string, mixed>>>  $records
+     * @return array<string, array<int, array<string, mixed>>>
+     */
+    private function stableRecords(array $records): array
+    {
+        unset($records['account_opening_histories'], $records['account_opening_comments'], $records['account_opening_referrals'], $records['account_opening_cbs_transmissions']);
+        $volatile = array_flip(['updated_at', 'cbs_status', 'cbs_reference', 'cbs_pushed_at', 'cbs_attempts', 'cbs_last_error', 'print_count', 'last_printed_at', 'last_printed_by']);
+        foreach ($records['account_opening_requests'] ?? [] as $i => $row) {
+            $records['account_opening_requests'][$i] = array_diff_key($row, $volatile);
+        }
+
+        return $records;
     }
 
     /** JSON encoding used for the checksum and the HTTP body, so both agree byte for byte. */
@@ -109,12 +129,17 @@ class AccountOpeningPayload
         $add = function (string $table, array $found) use (&$rows, &$queue): void {
             $new = [];
             foreach ($found as $row) {
-                $id = (string) ($row['id'] ?? '');
-                if ($id === '' || isset($rows[$table][$id])) {
+                // Pivot rows (e.g. cdd_income_source) have no id: they are kept, keyed by their content, but have no
+                // children to follow.
+                $hasId = isset($row['id']) && (string) $row['id'] !== '';
+                $id = $hasId ? (string) $row['id'] : 'row:'.sha1($this->encode($row));
+                if (isset($rows[$table][$id])) {
                     continue;
                 }
                 $rows[$table][$id] = $row;
-                $new[] = $id;
+                if ($hasId) {
+                    $new[] = $id;
+                }
             }
             if ($new) {
                 $queue[] = [$table, $new];
@@ -133,6 +158,11 @@ class AccountOpeningPayload
             [$table, $ids] = array_shift($queue);
 
             foreach ($this->children($table) as [$child, $column]) {
+                // From a customer only its own rows are followed (customer_id). Other links to a customer (someone
+                // else's guardian, controlling person or introducer) belong to that other customer's file.
+                if ($table === 'customers' && $column !== 'customer_id') {
+                    continue;
+                }
                 $found = array_filter($this->fetch($child, $column, $ids), function (array $row) use ($child, $owners): bool {
                     foreach ($this->foreignKeysOf($child) as $fk) {
                         $value = $row[$fk['column']] ?? null;

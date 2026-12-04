@@ -29,6 +29,8 @@
         $permissionModule['key'] => [
             'label' => $permissionModule['label'],
             'ids' => collect($permissionModule['groups'])->flatMap(fn ($g) => $g['permissions']->pluck('id'))->map(fn ($id) => (string) $id)->values(),
+            // The module's pages open with a "view ..." permission; create/edit alone does not show them.
+            'entry' => collect($permissionModule['groups'])->flatMap(fn ($g) => $g['permissions'])->filter(fn ($p) => str_starts_with($p->name, 'view '))->pluck('id')->map(fn ($id) => (string) $id)->values(),
         ],
     ]);
 
@@ -300,8 +302,9 @@
                             </div>
                             <div class="flex flex-wrap gap-2">
                                 <button type="button" data-module-remove="{{ $permissionModule['key'] }}" @click="removeModuleAccess('{{ $permissionModule['key'] }}')"
-                                    x-show="effectiveIn(modules['{{ $permissionModule['key'] }}'].ids) > 0"
-                                    class="rounded-md border border-red-700 bg-white px-3 py-1 text-xs font-semibold text-red-800 hover:bg-red-50">
+                                    x-show="effectiveIn(modules['{{ $permissionModule['key'] }}'].ids) > 0" :disabled="isSuperAdminRole()"
+                                    :title="isSuperAdminRole() ? 'A super admin keeps every permission; remove the super-admin role first.' : ''"
+                                    class="rounded-md border border-red-700 bg-white px-3 py-1 text-xs font-semibold text-red-800 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50">
                                     Remove all access to this module
                                 </button>
                                 <button type="button" data-module-restore="{{ $permissionModule['key'] }}" @click="restoreModuleAccess('{{ $permissionModule['key'] }}')"
@@ -445,8 +448,17 @@
                     selectedIn(ids) {
                         return ids.filter((id) => this.permissions.includes(id)).length;
                     },
+                    // A super admin passes every check (Gate::before), whatever is revoked.
+                    isSuperAdminRole() {
+                        return this.hasRole('super-admin');
+                    },
+                    // A revoked permission is denied even when it is also ticked as an extra (User::hasPermissionTo).
                     hasEffective(id) {
-                        return this.permissions.includes(id) || (this.inheritedIds().includes(id) && !this.denied.includes(id));
+                        if (this.isSuperAdminRole()) return true;
+                        return !this.denied.includes(id) && (this.permissions.includes(id) || this.inheritedIds().includes(id));
+                    },
+                    canOpen(module) {
+                        return this.effectiveIn(module.entry && module.entry.length ? module.entry : module.ids) > 0;
                     },
                     effectiveIn(ids) {
                         return ids.filter((id) => this.hasEffective(id)).length;
@@ -457,12 +469,16 @@
                     },
                     moduleSummary(key) {
                         const ids = this.modules[key].ids;
+                        if (this.isSuperAdminRole()) {
+                            return 'Super admin role: full access here, whatever is revoked. Remove the role to limit it.';
+                        }
                         const fromRoles = ids.filter((id) => this.inheritedIds().includes(id) && !this.denied.includes(id)).length;
-                        const extra = this.selectedIn(ids);
+                        const extra = ids.filter((id) => this.permissions.includes(id) && !this.denied.includes(id) && !this.inheritedIds().includes(id)).length;
                         if (this.effectiveIn(ids) === 0) {
                             return 'No access: the user will not see this module.';
                         }
-                        return 'The user has ' + this.effectiveIn(ids) + ' permission(s) here: ' + fromRoles + ' from roles, ' + extra + ' extra.';
+                        const summary = 'The user has ' + this.effectiveIn(ids) + ' permission(s) here: ' + fromRoles + ' from roles, ' + extra + ' extra.';
+                        return this.canOpen(this.modules[key]) ? summary : summary + ' No "view" permission, so the module\'s pages stay closed.';
                     },
                     // Revoke every role permission of the module for this user and untick its extras.
                     removeModuleAccess(key) {
@@ -476,7 +492,7 @@
                         this.denied = this.denied.filter((id) => !ids.includes(id));
                     },
                     accessibleModules() {
-                        return Object.values(this.modules).filter((m) => this.effectiveIn(m.ids) > 0).map((m) => m.label);
+                        return Object.values(this.modules).filter((m) => this.canOpen(m)).map((m) => m.label);
                     },
                     matches(name) {
                         const q = this.search.trim().toLowerCase();

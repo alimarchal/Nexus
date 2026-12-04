@@ -69,7 +69,7 @@ return [
      * logs, integration bookkeeping and framework tables.
      */
     'exclude_tables' => [
-        'account_opening_cbs_transmissions', 'activity_log', 'media', 'sessions', 'personal_access_tokens',
+        'account_opening_cbs_transmissions', 'account_opening_comments', 'account_opening_referrals', 'activity_log', 'media', 'sessions', 'personal_access_tokens',
         'password_reset_tokens', 'jobs', 'failed_jobs', 'job_batches', 'cache', 'cache_locks', 'migrations',
     ],
 

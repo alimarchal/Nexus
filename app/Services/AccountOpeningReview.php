@@ -10,6 +10,7 @@ use App\Models\AccountOpeningReferral;
 use App\Models\AccountOpeningRequest;
 use App\Models\Division;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -240,7 +241,7 @@ final class AccountOpeningReview
     /**
      * Divisions and people the request may be sent to: anyone (but the sender) who holds "comment account openings".
      *
-     * @return array{divisions: \Illuminate\Support\Collection<int, Division>, users: \Illuminate\Support\Collection<int, User>}
+     * @return array{divisions: Collection<int, Division>, users: Collection<int, User>}
      */
     public function recipients(User $sender): array
     {
@@ -248,7 +249,7 @@ final class AccountOpeningReview
             ->whereKeyNot($sender->id)
             ->with('division:id,name,short_name')
             ->orderBy('name')
-            ->get(['id', 'name', 'designation', 'division_id']);
+            ->get(['id', 'name', 'division_id']);
 
         $divisions = Division::query()->orderBy('name')->get(['id', 'name', 'short_name']);
 

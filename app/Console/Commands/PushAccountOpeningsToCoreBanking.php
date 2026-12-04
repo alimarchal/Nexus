@@ -8,6 +8,7 @@ use App\Exceptions\AccountOpeningWorkflowException;
 use App\Models\AccountOpeningRequest;
 use App\Services\CoreBanking\CoreBankingClient;
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
 
 /**
  * Sends approved account openings to the core banking system: one request, or every one not yet accepted
@@ -27,7 +28,9 @@ class PushAccountOpeningsToCoreBanking extends Command
         $query = AccountOpeningRequest::query()->where('status', 'approved')->whereNotNull('locked_at');
 
         if ($id = $this->argument('request')) {
-            $query->where(fn ($q) => $q->where('request_number', $id)->orWhere('id', $id));
+            $query->where(fn ($q) => Str::isUuid($id)
+                ? $q->where('request_number', $id)->orWhere('id', $id)
+                : $q->where('request_number', $id));
         } elseif ($this->option('pending')) {
             $query->where(fn ($q) => $q->whereNull('cbs_status')->orWhereIn('cbs_status', ['pending', 'failed']))
                 ->orderBy('approved_at')->limit((int) $this->option('limit'));
