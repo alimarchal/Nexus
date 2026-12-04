@@ -36,6 +36,12 @@ class AccountOpeningAnalyticsController extends Controller implements HasMiddlew
             'to' => ['nullable', 'date'],
             'status' => ['nullable', 'in:'.implode(',', array_keys(AccountOpeningAnalytics::STATUSES))],
             'aof_form_type' => ['nullable', 'in:'.AccountOpeningRequest::FORM_INDIVIDUAL.','.AccountOpeningRequest::FORM_ENTITY],
+            'region_id' => ['nullable', 'integer', 'min:1'],
+            'branch_id' => ['nullable', 'integer', 'min:1'],
+            'maker_id' => ['nullable', 'integer', 'min:1'],
+            'product_id' => ['nullable', 'uuid'],
+            'category_id' => ['nullable', 'uuid'],
+            'returned' => ['nullable', 'in:1'],
         ])->validate();
 
         $user = $request->user();

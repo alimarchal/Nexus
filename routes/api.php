@@ -21,5 +21,6 @@ Route::prefix('v1/core-banking')->name('api.core-banking.')->group(function () {
             Route::post('/{accountOpeningRequest}/acknowledge', [CoreBankingAccountOpeningController::class, 'acknowledge'])->name('acknowledge');
         });
 
-    Route::post('/sandbox/account-openings', CoreBankingSandboxController::class)->middleware('throttle:60,1')->name('sandbox.receive');
+    Route::post('/sandbox/{edition}/account-openings', CoreBankingSandboxController::class)
+        ->whereIn('edition', ['new', 'old'])->middleware('throttle:120,1')->name('sandbox.receive');
 });

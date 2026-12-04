@@ -124,6 +124,10 @@ class RolesAndPermissionsSeeder extends Seeder
             'print account openings',
             'push account openings to core banking',
             'view account opening core banking log',
+            'view account opening operations desk',
+            'manage account opening core banking settings',
+            'forward account openings',
+            'comment account openings',
             'unlock account openings',
             'manage account opening references',
             'approve file management transfers',
@@ -142,6 +146,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'view settings',
             'edit settings',
             'system settings',
+            'export database backups',
         ];
 
         foreach ($permissions as $permission) {
@@ -321,14 +326,19 @@ class RolesAndPermissionsSeeder extends Seeder
                 'print account openings',
                 'push account openings to core banking',
                 'view account opening core banking log',
+                'view account opening operations desk',
+                'forward account openings',
+                'comment account openings',
                 'manage account opening references',
                 'approve file management transfers',
             ],
             // Functional account opening roles (with an office role, which decides whose requests they see).
             'aof-maker' => ['view account openings', 'create account openings', 'edit account openings', 'submit account openings', 'delete account openings', 'print account openings'],
-            'aof-checker' => ['view account openings', 'verify account openings', 'print account openings'],
-            'aof-regional-approver' => ['view account openings', 'approve account openings', 'print account openings'],
-            'aof-crbd' => ['view account openings', 'view all account openings', 'print account openings', 'view account opening core banking log'],
+            'aof-checker' => ['view account openings', 'verify account openings', 'print account openings', 'forward account openings'],
+            'aof-regional-approver' => ['view account openings', 'approve account openings', 'print account openings', 'forward account openings'],
+            'aof-crbd' => ['view account openings', 'view all account openings', 'print account openings', 'view account opening core banking log', 'forward account openings', 'comment account openings'],
+            'aof-operations' => ['view account openings', 'view all account openings', 'print account openings', 'view account opening operations desk', 'push account openings to core banking', 'view account opening core banking log', 'forward account openings', 'comment account openings'],
+            'aof-reviewer' => ['view account openings', 'print account openings', 'comment account openings', 'forward account openings'],
             'super-admin' => Permission::all()->pluck('name')->toArray(),
         ];
 
@@ -353,7 +363,7 @@ class RolesAndPermissionsSeeder extends Seeder
 
         // Assign permissions to roles
         foreach ($rolePermissions as $roleName => $permissionNames) {
-            $role = in_array($roleName, ['aof-maker', 'aof-checker', 'aof-regional-approver', 'aof-crbd'], true)
+            $role = in_array($roleName, ['aof-maker', 'aof-checker', 'aof-regional-approver', 'aof-crbd', 'aof-operations', 'aof-reviewer'], true)
                 ? Role::firstOrCreate(['name' => $roleName])
                 : Role::where('name', $roleName)->first();
             if ($role) {

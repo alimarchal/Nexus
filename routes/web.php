@@ -3,6 +3,8 @@
 use App\Http\Controllers\AccountOpeningAnalyticsController;
 use App\Http\Controllers\AccountOpeningController;
 use App\Http\Controllers\AccountOpeningCoreBankingController;
+use App\Http\Controllers\AccountOpeningOperationsDeskController;
+use App\Http\Controllers\AccountOpeningReviewController;
 use App\Http\Controllers\AksicApplicationController;
 use App\Http\Controllers\AksicBudgetController;
 use App\Http\Controllers\AksicClaimController;
@@ -16,7 +18,9 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ComplaintAttachmentController;
 use App\Http\Controllers\ComplaintController;
 use App\Http\Controllers\ComplaintStatusTypeController;
+use App\Http\Controllers\CoreBankingSettingsController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DatabaseExportController;
 use App\Http\Controllers\DistrictController;
 use App\Http\Controllers\DownloadController;
 use App\Http\Controllers\EmployeeResourceController;
@@ -51,6 +55,20 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
 
     Route::get('settings', [SettingController::class, 'index'])->name('settings.index');
     Route::get('/settings/branch', [SettingController::class, 'branchSetting'])->name('settings.branchsetting');
+    // Core banking (new / old system endpoints, tokens, sandbox) and the database export / migrate tool.
+    Route::prefix('settings/core-banking')->name('settings.core-banking.')->group(function () {
+        Route::get('/', [CoreBankingSettingsController::class, 'show'])->name('show');
+        Route::put('/', [CoreBankingSettingsController::class, 'update'])->name('update');
+        Route::post('/test/{edition}', [CoreBankingSettingsController::class, 'test'])->whereIn('edition', ['new', 'old'])->middleware('throttle:20,1')->name('test');
+        Route::post('/tokens', [CoreBankingSettingsController::class, 'issueToken'])->name('tokens.store');
+        Route::delete('/tokens/{token}', [CoreBankingSettingsController::class, 'revokeToken'])->whereNumber('token')->name('tokens.destroy');
+    });
+    Route::prefix('settings/database')->name('settings.database.')->group(function () {
+        Route::get('/', [DatabaseExportController::class, 'index'])->name('index');
+        Route::post('/exports', [DatabaseExportController::class, 'store'])->middleware('throttle:6,1')->name('store');
+        Route::get('/exports/{file}', [DatabaseExportController::class, 'download'])->where('file', '[A-Za-z0-9._-]+')->name('download');
+        Route::delete('/exports/{file}', [DatabaseExportController::class, 'destroy'])->where('file', '[A-Za-z0-9._-]+')->name('destroy');
+    });
     Route::resource('/settings/branch-targets', BranchTargetController::class);
     Route::resource('/settings/branch/branches', BranchController::class);
     Route::resource('/settings/branch/regions', RegionController::class);
@@ -165,6 +183,9 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::post('/', [AccountOpeningController::class, 'store'])->name('store');
         Route::get('/customers/search', [AccountOpeningController::class, 'searchCustomers'])->name('customers.search');
         Route::get('/analytics/{edition?}', AccountOpeningAnalyticsController::class)->whereIn('edition', ['new', 'old'])->name('analytics');
+        Route::get('/operations-desk', [AccountOpeningOperationsDeskController::class, 'index'])->name('desk');
+        Route::post('/operations-desk/push', [AccountOpeningOperationsDeskController::class, 'pushMany'])->name('desk.push');
+        Route::get('/reviews', [AccountOpeningReviewController::class, 'inbox'])->name('reviews.inbox');
         Route::get('/{accountOpeningRequest}', [AccountOpeningController::class, 'show'])->name('show');
         Route::get('/{accountOpeningRequest}/print', [AccountOpeningController::class, 'print'])->name('print');
         Route::get('/{accountOpeningRequest}/paper', [PaperAccountOpeningController::class, 'edit'])->name('paper.edit');
@@ -181,6 +202,16 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::post('/{accountOpeningRequest}/unlock', [AccountOpeningController::class, 'unlock'])->name('unlock');
         Route::post('/{accountOpeningRequest}/core-banking', [AccountOpeningCoreBankingController::class, 'push'])->name('core-banking.push');
         Route::get('/{accountOpeningRequest}/core-banking/payload', [AccountOpeningCoreBankingController::class, 'payload'])->name('core-banking.payload');
+        // Review referrals (send to Compliance / Risk ...) and field-level comments.
+        Route::post('/{accountOpeningRequest}/referrals', [AccountOpeningReviewController::class, 'refer'])->name('referrals.store');
+        Route::post('/{accountOpeningRequest}/referrals/{referral}/forward', [AccountOpeningReviewController::class, 'forward'])->name('referrals.forward');
+        Route::post('/{accountOpeningRequest}/referrals/{referral}/return', [AccountOpeningReviewController::class, 'returnBack'])->name('referrals.return');
+        Route::post('/{accountOpeningRequest}/referrals/{referral}/recall', [AccountOpeningReviewController::class, 'recall'])->name('referrals.recall');
+        Route::get('/{accountOpeningRequest}/comments', [AccountOpeningReviewController::class, 'comments'])->name('comments.index');
+        Route::post('/{accountOpeningRequest}/comments', [AccountOpeningReviewController::class, 'saveComment'])->middleware('throttle:120,1')->name('comments.save');
+        Route::delete('/{accountOpeningRequest}/comments/{comment}', [AccountOpeningReviewController::class, 'deleteComment'])->name('comments.destroy');
+        Route::post('/{accountOpeningRequest}/comments/submit', [AccountOpeningReviewController::class, 'submitComments'])->name('comments.submit');
+        Route::post('/{accountOpeningRequest}/comments/{comment}/resolve', [AccountOpeningReviewController::class, 'resolveComment'])->name('comments.resolve');
         Route::delete('/{accountOpeningRequest}', [AccountOpeningController::class, 'destroy'])->name('destroy');
     });
 

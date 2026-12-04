@@ -9,7 +9,9 @@ use Illuminate\Support\Str;
  * A stand-in for the core banking system, for testing the hand-off end to end before the bank's own endpoint is
  * ready. It checks what a real receiver should check (schema, checksum, the request is approved, at least one
  * customer, every inline attachment matches its sha256) and answers like the real one would. Repeats with the same
- * Idempotency-Key get the same answer. Never enabled on production (CBS_SANDBOX).
+ * Idempotency-Key get the same answer. Never enabled on production unless switched on in Settings > Core banking.
+ * There is one receiver per edition (new / old core banking system); each refuses the other edition's requests, so a
+ * wrong endpoint shows up in testing.
  */
 class CoreBankingSandbox
 {
@@ -19,9 +21,13 @@ class CoreBankingSandbox
      * @param  array<string, mixed>  $document
      * @return array{0: int, 1: array<string, mixed>} HTTP status and JSON body
      */
-    public function receive(array $document, ?string $idempotencyKey): array
+    public function receive(array $document, ?string $idempotencyKey, string $edition = 'new'): array
     {
-        $errors = $this->validate($document);
+        if (($document['test'] ?? false) === true) {
+            return [200, ['status' => 'ok', 'test' => true, 'edition' => $edition, 'system' => app(CoreBankingSettings::class)->label($edition).' (sandbox)']];
+        }
+
+        $errors = $this->validate($document, $edition);
         if ($errors) {
             return [422, ['status' => 'rejected', 'errors' => $errors]];
         }
@@ -30,7 +36,8 @@ class CoreBankingSandbox
 
         return [200, Cache::remember($key, now()->addDay(), fn (): array => [
             'status' => 'accepted',
-            'reference' => 'SBX-'.strtoupper(Str::random(10)),
+            'reference' => 'SBX-'.strtoupper($edition === 'old' ? 'O' : 'N').strtoupper(Str::random(9)),
+            'edition' => $edition,
             'cif_number' => $document['request']['customer_cif'] ?? null,
             'account_number' => $document['request']['account_number'] ?? null,
             'received' => [
@@ -45,9 +52,14 @@ class CoreBankingSandbox
      * @param  array<string, mixed>  $document
      * @return array<string, string>
      */
-    public function validate(array $document): array
+    public function validate(array $document, ?string $edition = null): array
     {
         $errors = [];
+
+        $documentEdition = ($document['request']['form_edition'] ?? null) === 'old' ? 'old' : 'new';
+        if ($edition !== null && $documentEdition !== $edition) {
+            $errors['request.form_edition'] = "This is the {$edition} core banking system; a {$documentEdition}-form request belongs to the other one.";
+        }
 
         if (($document['schema'] ?? null) !== AccountOpeningPayload::SCHEMA) {
             $errors['schema'] = 'Unknown schema.';
@@ -62,6 +74,11 @@ class CoreBankingSandbox
             $errors['roots.customer_ids'] = 'A new-form request needs at least one customer.';
         }
         foreach ($document['attachments'] ?? [] as $i => $attachment) {
+            if (($attachment['missing'] ?? false) || empty($attachment['sha256'])) {
+                $errors["attachments.{$i}"] = 'Attachment '.($attachment['file_name'] ?? $i).' is missing from the document (no file or no sha256).';
+
+                continue;
+            }
             if (isset($attachment['content_base64']) && hash('sha256', (string) base64_decode($attachment['content_base64'], true)) !== ($attachment['sha256'] ?? '')) {
                 $errors["attachments.{$i}"] = 'Attachment '.($attachment['file_name'] ?? $i).' does not match its sha256.';
             }

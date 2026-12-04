@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AccountOpeningRequest;
 use App\Services\CoreBanking\AccountOpeningPayload;
 use App\Services\CoreBanking\CoreBankingClient;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -19,7 +20,9 @@ use Illuminate\Http\Response;
  *   GET  /api/v1/core-banking/account-openings/{id}/attachments/{attachment}   one file
  *   POST /api/v1/core-banking/account-openings/{id}/acknowledge   {"reference": "...", "note": "..."} (idempotent)
  *
- * Only approved, locked requests the token's user may see (own branch, region or whole bank) are served.
+ * Only approved, locked requests the token's user may see (own branch, region or whole bank) are served, and only of
+ * the editions the token was issued for: ability "cbs:new" (new core banking system), "cbs:old" (old one) or "cbs:all".
+ * Requests that are with another division for review (an open referral) are held back until they return.
  */
 class CoreBankingAccountOpeningController extends Controller
 {
@@ -106,9 +109,33 @@ class CoreBankingAccountOpeningController extends Controller
         ]);
     }
 
+    /**
+     * @return Builder<AccountOpeningRequest>
+     */
     private function approved(Request $request)
     {
-        return AccountOpeningRequest::query()->visibleTo($request->user())->where('status', 'approved')->whereNotNull('locked_at');
+        $editions = $this->editions($request);
+        abort_if($editions === [], 403, 'This token may not read account openings (ability cbs:new, cbs:old or cbs:all).');
+
+        return AccountOpeningRequest::query()->visibleTo($request->user())
+            ->where('status', 'approved')->whereNotNull('locked_at')
+            ->whereIn('form_edition', $editions)
+            ->whereDoesntHave('referrals', fn ($q) => $q->where('status', 'open'));
+    }
+
+    /**
+     * The editions the caller's token may read.
+     *
+     * @return array<int, string>
+     */
+    private function editions(Request $request): array
+    {
+        $user = $request->user();
+        if ($user->tokenCan('cbs:all')) {
+            return ['new', 'old'];
+        }
+
+        return array_values(array_filter(['new', 'old'], fn (string $edition): bool => $user->tokenCan('cbs:'.$edition)));
     }
 
     private function find(Request $request, string $id): AccountOpeningRequest

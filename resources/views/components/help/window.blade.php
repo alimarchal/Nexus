@@ -44,7 +44,7 @@
         x-on:nx-help.window="go($event.detail && $event.detail.topic ? $event.detail.topic : @js($topic))"
         x-on:keydown.escape.window="open = false" data-help-window="{{ $guide }}" data-help-topics="{{ route('help.topics', $guide) }}">
         <div x-show="open" x-cloak class="rgh-scrim" x-transition.opacity.duration.200ms @click="open = false"></div>
-        <div x-show="open" x-cloak class="rgh-wrap" role="dialog" aria-modal="true" aria-labelledby="rgh-title-{{ $guide }}"
+        <div x-show="open" x-cloak x-trap.inert.noscroll="open" class="rgh-wrap" role="dialog" aria-modal="true" aria-labelledby="rgh-title-{{ $guide }}"
             x-transition:enter="duration-300 [transition-timing-function:cubic-bezier(.23,1,.32,1)]" x-transition:enter-start="opacity-0 translate-y-3 scale-[.97]" x-transition:enter-end="opacity-100 translate-y-0 scale-100"
             x-transition:leave="duration-150 ease-out" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0">
             <div class="rgh-box" @click.outside="open = false">

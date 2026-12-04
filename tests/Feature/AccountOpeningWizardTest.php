@@ -781,3 +781,22 @@ test('step validation errors are tied to their fields so they show under each fi
         ->assertSee('The postal code field must not be greater than 20 characters.')
         ->assertDontSee('next_of_kin.0.tehsil_district field');
 });
+
+test('identity numbers follow their document type and a bare 13-digit CNIC gets its dashes; post codes and telephones are checked', function () {
+    $accountOpeningRequest = startAccountOpening($this);
+    $post = fn (array $identification, array $extra = []) => $this->actingAs($this->admin)
+        ->put(route('account-openings.steps.update', [$accountOpeningRequest, 'identification']), [
+            'identifications' => [$identification],
+            'addresses' => ['permanent_residential' => ['city' => 'Muzaffarabad'] + ($extra['address'] ?? [])],
+            'contacts' => ['mobile' => [1 => ['country_code' => '+92', 'value' => '3008169924']]] + ($extra['contacts'] ?? []),
+        ]);
+    $cnic = IdentificationDocumentType::code('CNIC')->firstOrFail()->id;
+    $passport = IdentificationDocumentType::code('PASSPORT')->firstOrFail()->id;
+
+    $post(['identification_document_type_id' => $cnic, 'document_number' => '81303-12345'], ['address' => ['postal_code' => '13100?'], 'contacts' => ['telephone_residence_office' => [1 => ['country_code' => '+92', 'value' => '05822-abc']]]])
+        ->assertSessionHasErrors(['identifications.0.document_number', 'addresses.permanent_residential.postal_code', 'contacts.telephone_residence_office.1.value']);
+    $post(['identification_document_type_id' => $passport, 'document_number' => 'AB-12'])->assertSessionHasErrors('identifications.0.document_number');
+
+    $post(['identification_document_type_id' => $cnic, 'document_number' => '8130312345671'], ['address' => ['postal_code' => '13100']])->assertSessionHasNoErrors();
+    expect($accountOpeningRequest->fresh()->customer->identifications()->value('document_number'))->toBe('81303-1234567-1');
+});

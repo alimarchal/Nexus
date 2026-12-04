@@ -26,5 +26,6 @@
 
     @include('account-openings.paper._values', ['printing' => true])
     @include('account-openings.paper._uploads', ['printing' => true])
+    @include('account-openings.partials.print-audit', ['request' => $accountOpeningRequest])
 </body>
 </html>

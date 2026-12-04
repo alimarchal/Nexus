@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Support\PaperForm\PaperFieldFormats;
 use App\Support\PaperForm\PaperFormSchema;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -17,6 +18,13 @@ class UpdatePaperAccountOpeningRequest extends FormRequest
     public function authorize(): bool
     {
         return $this->user()?->can('edit account openings') ?? false;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if (is_array($this->input('data'))) {
+            $this->merge(['data' => PaperFieldFormats::normalize($this->input('data'))]);
+        }
     }
 
     /**

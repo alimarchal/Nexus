@@ -4,7 +4,7 @@
                 $eventTone = ['created' => 'bg-gray-100 text-gray-800', 'step_saved' => 'bg-indigo-100 text-indigo-800', 'submitted' => 'bg-blue-100 text-blue-800', 'under_review' => 'bg-yellow-100 text-yellow-800', 'verified' => 'bg-indigo-100 text-indigo-900', 'regional_review' => 'bg-purple-100 text-purple-800', 'approved' => 'bg-green-100 text-green-800', 'rejected' => 'bg-red-100 text-red-800', 'unlocked' => 'bg-amber-100 text-amber-900', 'printed' => 'bg-slate-100 text-slate-800', 'cbs_sent' => 'bg-teal-100 text-teal-800', 'cbs_failed' => 'bg-red-100 text-red-800', 'cbs_acknowledged' => 'bg-teal-100 text-teal-900'];
                 $stageLabels = ['maker' => 'Maker', 'checker' => 'Checker', 'region' => 'Region', 'admin' => 'Super admin', 'system' => 'System', 'api' => 'Core banking API'];
             @endphp
-            <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg" id="history">
+            <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg" id="history" data-no-comment>
                 <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
                     <h3 class="text-base font-bold uppercase tracking-wide text-green-800">Timeline &mdash; every change, action and print, who did it and when <x-help.info topic="timeline" label="How to read the timeline" /></h3>
                     <span class="text-xs text-gray-500">{{ $accountOpeningRequest->histories->count() }} {{ \Illuminate\Support\Str::plural('entry', $accountOpeningRequest->histories->count()) }}, newest first</span>
