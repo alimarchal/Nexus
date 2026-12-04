@@ -122,16 +122,16 @@ class CoreBankingSettings
 
         foreach (self::EDITIONS as $edition) {
             $values = $data[$edition] ?? [];
-            AppSetting::put($this->editionKey($edition, 'label'), trim((string) ($values['label'] ?? '')) ?: null, user: $user);
-            AppSetting::put($this->editionKey($edition, 'enabled'), (bool) ($values['enabled'] ?? false), user: $user);
-            AppSetting::put($this->editionKey($edition, 'endpoint'), trim((string) ($values['endpoint'] ?? '')), user: $user);
-            AppSetting::put($this->editionKey($edition, 'timeout'), (int) ($values['timeout'] ?? 30), user: $user);
-            AppSetting::put($this->editionKey($edition, 'attachments'), (string) ($values['attachments'] ?? 'inline'), user: $user);
+            AppSetting::put(self::PREFIX.$this->editionKey($edition, 'label'), trim((string) ($values['label'] ?? '')) ?: null, user: $user);
+            AppSetting::put(self::PREFIX.$this->editionKey($edition, 'enabled'), (bool) ($values['enabled'] ?? false), user: $user);
+            AppSetting::put(self::PREFIX.$this->editionKey($edition, 'endpoint'), trim((string) ($values['endpoint'] ?? '')), user: $user);
+            AppSetting::put(self::PREFIX.$this->editionKey($edition, 'timeout'), (int) ($values['timeout'] ?? 30), user: $user);
+            AppSetting::put(self::PREFIX.$this->editionKey($edition, 'attachments'), (string) ($values['attachments'] ?? 'inline'), user: $user);
 
             if (! empty($values['token_clear'])) {
-                AppSetting::put($this->editionKey($edition, 'token'), '', user: $user);
+                AppSetting::put(self::PREFIX.$this->editionKey($edition, 'token'), '', user: $user);
             } elseif (filled($values['token'] ?? null)) {
-                AppSetting::put($this->editionKey($edition, 'token'), (string) $values['token'], encrypted: true, user: $user);
+                AppSetting::put(self::PREFIX.$this->editionKey($edition, 'token'), (string) $values['token'], encrypted: true, user: $user);
             }
         }
     }
