@@ -25,6 +25,10 @@ final class PaperFieldFormats
         'ntn' => ['regex' => '/^(\d{7}-?\d|\d{7}|\d{13}|\d{5}-\d{7}-\d)$/', 'pattern' => '\d{7}-?\d|\d{7}|\d{13}|\d{5}-\d{7}-\d', 'inputmode' => 'numeric', 'max' => 15, 'placeholder' => '1234567-8', 'message' => 'must be an NTN like 1234567-8, or a 13-digit CNIC.'],
         // Pakistan Post codes are five digits.
         'postcode' => ['regex' => '/^\d{5}$/', 'pattern' => '\d{5}', 'inputmode' => 'numeric', 'max' => 5, 'placeholder' => '10250', 'message' => 'must be a 5-digit post code.'],
+        // Any country's post code (letters, digits, space, dash), for addresses that may be abroad.
+        'postal' => ['regex' => '/^[A-Za-z0-9][A-Za-z0-9 \-]{1,9}$/', 'pattern' => '[A-Za-z0-9][A-Za-z0-9 \-]{1,9}', 'inputmode' => 'text', 'max' => 10, 'placeholder' => '', 'message' => 'must be a post code of letters, digits, spaces or dashes (up to 10).'],
+        // A local number without its country code (the code has its own box).
+        'local_phone' => ['regex' => '/^\d[\d \-]{4,16}\d$/', 'pattern' => '\d[\d \-]{4,16}\d', 'inputmode' => 'tel', 'max' => 18, 'placeholder' => '', 'message' => 'must be a number of digits (spaces or dashes allowed), without the country code.'],
         'digits' => ['regex' => '/^\d+$/', 'pattern' => '\d+', 'inputmode' => 'numeric', 'max' => 20, 'placeholder' => '', 'message' => 'may contain digits only.'],
         // Account, loan, card, employee and registration numbers: letters, digits, dash, slash.
         'code' => ['regex' => '/^[A-Za-z0-9][A-Za-z0-9\-\/]*$/', 'pattern' => '[A-Za-z0-9][A-Za-z0-9\-\/]*', 'inputmode' => 'text', 'max' => 40, 'placeholder' => '', 'message' => 'may contain letters, digits, - and / only.'],
@@ -58,6 +62,26 @@ final class PaperFieldFormats
             (bool) preg_match('/^preferred_language_\d$/', $name) => 'name',
             default => null,
         };
+    }
+
+    /** NADRA documents carry the 13-digit CNIC number; a passport its own; anything else letters, digits, - and /. */
+    public static function forDocumentCode(?string $code): string
+    {
+        return match ($code) {
+            'CNIC', 'SNIC', 'NICOP', 'POC', 'CRC_B_FORM' => 'cnic',
+            'PASSPORT' => 'passport',
+            default => 'code',
+        };
+    }
+
+    /** A CNIC typed as 13 digits (or with spaces) gets its dashes. */
+    public static function dashCnic(mixed $value): mixed
+    {
+        if (! is_string($value) || ! preg_match('/^\d{13}$/', $digits = (string) preg_replace('/[\s\-]/', '', $value))) {
+            return is_string($value) ? trim($value) : $value;
+        }
+
+        return substr($digits, 0, 5).'-'.substr($digits, 5, 7).'-'.substr($digits, 12);
     }
 
     /** The format of a repeater cell. */

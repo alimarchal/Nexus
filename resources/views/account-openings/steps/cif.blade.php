@@ -64,7 +64,7 @@
 
                 <div class="md:col-span-2">
                     <x-label for="full_name" value="*Name (as per CNIC)" />
-                    <x-input id="full_name" name="full_name" type="text" class="mt-1 block w-full"
+                    <x-input id="full_name" name="full_name" type="text" data-mask="name" class="mt-1 block w-full"
                         :value="old('full_name', $individual?->full_name)" />
                     <x-input-error for="full_name" class="mt-1" />
                 </div>
@@ -85,13 +85,13 @@
 
                 <div class="md:col-span-2">
                     <x-label for="parent_or_spouse_name" value="Father / Husband Name" />
-                    <x-input id="parent_or_spouse_name" name="parent_or_spouse_name" type="text"
+                    <x-input id="parent_or_spouse_name" name="parent_or_spouse_name" type="text" data-mask="name"
                         class="mt-1 block w-full" :value="old('parent_or_spouse_name', $individual?->parent_or_spouse_name)" />
                 </div>
 
                 <div>
                     <x-label for="mother_maiden_name" value="*Mother's Maiden Name" />
-                    <x-input id="mother_maiden_name" name="mother_maiden_name" type="text" class="mt-1 block w-full"
+                    <x-input id="mother_maiden_name" name="mother_maiden_name" type="text" data-mask="name" class="mt-1 block w-full"
                         :value="old('mother_maiden_name', $individual?->mother_maiden_name)" />
                 </div>
 
@@ -211,7 +211,7 @@
 
                 <div>
                     <x-label for="ntn" value="N.T.N Number" />
-                    <x-input id="ntn" name="ntn" type="text" class="mt-1 block w-full"
+                    <x-input id="ntn" name="ntn" type="text" inputmode="numeric" maxlength="15" placeholder="1234567-8" data-mask="ntn" class="mt-1 block w-full"
                         :value="old('ntn', $individual?->ntn)" />
                 </div>
 
@@ -262,7 +262,7 @@
                 <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2" x-show="isMinor" x-cloak>
                     <div>
                         <x-label for="guardian_name" value="*Name of Guardian" />
-                        <x-input id="guardian_name" name="guardian_name" type="text" class="mt-1 block w-full"
+                        <x-input id="guardian_name" name="guardian_name" type="text" data-mask="name" class="mt-1 block w-full"
                             :value="old('guardian_name', $individual?->guardian_name)" />
                         <x-input-error for="guardian_name" class="mt-1" />
                     </div>
@@ -310,11 +310,11 @@
                     </label>
 
                     <div class="mt-2 grid grid-cols-1 gap-2 md:grid-cols-3" x-show="witness" x-cloak>
-                        <x-input name="witness_name" type="text" placeholder="Name of witness" class="block w-full"
+                        <x-input name="witness_name" type="text" data-mask="name" placeholder="Name of witness" class="block w-full"
                             :value="old('witness_name', $individual?->witness_name)" />
                         <x-input name="witness_relation" type="text" placeholder="Relation with customer"
                             class="block w-full" :value="old('witness_relation', $individual?->witness_relation)" />
-                        <x-input name="witness_cnic" type="text" placeholder="Witness CNIC" class="block w-full"
+                        <x-input name="witness_cnic" type="text" inputmode="numeric" maxlength="15" placeholder="Witness CNIC 12345-1234567-1" data-mask="cnic" class="block w-full"
                             :value="old('witness_cnic', $individual?->witness_cnic)" />
                         <x-aof-image-upload class="md:col-span-3" name="witness_signature" label="Witness signature (image)"
                             :currentPath="$individual?->witness_signature_path" />
@@ -418,7 +418,7 @@
 
                 <div>
                     <x-label for="business_ntn" value="NTN Number (if available)" />
-                    <x-input id="business_ntn" name="business_ntn" type="text" class="mt-1 block w-full"
+                    <x-input id="business_ntn" name="business_ntn" type="text" inputmode="numeric" maxlength="15" placeholder="1234567-8" data-mask="ntn" class="mt-1 block w-full"
                         :value="old('business_ntn', $organization?->ntn)" />
                 </div>
 

@@ -136,6 +136,8 @@
         </div>
     </div>
 
+    @include('account-openings.partials.input-masks')
+
     @if ($errors->any())
         <script>
             // Show every validation message directly under its own field and highlight the field. Runs once Alpine has

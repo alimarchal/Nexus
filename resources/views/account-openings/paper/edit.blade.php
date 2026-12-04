@@ -94,7 +94,7 @@
                             this.$nextTick(() => { bad.focus(); bad.reportValidity(); });
                         }
                     },
-                }" @submit="check($event)" @input.capture="window.aofMask && window.aofMask($event.target)">
+                }" @submit="check($event)">
                 @csrf
                 @method('PUT')
 
@@ -169,34 +169,7 @@
                 </div>
             </form>
 
-            <script>
-                // Typing masks for the old form: CNIC 12345-1234567-1, digits, phone, codes and names.
-                window.aofMask = window.aofMask || function (el) {
-                    const mask = el && el.dataset ? el.dataset.mask : null;
-                    if (! mask || typeof el.value !== 'string') { return; }
-                    const before = el.value;
-                    let value = before;
-                    if (mask === 'cnic') {
-                        const digits = value.replace(/\D/g, '').slice(0, 13);
-                        value = digits.length > 12 ? digits.slice(0, 5) + '-' + digits.slice(5, 12) + '-' + digits.slice(12) : (digits.length > 5 ? digits.slice(0, 5) + '-' + digits.slice(5) : digits);
-                    } else if (mask === 'digits' || mask === 'postcode') {
-                        value = value.replace(/\D/g, '');
-                    } else if (mask === 'ntn') {
-                        value = value.replace(/[^\d-]/g, '');
-                    } else if (mask === 'phone') {
-                        value = value.replace(/[^\d+ -]/g, '').replace(/(?!^)\+/g, '');
-                    } else if (mask === 'code' || mask === 'passport') {
-                        value = value.replace(mask === 'passport' ? /[^A-Za-z0-9]/g : /[^A-Za-z0-9\/-]/g, '').toUpperCase();
-                    } else if (mask === 'name') {
-                        value = value.replace(/[^\p{L}\p{M} .'-]/gu, '');
-                    }
-                    if (value !== before) {
-                        const end = el.selectionEnd === before.length;
-                        el.value = value;
-                        if (end) { el.setSelectionRange(value.length, value.length); }
-                    }
-                };
-            </script>
+            @include('account-openings.partials.input-masks')
 
             @include('account-openings.paper._upload_forms')
         </div>

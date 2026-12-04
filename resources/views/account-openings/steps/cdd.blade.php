@@ -417,12 +417,13 @@
                         class="block w-full rounded-md border-gray-300 shadow-sm">
                         <option value="">ID document type</option>
                         @foreach ($identificationDocumentTypes as $type)
-                            <option value="{{ $type->id }}" @selected(($row['identification_document_type_id'] ?? null) === $type->id)>
+                            <option value="{{ $type->id }}" data-mask="{{ \App\Support\PaperForm\PaperFieldFormats::forDocumentCode($type->code) }}" @selected(($row['identification_document_type_id'] ?? null) === $type->id)>
                                 {{ $type->name }}
                             </option>
                         @endforeach
                     </select>
-                    <x-input name="ubos[{{ $index }}][identification_number]" type="text" class="block w-full"
+                    <x-input name="ubos[{{ $index }}][identification_number]" type="text" maxlength="20" autocomplete="off"
+                        data-mask-from="ubos[{{ $index }}][identification_document_type_id]" class="block w-full"
                         placeholder="ID number" :value="$row['identification_number'] ?? null" />
                 </div>
             @endforeach

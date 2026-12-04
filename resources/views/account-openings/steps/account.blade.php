@@ -241,7 +241,7 @@
                 </div>
                 <div>
                     <x-label for="name_on_card" value="Name on Card" />
-                    <x-input id="name_on_card" name="name_on_card" type="text" maxlength="19" class="mt-1 block w-full"
+                    <x-input id="name_on_card" name="name_on_card" type="text" maxlength="19" data-mask="name" class="mt-1 block w-full"
                         :value="old('name_on_card', $debitCard?->name_on_card)" />
                     <x-input-error for="name_on_card" class="mt-1" />
                 </div>

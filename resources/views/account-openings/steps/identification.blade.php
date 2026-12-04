@@ -76,7 +76,7 @@
                             class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
                             <option value="">-</option>
                             @foreach ($identificationDocumentTypes as $type)
-                                <option value="{{ $type->id }}" @selected(($row['identification_document_type_id'] ?? null) === $type->id)>
+                                <option value="{{ $type->id }}" data-mask="{{ \App\Support\PaperForm\PaperFieldFormats::forDocumentCode($type->code) }}" @selected(($row['identification_document_type_id'] ?? null) === $type->id)>
                                     {{ $type->name }}
                                 </option>
                             @endforeach
@@ -85,8 +85,8 @@
 
                     <div>
                         <x-label value="Document Number" />
-                        <x-input name="identifications[{{ $index }}][document_number]" type="text"
-                            class="mt-1 block w-full" :value="$row['document_number'] ?? null" />
+                        <x-input name="identifications[{{ $index }}][document_number]" type="text" maxlength="20" autocomplete="off"
+                            data-mask-from="identifications[{{ $index }}][identification_document_type_id]" class="mt-1 block w-full" :value="$row['document_number'] ?? null" />
                     </div>
 
                     <div>
@@ -149,13 +149,14 @@
                             class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
                             <option value="">-</option>
                             @foreach ($identificationDocumentTypes as $type)
-                                <option value="{{ $type->id }}">{{ $type->name }}</option>
+                                <option value="{{ $type->id }}" data-mask="{{ \App\Support\PaperForm\PaperFieldFormats::forDocumentCode($type->code) }}">{{ $type->name }}</option>
                             @endforeach
                         </select>
                     </div>
                     <div>
                         <x-label value="Document Number" />
-                        <x-input name="identifications[{{ $extra }}][document_number]" type="text" class="mt-1 block w-full" />
+                        <x-input name="identifications[{{ $extra }}][document_number]" type="text" maxlength="20" autocomplete="off"
+                            data-mask-from="identifications[{{ $extra }}][identification_document_type_id]" class="mt-1 block w-full" />
                     </div>
                     <div>
                         <x-label value="Issued Date" />
@@ -220,7 +221,7 @@
                     </div>
                     <div>
                         <x-label value="Postal Code" />
-                        <x-input name="addresses[{{ $type }}][postal_code]" type="text" class="mt-1 block w-full"
+                        <x-input name="addresses[{{ $type }}][postal_code]" type="text" maxlength="10" data-mask="postal" class="mt-1 block w-full"
                             :value="$addressValue($type, 'postal_code')" />
                     </div>
                 </div>
@@ -257,7 +258,7 @@
                 <div class="mt-1 flex space-x-2">
                     <x-input name="contacts[telephone_residence_office][1][country_code]" type="text" class="block w-24"
                         placeholder="+92" :value="$contactValue('telephone_residence_office', 1, 'country_code')" />
-                    <x-input name="contacts[telephone_residence_office][1][value]" type="text" class="block w-full"
+                    <x-input name="contacts[telephone_residence_office][1][value]" type="text" inputmode="tel" maxlength="18" data-mask="local_phone" class="block w-full"
                         :value="$contactValue('telephone_residence_office', 1, 'value')" />
                 </div>
             </div>
@@ -267,7 +268,7 @@
                 <div class="mt-1 flex space-x-2">
                     <x-input name="contacts[telephone_residence_office][2][country_code]" type="text" class="block w-24"
                         placeholder="+92" :value="$contactValue('telephone_residence_office', 2, 'country_code')" />
-                    <x-input name="contacts[telephone_residence_office][2][value]" type="text" class="block w-full"
+                    <x-input name="contacts[telephone_residence_office][2][value]" type="text" inputmode="tel" maxlength="18" data-mask="local_phone" class="block w-full"
                         :value="$contactValue('telephone_residence_office', 2, 'value')" />
                 </div>
             </div>
@@ -331,7 +332,7 @@
             <div class="mb-3 grid grid-cols-1 gap-3 rounded-lg border border-gray-200 p-3 md:grid-cols-4 dark:border-gray-700">
                 <div>
                     <x-label value="Name" />
-                    <x-input name="next_of_kin[{{ $index }}][name]" type="text" class="mt-1 block w-full"
+                    <x-input name="next_of_kin[{{ $index }}][name]" type="text" maxlength="150" data-mask="name" class="mt-1 block w-full"
                         :value="$row['name'] ?? null" />
                 </div>
                 <div>
@@ -348,7 +349,8 @@
                 </div>
                 <div>
                     <x-label value="CNIC / NICOP / POC No." />
-                    <x-input name="next_of_kin[{{ $index }}][identification_number]" type="text"
+                    <x-input name="next_of_kin[{{ $index }}][identification_number]" type="text" maxlength="20" autocomplete="off"
+                        data-mask-from="next_of_kin[{{ $index }}][identification_document_type_id]"
                         class="mt-1 block w-full" :value="$row['identification_number'] ?? null" />
                 </div>
                 <div>
@@ -390,7 +392,7 @@
                 </div>
                 <div>
                     <x-label value="Post Code" />
-                    <x-input name="next_of_kin[{{ $index }}][postal_code]" type="text" class="mt-1 block w-full"
+                    <x-input name="next_of_kin[{{ $index }}][postal_code]" type="text" maxlength="10" data-mask="postal" class="mt-1 block w-full"
                         :value="$row['postal_code'] ?? null" />
                 </div>
                 <div>

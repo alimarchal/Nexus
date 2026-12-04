@@ -11,13 +11,16 @@ use App\Models\Country;
 use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\DocumentRequirement;
+use App\Models\IdentificationDocumentType;
 use App\Models\IncomeSource;
 use App\Services\AccountOpeningWorkflow;
 use App\Support\MobileNumber;
+use App\Support\PaperForm\PaperFieldFormats;
 use Carbon\Carbon;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -50,6 +53,102 @@ class UpdateAccountOpeningStepRequest extends FormRequest
                     redirect()->route('account-openings.show', $request)->with('error', $exception->getMessage())
                 );
             }
+        }
+
+        $this->normalizeIdentityNumbers();
+    }
+
+    /**
+     * Identity numbers of NADRA documents (CNIC, NICOP, POC, B-Form) typed as 13 digits get their dashes,
+     * so 8210112345671 is kept as 82101-1234567-1 and matches the same customer either way.
+     */
+    private function normalizeIdentityNumbers(): void
+    {
+        $codes = $this->documentCodes();
+        $merge = [];
+
+        foreach (['identifications' => 'document_number', 'next_of_kin' => 'identification_number', 'ubos' => 'identification_number'] as $list => $column) {
+            $rows = $this->input($list);
+            if (! is_array($rows)) {
+                continue;
+            }
+            foreach ($rows as $index => $row) {
+                if (is_array($row) && PaperFieldFormats::forDocumentCode($codes[$row['identification_document_type_id'] ?? ''] ?? null) === 'cnic') {
+                    $rows[$index][$column] = PaperFieldFormats::dashCnic($row[$column] ?? null);
+                }
+            }
+            $merge[$list] = $rows;
+        }
+
+        if ($this->has('witness_cnic')) {
+            $merge['witness_cnic'] = PaperFieldFormats::dashCnic($this->input('witness_cnic'));
+        }
+
+        $this->merge($merge);
+    }
+
+    /** @return array<string, string> document type id => code */
+    private function documentCodes(): array
+    {
+        return once(fn (): array => IdentificationDocumentType::query()->pluck('code', 'id')->all());
+    }
+
+    /**
+     * What each typed box may hold: names, CNIC, NTN, phone, post code and identity numbers by document type.
+     */
+    private function validateFormats(Validator $validator): void
+    {
+        $check = function (string $key, mixed $value, string $format) use ($validator): void {
+            if (! is_string($value) || $value === '' || $validator->errors()->has($key)) {
+                return;
+            }
+            $definition = PaperFieldFormats::FORMATS[$format];
+            if (! preg_match($definition['regex'], $value)) {
+                $validator->errors()->add($key, 'The '.($this->attributes()[$key] ?? str_replace('_', ' ', Str::afterLast($key, '.'))).' '.$definition['message']);
+            }
+        };
+        $codes = $this->documentCodes();
+        $rows = fn (string $list): array => is_array($this->input($list)) ? $this->input($list) : [];
+
+        switch ((string) $this->route('step')) {
+            case 'cif':
+                foreach (['full_name', 'parent_or_spouse_name', 'mother_maiden_name', 'guardian_name', 'witness_name'] as $name) {
+                    $check($name, $this->input($name), 'name');
+                }
+                $check('ntn', $this->input('ntn'), 'ntn');
+                $check('business_ntn', $this->input('business_ntn'), 'ntn');
+                $check('witness_cnic', $this->input('witness_cnic'), 'cnic');
+                break;
+            case 'identification':
+                foreach ($rows('identifications') as $i => $row) {
+                    $check("identifications.{$i}.document_number", $row['document_number'] ?? null, PaperFieldFormats::forDocumentCode($codes[$row['identification_document_type_id'] ?? ''] ?? null));
+                }
+                foreach ($rows('addresses') as $type => $row) {
+                    $check("addresses.{$type}.postal_code", $row['postal_code'] ?? null, 'postal');
+                }
+                foreach ($rows('contacts') as $kind => $numbers) {
+                    // The mobile has its own, stricter check (MobileNumber): digits only, length per country.
+                    if ($kind === 'mobile' || str_contains((string) $kind, 'email') || ! is_array($numbers)) {
+                        continue;
+                    }
+                    foreach ($numbers as $n => $contact) {
+                        $check("contacts.{$kind}.{$n}.value", $contact['value'] ?? null, 'local_phone');
+                    }
+                }
+                foreach ($rows('next_of_kin') as $i => $row) {
+                    $check("next_of_kin.{$i}.name", $row['name'] ?? null, 'name');
+                    $check("next_of_kin.{$i}.identification_number", $row['identification_number'] ?? null, PaperFieldFormats::forDocumentCode($codes[$row['identification_document_type_id'] ?? ''] ?? null));
+                    $check("next_of_kin.{$i}.postal_code", $row['postal_code'] ?? null, 'postal');
+                }
+                break;
+            case 'cdd':
+                foreach ($rows('ubos') as $i => $row) {
+                    $check("ubos.{$i}.identification_number", $row['identification_number'] ?? null, PaperFieldFormats::forDocumentCode($codes[$row['identification_document_type_id'] ?? ''] ?? null));
+                }
+                break;
+            case 'account':
+                $check('name_on_card', $this->input('name_on_card'), 'name');
+                break;
         }
     }
 
@@ -178,6 +277,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
      */
     public function withValidator(Validator $validator): void
     {
+        $validator->after(fn (Validator $validator) => $this->validateFormats($validator));
         $validator->after(function (Validator $validator): void {
             match ((string) $this->route('step')) {
                 'cif' => $this->validateMinorMatchesDateOfBirth($validator),
