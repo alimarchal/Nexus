@@ -62,7 +62,7 @@ test('the sql export is a phpMyAdmin-style script with the tables and inserts, a
     $this->exports[] = $file;
     $sql = File::get(DatabaseExporter::directory().'/'.$file);
 
-    expect($sql)->toContain('CREATE TABLE')->toContain('INSERT INTO')->toContain('"users"')->toContain('COMMIT;');
+    expect($sql)->toContain('CREATE TABLE')->toContain('INSERT INTO')->toMatch('/[`"]users[`"]/')->toContain('COMMIT;');
 
     actAs($this, $this->admin)->get(route('settings.database.download', $file))->assertOk()->assertDownload($file);
     actAs($this, $this->admin)->get(route('settings.database.download', '..%2F.env'))->assertNotFound();
