@@ -143,6 +143,11 @@
     <x-help.flow flow="aof-core-banking" />
 </section>
 
+<section data-topic="referral" id="referral">
+    <h2>رائے کے لیے بھیجنا اور تبصرے</h2>
+    <p>چیکر، ریجن، ہیڈ آفس یا آپریشنز ڈیسک فارم کو کسی ڈویژن (مثلاً کمپلائنس) یا شخص کو <span class="en">Refer for comments</span> سے بھیج سکتے ہیں۔ تب تک فارم <b>ہولڈ</b> پر ہے: نہ ترمیم، نہ منظوری، نہ کور بینکنگ۔ وصول کنندہ صرف ہر خانے کے آئیکن سے مشاہدہ یا اعتراض لکھتا ہے، جمع کراتا ہے، پھر واپس یا آگے بھیجتا ہے۔ تفصیل: <a href="{{ route('help.show', 'account-opening-review') }}" target="_blank" rel="noopener">ریفرل اور تبصروں کی گائیڈ</a>۔</p>
+</section>
+
 <section data-topic="faq" id="faq">
     <h2>عام سوالات</h2>
     <p><b>جمع کرانے کے بعد غلطی نظر آئی؟</b> چیکر سے کہیں کہ وجہ لکھ کر واپس کرے؛ پھر درست کر کے دوبارہ جمع کرائیں۔</p>
