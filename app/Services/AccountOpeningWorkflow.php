@@ -102,6 +102,17 @@ final class AccountOpeningWorkflow
         return $request->verified_by !== null && (int) $request->verified_by === $user->id;
     }
 
+    /**
+     * Where the request is for a referral or a comment: the workflow stage, or "operations" once it is approved and
+     * waiting for the core banking hand-off.
+     */
+    public function reviewStage(AccountOpeningRequest $request): string
+    {
+        $stage = $this->stage($request);
+
+        return $stage === 'done' && $request->cbs_status !== 'acknowledged' ? 'operations' : $stage;
+    }
+
     /** "maker", "checker", "region" or "done": who has to act next. */
     public function stage(AccountOpeningRequest $request): string
     {
@@ -150,7 +161,7 @@ final class AccountOpeningWorkflow
      */
     public function markUnderReview(AccountOpeningRequest $request, User $user): void
     {
-        if ($request->isLocked()) {
+        if ($request->isLocked() || $request->hasOpenReferral()) {
             return;
         }
 
@@ -168,6 +179,7 @@ final class AccountOpeningWorkflow
             && in_array($request->status, self::CHECKER_QUEUE, true)
             && ! $request->isLocked()
             && $user->can('verify account openings')
+            && ! $request->hasOpenReferral()
             && ($this->selfApprovalAllowed() || ! $this->isMaker($request, $user));
     }
 
@@ -179,6 +191,7 @@ final class AccountOpeningWorkflow
         return in_array($request->status, $queue, true)
             && ! $request->isLocked()
             && $user->can('approve account openings')
+            && ! $request->hasOpenReferral()
             && ($this->selfApprovalAllowed() || (! $this->isMaker($request, $user) && ! $this->isVerifier($request, $user)));
     }
 
@@ -193,6 +206,8 @@ final class AccountOpeningWorkflow
      */
     public function assertEditable(AccountOpeningRequest $request): void
     {
+        $this->assertNotOnHold($request);
+
         if ($request->isLocked()) {
             throw new AccountOpeningWorkflowException('This request is approved and locked. Only a super admin can unlock it for changes.');
         }
@@ -201,6 +216,18 @@ final class AccountOpeningWorkflow
             $holder = $this->stage($request) === 'region' ? 'the region' : 'the checker';
 
             throw new AccountOpeningWorkflowException("This request has been submitted and is with {$holder}. It cannot be edited until it is returned to the maker.");
+        }
+    }
+
+    /**
+     * Stop any change while the request is with a reviewer (an open referral): it comes back first.
+     */
+    public function assertNotOnHold(AccountOpeningRequest $request): void
+    {
+        $referral = $request->openReferral();
+
+        if ($referral !== null) {
+            throw new AccountOpeningWorkflowException('This request is on hold: it is with '.$referral->recipientName().' for review. It can move on once it is returned or recalled.');
         }
     }
 
@@ -429,6 +456,8 @@ final class AccountOpeningWorkflow
      */
     private function transition(AccountOpeningRequest $request, User $user, string $status, array $attributes, string $event, ?string $stage, ?string $note): void
     {
+        $this->assertNotOnHold($request);
+
         $from = $request->status;
 
         $request->update(['status' => $status] + $attributes);

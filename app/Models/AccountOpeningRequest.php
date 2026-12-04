@@ -123,6 +123,42 @@ class AccountOpeningRequest extends Model implements HasMedia
         return $this->hasMany(AccountOpeningCbsTransmission::class)->latest('created_at');
     }
 
+    /**
+     * Review referrals (to Compliance, Risk ...), oldest first.
+     *
+     * @return HasMany<AccountOpeningReferral, $this>
+     */
+    public function referrals(): HasMany
+    {
+        return $this->hasMany(AccountOpeningReferral::class)->oldest('created_at')->orderBy('id');
+    }
+
+    /**
+     * Field-level observations and objections.
+     *
+     * @return HasMany<AccountOpeningComment, $this>
+     */
+    public function comments(): HasMany
+    {
+        return $this->hasMany(AccountOpeningComment::class)->oldest('created_at')->orderBy('id');
+    }
+
+    /** The referral the request is waiting on, if any (at most one is open at a time). */
+    public function openReferral(): ?AccountOpeningReferral
+    {
+        if ($this->relationLoaded('referrals')) {
+            return $this->referrals->firstWhere('status', AccountOpeningReferral::STATUS_OPEN);
+        }
+
+        return $this->referrals()->where('status', AccountOpeningReferral::STATUS_OPEN)->with(['toUser', 'toDivision', 'fromUser', 'fromDivision'])->first();
+    }
+
+    /** On hold: with a reviewer, so no edit, workflow step or core banking push until it comes back. */
+    public function hasOpenReferral(): bool
+    {
+        return $this->openReferral() !== null;
+    }
+
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
@@ -225,7 +261,19 @@ class AccountOpeningRequest extends Model implements HasMedia
             return $query;
         }
 
-        return $branchIds === [] ? $query->whereRaw('1 = 0') : $query->whereIn('branch_id', $branchIds);
+        // A reviewer the request was referred to (by name, or through their division) sees it too, read-only.
+        return $query->where(function (Builder $visible) use ($branchIds, $user): void {
+            $branchIds === [] ? $visible->whereRaw('1 = 0') : $visible->whereIn('branch_id', $branchIds);
+
+            if ($user !== null) {
+                $visible->orWhereHas('referrals', fn (Builder $referral) => $referral->where(function (Builder $to) use ($user): void {
+                    $to->where('to_user_id', $user->id);
+                    if ($user->division_id) {
+                        $to->orWhere(fn (Builder $division) => $division->whereNull('to_user_id')->where('to_division_id', $user->division_id));
+                    }
+                }));
+            }
+        });
     }
 
     /**

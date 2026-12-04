@@ -105,7 +105,7 @@
         <div class="aof-grid">
             <div class="space-y-4">
                 {{-- Step-wise progress --}}
-                <section class="uf-card" aria-label="Steps" id="steps">
+                <section class="uf-card" aria-label="Steps" id="steps" data-no-comment>
                     <header class="uf-card-head">
                         <h2 class="uf-card-title">Step-wise progress</h2>
                         <span class="ak-sub" style="margin:0">{{ $strictSteps ? 'Each step opens after the one before it is complete.' : 'Steps can be filled in any order.' }}</span>
@@ -142,6 +142,7 @@
 
             @include('account-openings.partials.workflow')
             @include('account-openings.partials.core-banking')
+            @include('account-openings.partials.review')
 
             {{-- Customer --}}
             <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg">

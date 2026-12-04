@@ -274,8 +274,9 @@ class AccountOpeningPayload
     private function attachments(AccountOpeningRequest $request, array $records, bool $inline): array
     {
         $disk = Storage::disk(config('core_banking.disk', 'public'));
-        $inline = $inline && config('core_banking.attachments', 'inline') === 'inline';
-        $maxBytes = config('core_banking.attachment_max_kb', 10240) * 1024;
+        $settings = app(CoreBankingSettings::class);
+        $inline = $inline && $settings->attachments(CoreBankingClient::editionOf($request)) === 'inline';
+        $maxBytes = $settings->attachmentMaxKb() * 1024;
         $attachments = [];
 
         foreach ($records as $table => $rows) {

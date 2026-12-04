@@ -56,8 +56,8 @@ final class PermissionCatalog
         ],
         'general' => [
             'label' => 'Dashboard, reports & settings',
-            'hint' => 'Dashboard, analytics, reports and system settings.',
-            'subjects' => ['dashboard', 'analytics', 'reports', 'settings'],
+            'hint' => 'Dashboard, analytics, reports, system settings and database export.',
+            'subjects' => ['dashboard', 'analytics', 'reports', 'settings', 'database'],
         ],
     ];
 

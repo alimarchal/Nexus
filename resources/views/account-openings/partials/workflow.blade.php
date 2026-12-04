@@ -20,7 +20,7 @@
                 }
                 $levels[] = ['key' => 'done', 'title' => 'Approved & locked', 'hint' => 'Account active', 'user' => null, 'at' => $accountOpeningRequest->locked_at, 'done' => $stage === 'done'];
             @endphp
-            <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg" id="workflow">
+            <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg" id="workflow" data-no-comment>
                 @if (session('error'))
                     <div class="mb-4 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800" role="alert">{{ session('error') }}</div>
                 @endif

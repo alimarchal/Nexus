@@ -124,6 +124,31 @@
                     </a>
                 @endcan
 
+                @can('manage account opening core banking settings')
+                    <a href="{{ route('settings.core-banking.show') }}"
+                        class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
+                        <div class="p-5 flex justify-between">
+                            <div>
+                                <div class="text-3xl font-bold leading-8">Core banking</div>
+                                <div class="mt-1 text-base font-extrabold text-black">API &amp; endpoints</div>
+                            </div>
+                            <img src="{{ url('icons-images/bankmodule.png') }}" alt="Core banking" class="h-16 w-16">
+                        </div>
+                    </a>
+                @endcan
+                @can('export database backups')
+                    <a href="{{ route('settings.database.index') }}"
+                        class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
+                        <div class="p-5 flex justify-between">
+                            <div>
+                                <div class="text-3xl font-bold leading-8">Database</div>
+                                <div class="mt-1 text-base font-extrabold text-black">Export &amp; migrate</div>
+                            </div>
+                            <img src="{{ url('icons-images/stat-report.png') }}" alt="Database export" class="h-16 w-16">
+                        </div>
+                    </a>
+                @endcan
+
             </div>
         </div>
     </div>

@@ -6,6 +6,7 @@ use App\Exceptions\AccountOpeningWorkflowException;
 use App\Models\AccountOpeningRequest;
 use App\Services\CoreBanking\AccountOpeningPayload;
 use App\Services\CoreBanking\CoreBankingClient;
+use App\Services\CoreBanking\CoreBankingSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -25,9 +26,10 @@ class AccountOpeningCoreBankingController extends Controller implements HasMiddl
         ];
     }
 
-    public function push(AccountOpeningRequest $accountOpeningRequest, CoreBankingClient $client): RedirectResponse
+    public function push(AccountOpeningRequest $accountOpeningRequest, CoreBankingClient $client, CoreBankingSettings $settings): RedirectResponse
     {
         $this->authorizeVisibility($accountOpeningRequest);
+        $system = $settings->label(CoreBankingClient::editionOf($accountOpeningRequest));
 
         try {
             $transmission = $client->push($accountOpeningRequest, auth()->user());
@@ -36,9 +38,9 @@ class AccountOpeningCoreBankingController extends Controller implements HasMiddl
         }
 
         return back()->with($transmission->status === 'failed' ? 'error' : 'success', match ($transmission->status) {
-            'acknowledged' => "Sent to core banking and accepted. Reference {$transmission->cbs_reference}.",
-            'sent' => 'Sent to core banking. It will confirm the account later.',
-            default => 'Core banking did not accept the request: '.str($transmission->error)->limit(300),
+            'acknowledged' => "Sent to the {$system} and accepted. Reference {$transmission->cbs_reference}.",
+            'sent' => "Sent to the {$system}. It will confirm the account later.",
+            default => "The {$system} did not accept the request: ".str($transmission->error)->limit(300),
         });
     }
 
