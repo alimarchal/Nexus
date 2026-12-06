@@ -8,6 +8,7 @@ use App\Exceptions\WorkflowException;
 use App\Support\Database\WorkflowAuditTriggers;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 /**
  * One line of the append-only audit trail of a case: a stage move, a pick, a reassignment, a field save, an
@@ -23,6 +24,30 @@ class WorkflowEvent extends Model
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
     protected $guarded = ['id'];
+
+    /** What each kind of entry is called on the timeline and the print. Stage moves are named by their action. */
+    public const LABELS = [
+        'started' => 'Started',
+        'created' => 'Started',
+        'step_saved' => 'Saved',
+        'picked' => 'Picked from the queue',
+        'reassigned' => 'Reassigned',
+        'printed' => 'Printed',
+        'cbs_sent' => 'Sent to core banking',
+        'cbs_failed' => 'Core banking hand-off failed',
+        'cbs_acknowledged' => 'Core banking acknowledged',
+        'observation_raised' => 'Observation raised',
+        'observation_answered' => 'Observation answered',
+        'observation_closed' => 'Observation closed',
+        'observation_reopened' => 'Observation reopened',
+        'version_moved' => 'Moved to a new workflow version',
+        'referred' => 'Referred for comments',
+        'referral_forwarded' => 'Referral forwarded',
+        'referral_returned' => 'Referral returned',
+        'referral_recalled' => 'Referral recalled',
+        'comments_submitted' => 'Comments submitted',
+        'comment_resolved' => 'Comment resolved',
+    ];
 
     protected static function booted(): void
     {
@@ -48,6 +73,29 @@ class WorkflowEvent extends Model
     public function actor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'actor_user_id');
+    }
+
+    /** "Approve", "Picked from the queue", "Risk category: High". */
+    public function label(): string
+    {
+        return match ($this->event) {
+            'transition' => WorkflowTransition::ACTIONS[$this->action] ?? Str::headline((string) $this->action),
+            'category_set' => 'Risk category: '.($this->getAttribute('changes')['risk_category']['new'] ?? '—'),
+            default => self::LABELS[$this->event] ?? Str::headline($this->event),
+        };
+    }
+
+    /** A short line of what the payload says: who a case was reassigned to, which field an observation is on. */
+    public function detail(): ?string
+    {
+        $payload = $this->payload ?? [];
+
+        return match (true) {
+            $this->event === 'reassigned' => ($payload['from'] ?? '—').' → '.($payload['to'] ?? '—'),
+            $this->event === 'version_moved' => 'Version '.($payload['from_version'] ?? '?').' → '.($payload['to_version'] ?? '?'),
+            str_starts_with($this->event, 'observation_') => 'On: '.($payload['field_label'] ?? 'the whole form'),
+            default => null,
+        };
     }
 
     /** "Name (Designation, 0001 Main Branch)" as the actor was at the time. */

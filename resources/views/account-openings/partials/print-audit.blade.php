@@ -4,12 +4,16 @@
 --}}
 @php
     $audit = $request->loadMissing([
-        'submitter:id,name', 'verifier:id,name', 'approver:id,name', 'rejecter:id,name', 'lastPrinter:id,name',
-        'histories.user:id,name', 'cbsTransmissions.user:id,name',
+        'lastPrinter:id,name', 'riskCategory', 'histories.user:id,name', 'cbsTransmissions.user:id,name',
         'referrals.fromUser:id,name', 'referrals.toUser:id,name', 'referrals.fromDivision:id,name', 'referrals.toDivision:id,name', 'referrals.responder:id,name',
         'comments' => fn ($q) => $q->where('status', '!=', 'draft'), 'comments.user:id,name', 'comments.resolver:id,name',
     ]);
-    $maker = $audit->histories->firstWhere('event', 'created')?->user;
+    $auditInstance = $audit->workflow_instance_id ? \App\Models\WorkflowInstance::query()->with(['stage', 'version'])->find($audit->workflow_instance_id) : null;
+    $auditEvents = $auditInstance ? \App\Models\WorkflowEvent::query()->where('instance_id', $auditInstance->id)->orderBy('id')->get() : collect();
+    $auditStages = $auditInstance
+        ? \App\Models\WorkflowStage::query()->whereIn('version_id', \App\Models\WorkflowVersion::query()->where('definition_id', $auditInstance->version?->definition_id)->select('id'))->orderBy('version_id')->pluck('name', 'key')
+        : collect();
+    $auditObservations = $auditInstance ? \App\Models\WorkflowObservation::query()->where('instance_id', $auditInstance->id)->where('status', '!=', 'draft')->with('replies.media')->orderBy('id')->get() : collect();
     $at = fn ($value) => $value ? $value->format('d.m.Y H:i') : '—';
     $labels = ['created' => 'Started', 'step_saved' => 'Saved', 'submitted' => 'Submitted', 'under_review' => 'Checker opened', 'verified' => 'Verified by checker', 'regional_review' => 'Region opened', 'approved' => 'Approved', 'rejected' => 'Returned to maker', 'unlocked' => 'Unlocked', 'printed' => 'Printed', 'cbs_sent' => 'Sent to core banking', 'cbs_failed' => 'Core banking hand-off failed', 'cbs_acknowledged' => 'Core banking acknowledged', 'referred' => 'Referred for comments', 'referral_forwarded' => 'Referral forwarded', 'referral_returned' => 'Referral returned', 'referral_recalled' => 'Referral recalled', 'comments_submitted' => 'Comments submitted', 'comment_resolved' => 'Comment resolved'];
     $system = app(\App\Services\CoreBanking\CoreBankingSettings::class);
@@ -29,15 +33,19 @@
 <div class="pa" data-print-audit>
     <h2>Workflow &amp; approvals</h2>
     <table data-print-workflow>
-        <tr><th>Stage</th><th>By</th><th>When</th><th>Note</th></tr>
-        <tr><td>Maker (started)</td><td>{{ $maker?->name ?? '—' }}</td><td>{{ $at($audit->created_at) }}</td><td></td></tr>
-        <tr><td>Submitted</td><td>{{ $audit->submitter?->name ?? '—' }}</td><td>{{ $at($audit->submitted_at) }}</td><td></td></tr>
-        <tr><td>Verified (branch checker)</td><td>{{ $audit->verifier?->name ?? '—' }}</td><td>{{ $at($audit->verified_at) }}</td><td>{{ $audit->verification_note }}</td></tr>
-        <tr><td>Approved &amp; locked</td><td>{{ $audit->approver?->name ?? '—' }}</td><td>{{ $at($audit->approved_at) }}</td><td></td></tr>
-        @if ($audit->return_count)
-            <tr><td>Returned to maker ({{ $audit->return_count }}×, last by {{ $audit->returned_stage ?? '—' }})</td><td>{{ $audit->rejecter?->name ?? '—' }}</td><td>{{ $at($audit->rejected_at) }}</td><td>{{ $audit->histories->where('event', 'rejected')->last()?->note }}</td></tr>
-        @endif
-        <tr><td>Status</td><td colspan="3">{{ ucfirst(str_replace('_', ' ', $audit->status)) }} @if ($audit->locked_at)· locked {{ $at($audit->locked_at) }}@endif · printed {{ (int) $audit->print_count }}× @if ($audit->lastPrinter)(last by {{ $audit->lastPrinter->name }})@endif</td></tr>
+        <tr><th>Stage</th><th>Action</th><th>By</th><th>When</th><th>Reason / note</th></tr>
+        @forelse ($auditEvents->whereIn('event', ['started', 'transition', 'picked', 'reassigned', 'category_set']) as $event)
+            <tr>
+                <td>{{ $event->from_stage_key ? ($auditStages[$event->from_stage_key] ?? $event->from_stage_key) : '—' }}@if ($event->event === 'transition' && $event->to_stage_key && $event->to_stage_key !== $event->from_stage_key)<br><span class="muted">&rarr; {{ $auditStages[$event->to_stage_key] ?? $event->to_stage_key }}</span>@endif</td>
+                <td>{{ $event->label() }}@if ($event->detail())<br><span class="muted">{{ $event->detail() }}</span>@endif</td>
+                <td>{{ $event->actorLine() }}</td>
+                <td>{{ $event->created_at?->format('d.m.Y H:i:s') }}</td>
+                <td>{{ $event->reason }}@if ($event->reason && $event->note)<br>@endif{{ $event->note }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="5" class="muted">Not in the workflow yet.</td></tr>
+        @endforelse
+        <tr><td>Status</td><td colspan="4">{{ \App\Services\AccountOpeningWorkflow::statusLabel($audit->status) }}@if ($auditInstance?->stage && $auditInstance->isActive()) · at {{ $auditInstance->stage->name }}@endif @if ($audit->riskCategory)· risk {{ $audit->riskCategory->name }}@endif @if ($audit->locked_at)· locked {{ $at($audit->locked_at) }}@endif · printed {{ (int) $audit->print_count }}× @if ($audit->lastPrinter)(last by {{ $audit->lastPrinter->name }})@endif</td></tr>
     </table>
 
     <h2>Core banking hand-off</h2>
@@ -58,6 +66,26 @@
                     <td>{{ $tx->http_status ?? '—' }}@if ($tx->duration_ms) <span class="muted">({{ $tx->duration_ms }} ms)</span>@endif</td>
                     <td class="wrap">{{ $tx->cbs_reference ?? \Illuminate\Support\Str::limit((string) $tx->error, 160) }}</td>
                     <td class="wrap muted">{{ number_format($tx->payload_bytes) }} B, {{ $tx->attachments }} file(s)<br>sha256 {{ \Illuminate\Support\Str::limit((string) $tx->payload_hash, 16, '…') }}</td>
+                </tr>
+            @endforeach
+        </table>
+    @endif
+
+    @if ($auditObservations->isNotEmpty())
+        <h2>Observations (Operations desk, Compliance, desk manager)</h2>
+        <table data-print-observations>
+            <tr><th>Field</th><th>Observation</th><th>Raised by</th><th>Answers</th><th>Status</th></tr>
+            @foreach ($auditObservations as $observation)
+                <tr>
+                    <td>{{ $observation->field_label ?: 'Whole form' }}@if ($observation->section)<br><span class="muted">{{ $observation->section }}</span>@endif</td>
+                    <td>{{ $observation->body }}</td>
+                    <td>{{ $observation->raised_by_name }}@if ($observation->raised_by_designation), {{ $observation->raised_by_designation }}@endif<br><span class="muted">{{ $at($observation->created_at) }}</span></td>
+                    <td>
+                        @foreach ($observation->replies as $reply)
+                            {{ $reply->body }} <span class="muted">({{ $reply->user_name }}, {{ $at($reply->created_at) }}@if ($reply->media->isNotEmpty()), {{ $reply->media->count() }} file(s)@endif)</span>@if (! $loop->last)<br>@endif
+                        @endforeach
+                    </td>
+                    <td>{{ ucfirst($observation->status) }}@if ($observation->closed_at)<br><span class="muted">{{ $observation->closed_by_name }}, {{ $at($observation->closed_at) }}</span>@endif</td>
                 </tr>
             @endforeach
         </table>
@@ -100,13 +128,28 @@
     <h2>Timeline</h2>
     <table data-print-timeline>
         <tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr>
-        @foreach ($audit->histories as $entry)
+        @foreach ($auditEvents as $entry)
             <tr>
                 <td>{{ $entry->created_at?->format('d.m.Y H:i:s') }}</td>
-                <td>{{ $entry->user?->name ?? 'System' }}@if ($entry->ip_address)<br><span class="muted">{{ $entry->ip_address }}</span>@endif</td>
-                <td>{{ $labels[$entry->event] ?? \Illuminate\Support\Str::headline($entry->event) }}@if ($entry->step) · {{ \Illuminate\Support\Str::headline($entry->step) }}@endif</td>
-                <td>{{ $entry->note }}@if ($entry->changes)<br><span class="muted">{{ collect($entry->changes)->keys()->take(12)->implode(', ') }}{{ count($entry->changes) > 12 ? ' …' : '' }}</span>@endif</td>
+                <td>{{ $entry->actorLine() }}@if ($entry->ip_address)<br><span class="muted">{{ $entry->ip_address }}</span>@endif</td>
+                <td>{{ $entry->label() }}@if ($entry->step) · {{ \Illuminate\Support\Str::headline($entry->step) }}@endif</td>
+                <td>{{ $entry->detail() }}@if ($entry->detail() && ($entry->reason || $entry->note))<br>@endif{{ $entry->reason }}@if ($entry->reason && $entry->note)<br>@endif{{ $entry->note }}@if ($entry->changes)<br><span class="muted">{{ collect($entry->changes)->keys()->take(12)->implode(', ') }}{{ count($entry->changes) > 12 ? ' …' : '' }}</span>@endif</td>
             </tr>
         @endforeach
     </table>
+
+    @if ($audit->histories->isNotEmpty())
+        <h2>Earlier history</h2>
+        <table data-print-earlier-history>
+            <tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr>
+            @foreach ($audit->histories as $entry)
+                <tr>
+                    <td>{{ $entry->created_at?->format('d.m.Y H:i:s') }}</td>
+                    <td>{{ $entry->user?->name ?? 'System' }}</td>
+                    <td>{{ $labels[$entry->event] ?? \Illuminate\Support\Str::headline($entry->event) }}@if ($entry->step) · {{ \Illuminate\Support\Str::headline($entry->step) }}@endif</td>
+                    <td>{{ $entry->note }}</td>
+                </tr>
+            @endforeach
+        </table>
+    @endif
 </div>

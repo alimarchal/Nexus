@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowObservation;
 use App\Models\WorkflowObservationReply;
+use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +48,24 @@ final class ObservationService
             ->with('replies')
             ->orderBy('id')
             ->get();
+    }
+
+    /** Whether this user, working on the case now, may raise observations on it. */
+    public function canRaise(?WorkflowInstance $instance, User $user): bool
+    {
+        return $this->allowed(fn () => $this->assertWorking($instance, $user, self::RAISE_STAGES, ''));
+    }
+
+    /** Whether this user may answer the observations sent to the branch. */
+    public function canReply(?WorkflowInstance $instance, User $user): bool
+    {
+        return $this->allowed(fn () => $this->assertWorking($instance, $user, self::REPLY_STAGES, ''));
+    }
+
+    /** Whether this user may close or reopen this observation. */
+    public function canClose(WorkflowObservation $observation, User $user): bool
+    {
+        return $this->allowed(fn () => $this->assertCloser($observation, $user));
     }
 
     /**
@@ -198,6 +217,17 @@ final class ObservationService
         }
 
         throw new WorkflowException($message);
+    }
+
+    private function allowed(Closure $check): bool
+    {
+        try {
+            $check();
+        } catch (WorkflowException) {
+            return false;
+        }
+
+        return true;
     }
 
     private function assertOwnDraft(WorkflowObservation $observation, User $user): void

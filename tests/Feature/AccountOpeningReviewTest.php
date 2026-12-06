@@ -168,6 +168,7 @@ test('the print carries the workflow, referrals, submitted comments, core bankin
 
     actAs($this, $this->operations)->get(route('account-openings.print', $request))->assertOk()
         ->assertSee('data-print-workflow', false)->assertSee('data-print-cbs', false)->assertSee('data-print-timeline', false)
+        ->assertSee('Referred for comments')
         ->assertSee('High-risk customer: check the source of funds.')
         ->assertSee('Name differs from the CNIC.')
         ->assertDontSee('Still a private draft.')

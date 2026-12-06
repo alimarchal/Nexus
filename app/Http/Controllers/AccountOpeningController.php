@@ -41,6 +41,7 @@ use App\Models\WealthSource;
 use App\Models\ZakatExemptionReason;
 use App\Services\AccountOpeningWorkflow;
 use App\Services\Workflow\ActorResolver;
+use App\Services\Workflow\ObservationService;
 use App\Support\AccountOpeningSteps;
 use App\Support\PaperForm\PaperFormSchema;
 use Illuminate\Http\JsonResponse;
@@ -547,9 +548,15 @@ class AccountOpeningController extends Controller implements HasMiddleware
         $instance = $this->workflow->instance($accountOpeningRequest);
         $stage = $instance?->stage;
         $resolver = app(ActorResolver::class);
+        $observationService = app(ObservationService::class);
+        $observations = $instance === null ? collect() : $observationService->visibleTo($instance, $user)->load('replies.media');
 
         return [
             'instance' => $instance,
+            'observations' => $observations,
+            'canRaiseObservation' => $observationService->canRaise($instance, $user),
+            'canReplyObservation' => $observationService->canReply($instance, $user),
+            'closableObservations' => $observations->filter(fn ($observation) => ! $observation->isDraft() && $observationService->canClose($observation, $user))->modelKeys(),
             'actions' => $this->workflow->availableActions($accountOpeningRequest, $user),
             'canEdit' => $this->workflow->canEdit($accountOpeningRequest, $user),
             'canPick' => $instance !== null && $instance->isActive() && $stage?->needsPick() && $instance->assigned_user_id === null && $resolver->canActInStage($instance, $user, $stage),
