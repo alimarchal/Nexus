@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountOpeningAnalyticsController;
 use App\Http\Controllers\AccountOpeningController;
 use App\Http\Controllers\AccountOpeningCoreBankingController;
+use App\Http\Controllers\AccountOpeningObservationController;
 use App\Http\Controllers\AccountOpeningOperationsDeskController;
 use App\Http\Controllers\AccountOpeningReviewController;
 use App\Http\Controllers\AccountOpeningWorkflowActionController;
@@ -203,6 +204,14 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::post('/{accountOpeningRequest}/workflow/risk-category', [AccountOpeningWorkflowActionController::class, 'riskCategory'])->name('workflow.risk-category');
         Route::post('/{accountOpeningRequest}/workflow/{transition}', [AccountOpeningWorkflowActionController::class, 'perform'])->whereNumber('transition')->name('workflow.perform');
         Route::post('/{accountOpeningRequest}/reopen', [AccountOpeningWorkflowActionController::class, 'reopen'])->name('reopen');
+        // Field observations: raised at the desk / Compliance / desk manager, answered by the branch, closed or reopened.
+        Route::post('/{accountOpeningRequest}/observations', [AccountOpeningObservationController::class, 'store'])->name('observations.store');
+        Route::put('/{accountOpeningRequest}/observations/{observation}', [AccountOpeningObservationController::class, 'update'])->whereNumber('observation')->name('observations.update');
+        Route::delete('/{accountOpeningRequest}/observations/{observation}', [AccountOpeningObservationController::class, 'destroy'])->whereNumber('observation')->name('observations.destroy');
+        Route::post('/{accountOpeningRequest}/observations/{observation}/reply', [AccountOpeningObservationController::class, 'reply'])->whereNumber('observation')->name('observations.reply');
+        Route::post('/{accountOpeningRequest}/observations/{observation}/close', [AccountOpeningObservationController::class, 'close'])->whereNumber('observation')->name('observations.close');
+        Route::post('/{accountOpeningRequest}/observations/{observation}/reopen', [AccountOpeningObservationController::class, 'reopen'])->whereNumber('observation')->name('observations.reopen');
+        Route::get('/{accountOpeningRequest}/observations/attachments/{media}', [AccountOpeningObservationController::class, 'attachment'])->whereNumber('media')->name('observations.attachment');
         Route::post('/{accountOpeningRequest}/core-banking', [AccountOpeningCoreBankingController::class, 'push'])->name('core-banking.push');
         Route::get('/{accountOpeningRequest}/core-banking/payload', [AccountOpeningCoreBankingController::class, 'payload'])->name('core-banking.payload');
         // Review referrals (send to Compliance / Risk ...) and field-level comments.
