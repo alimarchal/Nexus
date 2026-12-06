@@ -3,8 +3,9 @@
 use App\Http\Controllers\AccountOpeningAnalyticsController;
 use App\Http\Controllers\AccountOpeningController;
 use App\Http\Controllers\AccountOpeningCoreBankingController;
+use App\Http\Controllers\AccountOpeningDeskBoardController;
+use App\Http\Controllers\AccountOpeningInboxController;
 use App\Http\Controllers\AccountOpeningObservationController;
-use App\Http\Controllers\AccountOpeningOperationsDeskController;
 use App\Http\Controllers\AccountOpeningReviewController;
 use App\Http\Controllers\AccountOpeningWorkflowActionController;
 use App\Http\Controllers\AksicApplicationController;
@@ -185,8 +186,13 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::post('/', [AccountOpeningController::class, 'store'])->name('store');
         Route::get('/customers/search', [AccountOpeningController::class, 'searchCustomers'])->name('customers.search');
         Route::get('/analytics/{edition?}', AccountOpeningAnalyticsController::class)->whereIn('edition', ['new', 'old'])->name('analytics');
-        Route::get('/operations-desk', [AccountOpeningOperationsDeskController::class, 'index'])->name('desk');
-        Route::post('/operations-desk/push', [AccountOpeningOperationsDeskController::class, 'pushMany'])->name('desk.push');
+        Route::get('/inbox', [AccountOpeningInboxController::class, 'index'])->name('inbox');
+        Route::get('/desk', [AccountOpeningDeskBoardController::class, 'board'])->name('desk.board');
+        Route::post('/desk/reassign', [AccountOpeningDeskBoardController::class, 'reassign'])->name('desk.reassign');
+        Route::post('/desk/push', [AccountOpeningDeskBoardController::class, 'push'])->name('desk.push');
+        Route::get('/desk/members', [AccountOpeningDeskBoardController::class, 'members'])->name('desk.members');
+        Route::post('/desk/members', [AccountOpeningDeskBoardController::class, 'storeMember'])->name('desk.members.store');
+        Route::post('/desk/members/{member}/toggle', [AccountOpeningDeskBoardController::class, 'toggleMember'])->name('desk.members.toggle');
         Route::get('/reviews', [AccountOpeningReviewController::class, 'inbox'])->name('reviews.inbox');
         Route::get('/{accountOpeningRequest}', [AccountOpeningController::class, 'show'])->name('show');
         Route::get('/{accountOpeningRequest}/print', [AccountOpeningController::class, 'print'])->name('print');

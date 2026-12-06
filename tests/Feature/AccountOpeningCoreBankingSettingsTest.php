@@ -144,18 +144,18 @@ test('a pull token reads only the edition it was issued for, and can be revoked'
     expect($this->operations->tokens()->count())->toBe(0);
 });
 
-test('the operations desk lists approved requests by queue and sends the selected ones', function () {
+test('the desk board lists cases waiting for core banking and sends the selected ones', function () {
     Http::fake(['*' => fn (HttpRequest $r) => Http::response(...array_reverse(app(CoreBankingSandbox::class)->receive(json_decode($r->body(), true), null, $r->header('X-Nexus-Edition')[0])))]);
     $first = approvedForSettings($this);
     $second = approvedForSettings($this, 'old');
 
-    actAs($this, $this->maker)->get(route('account-openings.desk'))->assertForbidden();
-    actAs($this, $this->operations)->get(route('account-openings.desk'))->assertOk()
-        ->assertSee($first->request_number)->assertSee($second->request_number)->assertSee('Ready to send');
+    actAs($this, $this->maker)->get(route('account-openings.desk.board'))->assertForbidden();
+    actAs($this, $this->maker)->post(route('account-openings.desk.push'), ['ids' => [$first->id]])->assertForbidden();
+    actAs($this, $this->operations)->get(route('account-openings.desk.board'))->assertOk()
+        ->assertSee($first->request_number)->assertSee($second->request_number)->assertSee('Waiting for core banking');
 
     actAs($this, $this->operations)->post(route('account-openings.desk.push'), ['ids' => [$first->id, $second->id]])->assertSessionHas('success');
 
     expect($first->fresh()->cbs_status)->toBe('acknowledged')->and($second->fresh()->cbs_status)->toBe('acknowledged');
-    actAs($this, $this->operations)->get(route('account-openings.desk', ['tab' => 'accepted']))->assertSee($first->request_number);
-    actAs($this, $this->operations)->get(route('account-openings.desk', ['tab' => 'ready']))->assertDontSee($first->request_number);
+    actAs($this, $this->operations)->get(route('account-openings.desk.board'))->assertDontSee($first->request_number);
 });

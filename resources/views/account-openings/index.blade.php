@@ -72,6 +72,10 @@
             <div class="ak-head-actions">
                 <x-help.button :topic="'list'" />
                 <x-filter-toggle panel="list-filters" :open="(bool) $chips" />
+                <a href="{{ route('account-openings.inbox') }}" class="ak-btn ak-btn-outline" data-inbox-link>My work</a>
+                @can('manage account opening desk')
+                    <a href="{{ route('account-openings.desk.board') }}" class="ak-btn ak-btn-outline" data-desk-board-link>Desk board</a>
+                @endcan
                 <a href="{{ route('account-openings.analytics', ($filters['form_edition'] ?? '') === 'old' ? 'old' : 'new') }}" class="ak-btn ak-btn-outline" data-analytics-link>Analytics</a>
                 <a href="{{ route('product.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back</a>
                 <button type="button" class="ak-btn ak-btn-outline" onclick="window.print()">Print</button>

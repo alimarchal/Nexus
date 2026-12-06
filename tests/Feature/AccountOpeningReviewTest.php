@@ -64,6 +64,9 @@ test('the desk officer refers a case to a division; it is on hold until it comes
 
     expect(fn () => AofActors::act($request, $this->officer, 'send_to_compliance', ['reason' => 'x']))->toThrow(AccountOpeningWorkflowException::class, 'on hold');
 
+    actAs($this, $this->officer)->get(route('account-openings.inbox', ['tab' => 'mine']))->assertOk()
+        ->assertSee($request->request_number)->assertSee('data-on-hold', false);
+
     expect(auditEvents($request))->toContain('referred');
 });
 

@@ -21,7 +21,7 @@
             <div class="ak-head-actions">
                 <x-help.button topic="overview" />
                 @can('manage account opening desk')
-                    <a href="{{ route('account-openings.desk') }}" class="ak-btn ak-btn-outline">Operations desk</a>
+                    <a href="{{ route('account-openings.desk.board') }}" class="ak-btn ak-btn-outline">Desk board</a>
                 @endcan
                 <a href="{{ route('settings.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Settings</a>
             </div>

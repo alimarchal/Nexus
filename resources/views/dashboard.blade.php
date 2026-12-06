@@ -264,6 +264,7 @@
                     <div class="db-links">
                         {{-- "New request" lives on the Open requests page only, so it is not duplicated here. --}}
                         <a href="{{ route('account-openings.index') }}" class="ak-btn ak-btn-outline">Open requests</a>
+                        <a href="{{ route('account-openings.inbox') }}" class="ak-btn ak-btn-outline">My work</a>
                         <a href="{{ route('account-openings.analytics', 'new') }}" class="ak-btn ak-btn-outline">New form analytics</a>
                         <a href="{{ route('account-openings.analytics', 'old') }}" class="ak-btn ak-btn-outline">Old form analytics</a>
                     </div>
