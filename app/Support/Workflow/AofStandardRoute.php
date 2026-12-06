@@ -56,7 +56,8 @@ final class AofStandardRoute
      */
     public static function transitions(): array
     {
-        $branchMakers = ['maker:submit', 'maker_correction:resubmit'];
+        // Whole stages, not only the submit click: whoever filled in or changed the form (step_saved) is a maker too.
+        $branchMakers = ['maker', 'maker_correction'];
         $deskApprover = ['desk_review:approve'];
         $fromManager = ['all' => [['field' => 'previous_stage', 'op' => '=', 'value' => 'manager_confirm']]];
 
@@ -92,6 +93,9 @@ final class AofStandardRoute
 
             ['core_banking', 'system_accepted', 'completed', ['label' => 'Accepted by core banking']],
             ['core_banking', 'retry_push', 'core_banking', ['label' => 'Retry core banking', 'style' => 'secondary']],
+            // A hand-off core banking refused for good (e.g. the customer already has an account) can be closed; the subject
+            // adapter offers it only after a failed hand-off (AccountOpeningSubject::allowsAtSystemStage).
+            ['core_banking', 'decline', 'declined', ['label' => 'Decline', 'requires_reason' => true, 'style' => 'danger']],
         ];
     }
 

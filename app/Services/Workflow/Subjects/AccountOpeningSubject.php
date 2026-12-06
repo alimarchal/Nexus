@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\WorkflowEvent;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowStage;
+use App\Models\WorkflowTransition;
 use App\Services\CoreBanking\CoreBankingClient;
 use App\Services\OldFormRegistrar;
 use App\Services\Workflow\Contracts\WorkflowSubjectAdapter;
@@ -168,6 +169,13 @@ class AccountOpeningSubject implements WorkflowSubjectAdapter
     public function managerPermission(): string
     {
         return 'manage account opening desk';
+    }
+
+    /** At core banking the desk manager may retry any time, but decline only a hand-off that failed or was refused. */
+    public function allowsAtSystemStage(Model $subject, WorkflowInstance $instance, WorkflowTransition $transition): bool
+    {
+        /** @var AccountOpeningRequest $subject */
+        return $transition->action !== 'decline' || $subject->cbs_status === 'failed';
     }
 
     /** Core banking accepted the request: move the case from core banking to completed (once). */

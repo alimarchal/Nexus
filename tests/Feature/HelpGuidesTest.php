@@ -68,3 +68,10 @@ test('the workflow screens carry the workflow help window', function () {
             ->assertSee('data-help-window="account-opening-workflow"', false)->assertSee('data-help-button', false);
     }
 });
+
+test('the workflow guide never shows the default password of the seeded accounts', function () {
+    config(['workflow.default_user_password' => 'password@999']);
+
+    $this->actingAs($this->superAdmin)->get(route('help.show', 'account-opening-workflow'))->assertSuccessful()
+        ->assertDontSee('password@999');
+});

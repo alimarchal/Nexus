@@ -266,7 +266,7 @@ class WorkflowSettingsController extends Controller implements HasMiddleware
             'priority' => ['required', 'integer', 'min:0', 'max:1000'],
             'exclude_actors' => ['nullable', 'string', 'max:500', 'regex:/^\s*([a-z][a-z0-9_]*(:[a-z_]+)?\s*(,\s*|$))*$/'],
             'style' => ['required', Rule::in(array_keys(self::STYLES))],
-        ], ['exclude_actors.regex' => 'Write the excluded steps as stage_key:action, separated by commas (e.g. maker:submit).']);
+        ], ['exclude_actors.regex' => 'Write the excluded stages or steps as stage_key or stage_key:action, separated by commas (e.g. maker, desk_review:approve).']);
 
         $list = fn (?string $value): ?array => ($items = array_values(array_filter(array_map('trim', explode(',', (string) $value))))) === [] ? null : $items;
         $requiredFields = $list($data['requires_fields'] ?? null);

@@ -121,9 +121,10 @@ test('existing requests start on the workflow: acknowledged ones completed, the 
     $acknowledged = completeAof($this, $this->maker);
     $pending = completeAof($this, $this->maker);
     $deleted = completeAof($this, $this->maker);
-    foreach ([$acknowledged, $pending, $deleted] as $request) {
+    foreach ([$acknowledged, $pending, $deleted] as $i => $request) {
         DB::table('account_opening_requests')->where('id', $request->id)->update(['workflow_instance_id' => null]);
-        WorkflowInstance::query()->where('subject_id', $request->id)->delete();
+        // Detached, not deleted: the audit trail's trigger refuses to delete events (PostgreSQL fires it on a cascade).
+        WorkflowInstance::query()->where('subject_id', $request->id)->update(['subject_id' => "detached-{$i}"]);
     }
     DB::table('account_opening_requests')->where('id', $acknowledged->id)->update(['status' => 'approved', 'cbs_status' => 'acknowledged']);
     DB::table('account_opening_requests')->where('id', $pending->id)->update(['status' => 'approved', 'cbs_status' => 'pending', 'locked_at' => now()]);

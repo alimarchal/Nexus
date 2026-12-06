@@ -222,7 +222,8 @@ return new class extends Migration
         });
 
         Schema::create('workflow_observation_replies', function (Blueprint $table): void {
-            $table->id();
+            // A uuid like every other model that keeps files: media.model_id is a uuid column on PostgreSQL and MariaDB.
+            $table->uuid('id')->primary();
             $table->foreignId('observation_id')->constrained('workflow_observations', indexName: 'wf_replies_observation_fk')->cascadeOnDelete();
             $table->foreignId('user_id')->nullable()->constrained('users', indexName: 'wf_replies_user_fk')->nullOnDelete();
             $table->string('user_name')->nullable();

@@ -7,6 +7,7 @@ namespace App\Services\Workflow\Contracts;
 use App\Models\User;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowStage;
+use App\Models\WorkflowTransition;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -40,4 +41,7 @@ interface WorkflowSubjectAdapter
 
     /** The permission of the desk manager who sees every queue, reassigns and pushes. */
     public function managerPermission(): string;
+
+    /** Whether the desk manager may take this human action while the case waits at a system stage. */
+    public function allowsAtSystemStage(Model $subject, WorkflowInstance $instance, WorkflowTransition $transition): bool;
 }

@@ -259,7 +259,7 @@ test('failed push stays and retry completes once', function (): void {
         ->and($request->status)->toBe('approved')
         ->and($request->cbs_status)->toBe('failed')
         ->and(actionsOf($request, $this->officer))->toBe([])
-        ->and(actionsOf($request, $this->manager))->toBe(['retry_push']);
+        ->and(actionsOf($request, $this->manager))->toBe(['retry_push', 'decline']);
 
     coreBankingAnswers();
     $request = AofActors::act($request, $this->manager, 'retry_push');
@@ -323,4 +323,31 @@ test('old roles and permissions are removed by the migration', function (): void
         ->toEqualCanonicalizing(['view account openings', 'print account openings', 'view account opening dashboard'])
         ->and(Role::findByName('aof-desk-manager')->hasPermissionTo('push account openings to core banking'))->toBeTrue()
         ->and(RiskCategory::query()->orderBy('level')->pluck('code')->all())->toBe(['LOW', 'MEDIUM', 'HIGH']);
+});
+
+test('whoever filled in the form cannot check it, even when another maker clicked submit', function (): void {
+    $makerTwo = User::factory()->create(['branch_id' => $this->branch->id]);
+    $makerTwo->assignRole(['branch', 'aof-branch-maker']);
+    $this->checker->assignRole('aof-branch-maker');
+    $request = completeAof($this, $this->checker);
+
+    $this->workflow->submit($request->fresh(), $makerTwo);
+
+    expect(stageOf($request))->toBe('branch_check')
+        ->and(actionsOf($request, $this->checker))->toBe([]);
+});
+
+test('the desk manager can decline a case core banking refused, but not one still waiting for an answer', function (): void {
+    coreBankingAnswers(Http::response(['status' => 'queued'], 202));
+    $waiting = AofActors::pushed($this, completeAof($this, $this->maker));
+    expect(actionsOf($waiting, $this->manager))->toBe(['retry_push']);
+
+    coreBankingAnswers(Http::response(['status' => 'rejected', 'errors' => ['cnic' => 'An account already exists']], 422));
+    $refused = AofActors::pushed($this, completeAof($this, $this->maker));
+    expect(actionsOf($refused, $this->manager))->toContain('decline');
+
+    $refused = AofActors::act($refused, $this->manager, 'decline', ['reason' => 'Customer already has an account']);
+
+    expect(stageOf($refused))->toBe('declined')
+        ->and($refused->status)->toBe('declined');
 });

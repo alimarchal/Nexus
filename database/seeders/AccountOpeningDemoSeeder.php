@@ -23,7 +23,9 @@ use App\Models\Relationship;
 use App\Models\TransactionMode;
 use App\Models\User;
 use App\Models\WealthSource;
+use App\Models\WorkflowInstance;
 use App\Services\OldFormRegistrar;
+use App\Services\Workflow\WorkflowEngine;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -49,6 +51,9 @@ class AccountOpeningDemoSeeder extends Seeder
     private const PREFIX = 'DEMO-';
 
     private const STATUSES = ['draft', 'submitted', 'approved', 'rejected'];
+
+    /** Status the seeder leaves a request in => workflow stage its case starts at. */
+    private const STAGE_BY_STATUS = ['draft' => 'maker', 'rejected' => 'maker', 'submitted' => 'branch_check', 'under_review' => 'desk_review', 'approved' => 'completed'];
 
     /** Who gives the regional approval in the demo (the third user, else the checker). */
     private ?User $regionalApprover = null;
@@ -121,6 +126,20 @@ class AccountOpeningDemoSeeder extends Seeder
         $request->forceFill(['created_at' => $date->copy()->setTime(mt_rand(8, 9), mt_rand(0, 59))])->saveQuietly();
 
         $this->applyStatus($request, $status, $date, $maker, $checker, $i);
+        $this->startCase($request->fresh(), $maker);
+    }
+
+    /**
+     * Puts the demo request on the workflow at the stage its status stands for. Entering the stage mirrors fields onto
+     * the request (who submitted, when), so the demo's own values are written back afterwards.
+     */
+    private function startCase(AccountOpeningRequest $request, User $maker): void
+    {
+        $seeded = $request->getAttributes();
+        $instance = app(WorkflowEngine::class)->adopt($request, self::STAGE_BY_STATUS[$request->status], $maker, 'Demo request.');
+        $seeded['workflow_instance_id'] = $instance->id;
+
+        AccountOpeningRequest::withTrashed()->whereKey($request->getKey())->toBase()->update(array_diff_key($seeded, ['id' => true]));
     }
 
     /* ------------------------------------------------------------------ */
@@ -418,8 +437,8 @@ class AccountOpeningDemoSeeder extends Seeder
         $request->customer?->update(['status' => 'pending_verification']);
         $this->history($request, 'submitted', $maker, $submittedAt, from: 'draft', to: 'submitted', stage: 'maker');
 
-        // The "submitted" requests are spread over the checker's and the region's queues.
-        $queue = $status === 'submitted' ? ['submitted', 'verified', 'regional_review', 'submitted'][($i - 1 + intdiv($i - 1, 16)) % 4] : null;
+        // The "submitted" requests are spread over the branch checker's queue and the Operations desk.
+        $queue = $status === 'submitted' ? ['submitted', 'under_review', 'under_review', 'submitted'][($i - 1 + intdiv($i - 1, 16)) % 4] : null;
         if ($queue === 'submitted') {
             return;
         }
@@ -441,14 +460,11 @@ class AccountOpeningDemoSeeder extends Seeder
             return;
         }
 
-        $request->forceFill(['status' => 'verified', 'verified_by' => $checker->id, 'verified_at' => $verifiedAt, 'checker_name' => $checker->name, 'checked_on' => $verifiedAt->toDateString()])->save();
+        $request->forceFill(['verified_by' => $checker->id, 'verified_at' => $verifiedAt, 'checker_name' => $checker->name, 'checked_on' => $verifiedAt->toDateString()])->save();
         $this->history($request, 'verified', $checker, $verifiedAt, note: 'Checked against the original documents.', from: 'under_review', to: 'verified', stage: 'checker');
 
         if ($queue !== null) {
-            if ($queue === 'regional_review') {
-                $request->forceFill(['status' => 'regional_review'])->save();
-                $this->history($request, 'regional_review', $approver, $verifiedAt->copy()->addHours(2), from: 'verified', to: 'regional_review', stage: 'region');
-            }
+            $request->forceFill(['status' => 'under_review'])->save();
 
             return;
         }
@@ -527,6 +543,11 @@ class AccountOpeningDemoSeeder extends Seeder
         }
 
         $requestIds = $requests->pluck('id');
+        // The audit trail is append-only, so the cases of removed demo requests are closed, not deleted.
+        WorkflowInstance::query()->where('subject_type', (new AccountOpeningRequest)->getMorphClass())
+            ->whereIn('subject_id', $requestIds->map(fn ($id) => (string) $id)->all())
+            ->where('status', WorkflowInstance::STATUS_ACTIVE)
+            ->update(['status' => 'cancelled', 'ended_at' => now(), 'assigned_user_id' => null, 'queue_key' => null]);
         DB::table('account_opening_histories')->whereIn('account_opening_request_id', $requestIds)->delete();
         DB::table('account_opening_paper_forms')->whereIn('account_opening_request_id', $requestIds)->delete();
         AccountOpeningRequest::withTrashed()->whereIn('id', $requestIds)->forceDelete();

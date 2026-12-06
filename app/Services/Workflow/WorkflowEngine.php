@@ -371,7 +371,7 @@ final class WorkflowEngine
         }
 
         $this->checkFields($instance, $transition);
-        $this->checkObservations($instance, $transition);
+        $this->checkObservations($instance, $transition, $user);
 
         $from = $instance->stage;
         $to = $transition->to;
@@ -470,7 +470,8 @@ final class WorkflowEngine
         }
     }
 
-    private function checkObservations(WorkflowInstance $instance, WorkflowTransition $transition): void
+    /** Drafts count only for their author: another holder's unsent drafts are invisible to the actor and never reached anyone. */
+    private function checkObservations(WorkflowInstance $instance, WorkflowTransition $transition, ?User $user): void
     {
         $sent = WorkflowObservation::query()->where('instance_id', $instance->id)->where('status', '!=', 'draft');
 
@@ -480,7 +481,7 @@ final class WorkflowEngine
             'none_open' => (clone $sent)->where('status', 'open')->exists()
                 ? throw new WorkflowException('Answer every observation first.') : null,
             'all_closed' => (clone $sent)->where('status', '!=', 'closed')->exists()
-                    || WorkflowObservation::query()->where('instance_id', $instance->id)->where('status', 'draft')->exists()
+                    || ($user !== null && WorkflowObservation::query()->where('instance_id', $instance->id)->where('status', 'draft')->where('raised_by', $user->id)->exists())
                 ? throw new WorkflowException('Close every observation first.') : null,
             default => null,
         };

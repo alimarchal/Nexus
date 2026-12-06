@@ -216,3 +216,14 @@ test('reopen blocks approve again', function (): void {
     $request = AofActors::act($request, $this->officer, 'observe');
     expect($this->workflow->reviewStage($request))->toBe('branch_observation');
 });
+
+test('a draft left by an officer the case was taken from does not block the new holder', function (): void {
+    $request = pickedAtDesk($this);
+    raiseOn($request, $this->officer, 'Draft never sent');
+    $this->workflow->engine()->reassign(caseOf($request), $this->manager, $this->officerTwo, 'On leave');
+    app(AccountOpeningSubject::class)->setRiskCategory($request->fresh(), $this->officerTwo, RiskCategory::query()->where('code', 'LOW')->firstOrFail());
+
+    AofActors::act($request, $this->officerTwo, 'approve');
+
+    expect($this->workflow->reviewStage($request->fresh()))->toBe('manager_confirm');
+});

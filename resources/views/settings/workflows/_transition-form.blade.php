@@ -28,7 +28,7 @@
     <label class="sm:col-span-2"><span class="wf-label">Fields that must be filled (comma separated)</span>
         <input name="requires_fields" maxlength="500" value="{{ $listValue('requires_fields') }}" class="wf-input" placeholder="risk_category.code"></label>
     <label class="sm:col-span-2 lg:col-span-4"><span class="wf-label">Not by whoever did (maker-checker; stage_key:action, comma separated)</span>
-        <input name="exclude_actors" maxlength="500" value="{{ $listValue('exclude_actors') }}" class="wf-input" placeholder="maker:submit, maker_correction:resubmit"></label>
+        <input name="exclude_actors" maxlength="500" value="{{ $listValue('exclude_actors') }}" class="wf-input" placeholder="maker, maker_correction (or stage:action)"></label>
 
     <fieldset class="sm:col-span-2 lg:col-span-4 rounded-md border border-gray-200 bg-white p-2" x-data="wfCondition(@js($condition), @js($fields), @js($operators))" x-init="init()" data-condition-builder>
         <legend class="px-1 text-xs font-bold text-gray-700">Condition (empty = always)</legend>

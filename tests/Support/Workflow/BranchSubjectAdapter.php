@@ -7,6 +7,7 @@ namespace Tests\Support\Workflow;
 use App\Models\User;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowStage;
+use App\Models\WorkflowTransition;
 use App\Services\Workflow\Contracts\WorkflowSubjectAdapter;
 use Illuminate\Database\Eloquent\Model;
 
@@ -61,5 +62,10 @@ class BranchSubjectAdapter implements WorkflowSubjectAdapter
     public function managerPermission(): string
     {
         return 'manage account opening desk';
+    }
+
+    public function allowsAtSystemStage(Model $subject, WorkflowInstance $instance, WorkflowTransition $transition): bool
+    {
+        return true;
     }
 }

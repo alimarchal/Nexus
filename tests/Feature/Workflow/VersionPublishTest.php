@@ -206,3 +206,16 @@ test('publish moves running cases and records version_moved', function (): void 
     $this->engine->pick($atCheck, $this->officer);
     expect($atCheck->fresh()->assigned_user_id)->toBe($this->officer->id)->and($atCheck->fresh()->stage->version_id)->toBe($draft->id);
 });
+
+test('running cases cannot be mapped into a closing or automatic stage', function (): void {
+    $instance = $this->engine->start($this->branch, $this->maker);
+    $this->engine->perform($instance, $this->engine->availableActions($instance, $this->maker)->firstWhere('action', 'submit')->id, $this->maker);
+    $draft = draftOf($this);
+    stageIn($draft, 'check')->delete();
+    addMove($draft, 'maker', 'submit', 'desk');
+    addMove($draft, 'desk', 'decline', 'declined', ['requires_reason' => true]);
+
+    expect(fn () => $this->publisher->publish($draft->fresh(), $this->admin, 'Drop the check', ['check' => 'declined']))
+        ->toThrow(WorkflowException::class, 'Choose where the cases at Check go')
+        ->and($instance->fresh()->version_id)->toBe($this->version->id);
+});

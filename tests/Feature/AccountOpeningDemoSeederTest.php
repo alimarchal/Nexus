@@ -5,6 +5,7 @@ use App\Models\AccountOpeningRequest;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\User;
+use App\Models\WorkflowInstance;
 use Database\Seeders\AccountOpeningDemoSeeder;
 use Database\Seeders\BajkAccountOpeningSeeder;
 
@@ -35,7 +36,7 @@ test('the seeder creates demo requests of both forms and editions in every workf
 
     expect($requests)->toHaveCount(16)
         ->and($requests->every(fn ($request) => str_starts_with($request->request_number, 'DEMO-')))->toBeTrue()
-        ->and($requests->pluck('status')->unique()->sort()->values()->all())->toBe(['approved', 'draft', 'regional_review', 'rejected', 'submitted', 'verified'])
+        ->and($requests->pluck('status')->unique()->sort()->values()->all())->toBe(['approved', 'draft', 'rejected', 'submitted', 'under_review'])
         ->and($requests->pluck('aof_form_type')->unique()->sort()->values()->all())->toBe([AccountOpeningRequest::FORM_ENTITY, AccountOpeningRequest::FORM_INDIVIDUAL])
         ->and($requests->pluck('form_edition')->unique()->sort()->values()->all())->toBe(['new', 'old'])
         ->and($requests->pluck('branch_id')->unique()->count())->toBeGreaterThan(1)
@@ -48,6 +49,13 @@ test('the seeder creates demo requests of both forms and editions in every workf
     }
     expect($requests->where('status', 'approved')->every(fn ($request) => $request->histories->pluck('event')->contains('approved') && $request->isLocked()))->toBeTrue()
         ->and($requests->where('status', 'rejected')->every(fn ($request) => filled($request->rejection_reason)))->toBeTrue();
+
+    $stages = ['draft' => 'maker', 'rejected' => 'maker', 'submitted' => 'branch_check', 'under_review' => 'desk_review', 'approved' => 'completed'];
+    foreach ($requests as $request) {
+        $instance = WorkflowInstance::query()->find($request->workflow_instance_id);
+        expect($instance?->stageKey())->toBe($stages[$request->status])
+            ->and($request->fresh()->status)->toBe($request->status);
+    }
 });
 
 test('a new demo request carries the complete form data', function () {
@@ -93,7 +101,8 @@ test('running the seeder again replaces the demo data and the count can be set',
     $first = AccountOpeningRequest::pluck('request_number')->all();
     seedAccountOpeningDemo(12);
 
-    expect(AccountOpeningRequest::count())->toBe(12)->and(AccountOpeningRequest::pluck('request_number')->all())->toContain(...$first);
+    expect(AccountOpeningRequest::count())->toBe(12)->and(AccountOpeningRequest::pluck('request_number')->all())->toContain(...$first)
+        ->and(WorkflowInstance::query()->where('status', WorkflowInstance::STATUS_ACTIVE)->whereNotIn('subject_id', AccountOpeningRequest::pluck('id')->all())->count())->toBe(0);
 });
 
 test('a count of zero removes the demo data and leaves the real data alone', function () {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\MediaLibrary\HasMedia;
@@ -14,7 +15,7 @@ use Spatie\MediaLibrary\InteractsWithMedia;
  */
 class WorkflowObservationReply extends Model implements HasMedia
 {
-    use InteractsWithMedia;
+    use HasUuids, InteractsWithMedia;
 
     public const COLLECTION = 'attachments';
 

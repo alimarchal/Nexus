@@ -99,9 +99,10 @@ final class VersionPublisher
             $stages = $draft->stages()->get()->keyBy('key');
 
             foreach ($this->removedStagesInUse($draft) as $key => $count) {
-                if (! isset($stageMap[$key]) || ! $stages->has($stageMap[$key])) {
+                $target = $stages->get($stageMap[$key] ?? '');
+                if ($target === null || $target->isTerminal() || $target->isSystem()) {
                     $name = $this->running($draft)->first(fn (WorkflowInstance $instance) => $instance->stage?->key === $key)?->stage?->name ?? $key;
-                    throw new WorkflowException("Choose where the cases at {$name} go: the new version has no such stage ({$count} running).");
+                    throw new WorkflowException("Choose where the cases at {$name} go: the new version has no such stage ({$count} running). Pick a stage where people work, not a closing or automatic one.");
                 }
             }
 
