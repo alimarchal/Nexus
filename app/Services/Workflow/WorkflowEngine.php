@@ -78,6 +78,44 @@ final class WorkflowEngine
         });
     }
 
+    /**
+     * Puts a record that existed before the engine straight into a stage of the published version, with no permission
+     * check (a data migration, not a person's action). The record's creator holds a creator stage, as on start.
+     */
+    public function adopt(Model $subject, string $stageKey, ?User $creator, string $note): WorkflowInstance
+    {
+        $definition = WorkflowDefinition::query()->where('subject_type', $subject->getMorphClass())->first()
+            ?? throw new WorkflowException('No workflow is set up for this kind of record.');
+        $version = $definition->activeVersion
+            ?? throw new WorkflowException("The {$definition->name} workflow has no published version.");
+        $stage = $version->stage($stageKey)
+            ?? throw new WorkflowException("The {$definition->name} workflow has no stage \"{$stageKey}\".");
+
+        return DB::transaction(function () use ($subject, $creator, $definition, $version, $stage, $note): WorkflowInstance {
+            $instance = new WorkflowInstance([
+                'subject_type' => $subject->getMorphClass(),
+                'subject_id' => (string) $subject->getKey(),
+                'definition_id' => $definition->id,
+                'version_id' => $version->id,
+                'current_stage_id' => $stage->id,
+                'status' => WorkflowInstance::STATUS_ACTIVE,
+                'flags' => ['creator_id' => $creator?->id],
+            ]);
+            $instance->setRelation('subject', $subject);
+            $instance->forceFill(['started_at' => $subject->getAttribute('created_at') ?? now()])->save();
+            $this->enter($instance, $stage);
+            $instance->save();
+
+            $this->record($instance, 'started', null, ['to_stage_key' => $stage->key, 'note' => $note]);
+            if ($creator !== null) {
+                $this->involve($instance, $creator, 'acted');
+            }
+            $this->adapter($instance)->onEnterStage($subject, $instance, $stage, null);
+
+            return $instance->fresh();
+        });
+    }
+
     public function instanceFor(Model $subject): ?WorkflowInstance
     {
         return WorkflowInstance::query()
