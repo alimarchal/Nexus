@@ -24,6 +24,7 @@ use App\Http\Controllers\ComplaintStatusTypeController;
 use App\Http\Controllers\CoreBankingSettingsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DatabaseExportController;
+use App\Http\Controllers\DesignationController;
 use App\Http\Controllers\DistrictController;
 use App\Http\Controllers\DownloadController;
 use App\Http\Controllers\EmployeeResourceController;
@@ -37,10 +38,12 @@ use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RegionController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\RiskCategoryController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserModuleController;
+use App\Http\Controllers\WorkflowSettingsController;
 use App\Support\AksicReports;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
@@ -66,6 +69,23 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::post('/tokens', [CoreBankingSettingsController::class, 'issueToken'])->name('tokens.store');
         Route::delete('/tokens/{token}', [CoreBankingSettingsController::class, 'revokeToken'])->whereNumber('token')->name('tokens.destroy');
     });
+    // Workflows (draft, edit, check, publish), risk categories and designations.
+    Route::prefix('settings/workflows')->name('settings.workflows.')->group(function () {
+        Route::get('/', [WorkflowSettingsController::class, 'index'])->name('index');
+        Route::post('/{definition}/draft', [WorkflowSettingsController::class, 'draft'])->name('draft');
+        Route::get('/versions/{version}', [WorkflowSettingsController::class, 'show'])->name('show');
+        Route::delete('/versions/{version}', [WorkflowSettingsController::class, 'destroyDraft'])->name('draft.destroy');
+        Route::post('/versions/{version}/stages', [WorkflowSettingsController::class, 'storeStage'])->name('stages.store');
+        Route::put('/versions/{version}/stages/{stage}', [WorkflowSettingsController::class, 'updateStage'])->name('stages.update');
+        Route::delete('/versions/{version}/stages/{stage}', [WorkflowSettingsController::class, 'destroyStage'])->name('stages.destroy');
+        Route::post('/versions/{version}/transitions', [WorkflowSettingsController::class, 'storeTransition'])->name('transitions.store');
+        Route::put('/versions/{version}/transitions/{transition}', [WorkflowSettingsController::class, 'updateTransition'])->name('transitions.update');
+        Route::delete('/versions/{version}/transitions/{transition}', [WorkflowSettingsController::class, 'destroyTransition'])->name('transitions.destroy');
+        Route::post('/versions/{version}/validate', [WorkflowSettingsController::class, 'check'])->name('validate');
+        Route::post('/versions/{version}/publish', [WorkflowSettingsController::class, 'publish'])->name('publish');
+    });
+    Route::resource('/settings/risk-categories', RiskCategoryController::class)->only(['index', 'store', 'update', 'destroy'])->names('settings.risk-categories');
+    Route::resource('/settings/designations', DesignationController::class)->only(['index', 'store', 'update', 'destroy'])->names('settings.designations');
     Route::prefix('settings/database')->name('settings.database.')->group(function () {
         Route::get('/', [DatabaseExportController::class, 'index'])->name('index');
         Route::post('/exports', [DatabaseExportController::class, 'store'])->middleware('throttle:6,1')->name('store');

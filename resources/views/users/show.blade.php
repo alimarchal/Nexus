@@ -175,6 +175,7 @@
                     <header class="uf-card-head"><h2 class="uf-card-title">Profile</h2></header>
                     <dl class="us-list" style="padding: 6px 20px 12px">
                         <div><dt>Email</dt><dd>{{ $user->email }}</dd></div>
+                        <div><dt>Designation</dt><dd>{{ $user->designation?->name ?? '—' }}</dd></div>
                         <div><dt>{{ $office[0] ?? 'Office' }}</dt><dd>{{ $office[1] ?? '—' }}</dd></div>
                         <div><dt>Status</dt><dd>{{ $user->is_active === 'Yes' ? 'Active' : 'Suspended' }}</dd></div>
                         <div><dt>Super admin</dt><dd>{{ $isSuper ? 'Yes' : 'No' }}</dd></div>
@@ -191,6 +192,30 @@
                             <li class="ak-muted">No activity recorded yet.</li>
                         @endforelse
                     </ul>
+                </section>
+
+                <section class="uf-card" aria-label="Profile change log" id="profile-changes">
+                    <header class="uf-card-head"><h2 class="uf-card-title">Profile change log</h2></header>
+                    <div style="padding: 6px 20px 12px; overflow-x: auto">
+                        @if ($profileChanges->isEmpty())
+                            <p class="ak-muted">No change to the name, email, designation, office or roles yet.</p>
+                        @else
+                            <table class="min-w-full text-sm">
+                                <thead><tr class="text-left text-xs uppercase tracking-wide text-gray-500 border-b"><th class="py-1 pe-2">When</th><th class="py-1 pe-2">Field</th><th class="py-1 pe-2">Before</th><th class="py-1 pe-2">After</th><th class="py-1">By</th></tr></thead>
+                                <tbody>
+                                    @foreach ($profileChanges as $change)
+                                        <tr class="border-b border-gray-100 align-top" data-profile-change="{{ $change['field'] }}">
+                                            <td class="py-1 pe-2 whitespace-nowrap">{{ $change['at']?->format('d M Y H:i') }}</td>
+                                            <td class="py-1 pe-2 font-semibold">{{ $change['label'] }}</td>
+                                            <td class="py-1 pe-2 text-red-800 break-words">{{ $change['old'] ?? '—' }}</td>
+                                            <td class="py-1 pe-2 text-green-800 break-words">{{ $change['new'] ?? '—' }}</td>
+                                            <td class="py-1">{{ $change['by'] ?? 'System' }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        @endif
+                    </div>
                 </section>
             </div>
         </div>

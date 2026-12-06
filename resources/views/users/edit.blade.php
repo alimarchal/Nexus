@@ -127,6 +127,17 @@
                                 <input id="email" type="email" name="email" value="{{ old('email', $user->email) }}" required class="{{ $control }}">
                                 @error('email') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                             </div>
+                            <div>
+                                <label for="designation_id" class="{{ $lbl }}">Designation</label>
+                                <select id="designation_id" name="designation_id" class="{{ $control }}">
+                                    <option value="">—</option>
+                                    @foreach (\App\Models\Designation::query()->where(fn ($q) => $q->where('is_active', true)->orWhere('id', $user->designation_id))->orderBy('name')->get() as $designation)
+                                        <option value="{{ $designation->id }}" @selected((string) old('designation_id', $user->designation_id) === (string) $designation->id)>{{ $designation->name }}</option>
+                                    @endforeach
+                                </select>
+                                <p class="{{ $hint }}">Shown with the user's name on every audit entry (Settings &rsaquo; Designations).</p>
+                                @error('designation_id') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                            </div>
                             <div x-data="{ show: false }">
                                 <label for="password" class="{{ $lbl }}">{{ $isCreate ? 'Password' : 'New password' }} @if ($isCreate)<span class="text-red-600">*</span>@endif</label>
                                 <div class="relative">

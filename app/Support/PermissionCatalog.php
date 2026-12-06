@@ -27,7 +27,7 @@ final class PermissionCatalog
         'access' => [
             'label' => 'Users & access',
             'hint' => 'Who can sign in, their roles and what they can open.',
-            'subjects' => ['users', 'roles', 'permissions', 'managers'],
+            'subjects' => ['users', 'roles', 'permissions', 'managers', 'designations'],
         ],
         'account-opening' => [
             'label' => 'Account opening (AOF)',
