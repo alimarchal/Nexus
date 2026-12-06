@@ -34,7 +34,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('edit account openings') ?? false;
+        return $this->user()?->can('make account openings') ?? false;
     }
 
     /**

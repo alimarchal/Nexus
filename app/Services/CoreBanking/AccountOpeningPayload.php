@@ -54,7 +54,7 @@ class AccountOpeningPayload
      */
     public function build(AccountOpeningRequest $request, bool $inlineAttachments = true): array
     {
-        $request->loadMissing(['branch.region', 'creator', 'submitter', 'verifier', 'approver', 'customer', 'account']);
+        $request->loadMissing(['branch.region', 'creator', 'submitter', 'verifier', 'approver', 'customer', 'account', 'riskCategory']);
         [$records, $customerIds] = $this->collect($request);
 
         $document = [
@@ -88,7 +88,7 @@ class AccountOpeningPayload
      */
     private function stableRecords(array $records): array
     {
-        unset($records['account_opening_histories'], $records['account_opening_comments'], $records['account_opening_referrals'], $records['account_opening_cbs_transmissions']);
+        unset($records['account_opening_histories'], $records['workflow_events'], $records['account_opening_comments'], $records['account_opening_referrals'], $records['account_opening_cbs_transmissions']);
         $volatile = array_flip(['updated_at', 'cbs_status', 'cbs_reference', 'cbs_pushed_at', 'cbs_attempts', 'cbs_last_error', 'print_count', 'last_printed_at', 'last_printed_by']);
         foreach ($records['account_opening_requests'] ?? [] as $i => $row) {
             $records['account_opening_requests'][$i] = array_diff_key($row, $volatile);
@@ -152,6 +152,10 @@ class AccountOpeningPayload
         }
         if ($request->customer_id) {
             $add('customers', $this->fetch('customers', 'id', [$request->customer_id]));
+        }
+        // The audit trail of the workflow case: the case points at the request by morph, not by a foreign key.
+        if ($request->workflow_instance_id) {
+            $add('workflow_events', $this->fetch('workflow_events', 'instance_id', [$request->workflow_instance_id]));
         }
 
         while ($queue) {
@@ -420,6 +424,7 @@ class AccountOpeningPayload
                 'approved_by' => $person($request->approver, $request->approved_at),
                 'locked_at' => $request->locked_at?->toIso8601String(),
                 'return_count' => (int) $request->return_count,
+                'risk_category' => $request->riskCategory?->code,
             ],
         ];
     }

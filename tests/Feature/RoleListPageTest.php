@@ -29,12 +29,12 @@ test('the roles list counts roles, permissions, users with roles and unused role
 });
 
 test('the unused roles card filters to roles nobody has', function () {
-    $used = Role::create(['name' => 'branch-checker']);
+    $used = Role::create(['name' => 'vault-custodian']);
     Role::create(['name' => 'spare-role']);
     User::factory()->create()->assignRole($used);
 
     $this->actingAs($this->admin)->get(route('roles.index', ['filter' => ['users' => 'none']]))
-        ->assertSee('Spare Role')->assertDontSee('Branch Checker')->assertSee('Remove filter Users', false);
+        ->assertSee('Spare Role')->assertDontSee('Vault Custodian')->assertSee('Remove filter Users', false);
 });
 
 test('the search box finds a role and shows a removable chip', function () {

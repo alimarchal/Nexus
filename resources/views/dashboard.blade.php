@@ -264,6 +264,7 @@
                     <div class="db-links">
                         {{-- "New request" lives on the Open requests page only, so it is not duplicated here. --}}
                         <a href="{{ route('account-openings.index') }}" class="ak-btn ak-btn-outline">Open requests</a>
+                        <a href="{{ route('account-openings.inbox') }}" class="ak-btn ak-btn-outline">My work</a>
                         <a href="{{ route('account-openings.analytics', 'new') }}" class="ak-btn ak-btn-outline">New form analytics</a>
                         <a href="{{ route('account-openings.analytics', 'old') }}" class="ak-btn ak-btn-outline">Old form analytics</a>
                     </div>
@@ -309,7 +310,7 @@
                         <div class="db-empty">
                             <b>No account opening requests yet</b>
                             <span>Requests for {{ $accountOpenings['label'] }} will show here with monthly, status and product charts.</span>
-                            @can('create account openings')
+                            @can('make account openings')
                                 <a href="{{ route('account-openings.create') }}" class="ak-btn ak-btn-primary mt-2">＋ Start the first request</a>
                             @endcan
                         </div>

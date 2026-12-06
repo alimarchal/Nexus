@@ -15,18 +15,14 @@
 </section>
 
 <section data-topic="desk" id="desk">
-    <h2>آپریشنز ڈیسک: قطاریں اور بھیجنا</h2>
-    <p>ڈویژنل ہیڈ آپریشنز (اجازت: <span class="en">view account opening operations desk</span>) یہاں منظور شدہ فارم دیکھتا ہے۔ پانچ قطاریں:</p>
-    <table>
-        <tr><th>قطار</th><th>مطلب</th></tr>
-        <tr><td><span class="en">Ready to send</span></td><td>منظور، ابھی نہیں بھیجا گیا</td></tr>
-        <tr><td><span class="en">On hold</span></td><td>کسی ڈویژن کو رائے کے لیے ریفر ہے؛ واپسی تک بھیجا نہیں جا سکتا</td></tr>
-        <tr><td><span class="en">Failed</span></td><td>بھیجا مگر غلطی آئی؛ غلطی نظر آتی ہے، دوبارہ بھیجیں</td></tr>
-        <tr><td><span class="en">Sent</span></td><td>بھیج دیا، تصدیق کا انتظار</td></tr>
-        <tr><td><span class="en">Accepted</span></td><td>کور بینکنگ نے قبول کیا، ریفرنس نمبر ملا</td></tr>
-    </table>
-    <p>فلٹر: فارم (نیا / پرانا)، ریجن، برانچ، تلاش اور منظوری کی تاریخ۔ خانوں پر نشان لگا کر <span class="en">Send selected</span> سے ایک وقت میں زیادہ سے زیادہ ۵۰ فارم بھیجیں؛ ہر فارم اپنے سسٹم کو جاتا ہے اور اس کی ٹائم لائن میں لکھا جاتا ہے۔</p>
-    <div class="warn">بھیجنے سے پہلے فارم کو کمپلائنس یا کسی اور ڈویژن کو رائے کے لیے بھیجنا ہو تو فارم کھول کر <span class="en">Refer for comments</span> دبائیں (دیکھیں: ریفرل گائیڈ)۔</div>
+    <h2>ڈیسک بورڈ: کور بینکنگ پر رکے کیس</h2>
+    <p>کیس کور بینکنگ کو صرف ڈیسک مینیجر کی تصدیق (<span class="en">Confirm and push to core banking</span>) سے جاتا ہے۔ ڈیسک بورڈ (<span class="en">Desk board</span>، اجازت: <span class="en">manage account opening desk</span>) پر:</p>
+    <ul>
+        <li>ہر ریجن اور مرحلے پر کیسوں کی گنتی، اور ہر افسر کا بوجھ۔</li>
+        <li><b>کور بینکنگ پر رکے کیس:</b> جو بھیجے گئے مگر قبول نہیں ہوئے۔ غلطی نظر آتی ہے؛ خانوں پر نشان لگا کر دوبارہ بھیجیں (اجازت: <span class="en">push account openings to core banking</span>)۔ ہر فارم اپنے سسٹم (نیا یا پرانا) کو جاتا ہے اور اس کی ٹائم لائن میں لکھا جاتا ہے۔</li>
+        <li>قبول ہو تو ریفرنس نمبر محفوظ اور کیس <span class="badge b-green">Completed</span>۔</li>
+    </ul>
+    <p>تفصیل: <a href="{{ route('help.show', 'account-opening-workflow') }}" target="_blank" rel="noopener">ورکفلو گائیڈ</a>۔</p>
     {!! $shot('desk', 'آپریشنز ڈیسک') !!}
 </section>
 

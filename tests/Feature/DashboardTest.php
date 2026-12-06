@@ -256,10 +256,10 @@ test('a dashboard page and its tab need that dashboard permission', function ():
 });
 
 test('the account opening dashboard links to open requests without a duplicate new request button', function (): void {
-    Permission::firstOrCreate(['name' => 'create account openings']);
+    Permission::firstOrCreate(['name' => 'make account openings']);
     $user = User::factory()->create(['branch_id' => $this->own->id]);
     $user->assignRole('branch');
-    $user->givePermissionTo('create account openings');
+    $user->givePermissionTo('make account openings');
 
     $this->actingAs($user)->get(route('dashboard.section', 'account-opening'))->assertOk()
         ->assertSee('href="'.route('account-openings.index').'"', false)

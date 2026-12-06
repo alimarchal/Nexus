@@ -3,8 +3,11 @@
 use App\Http\Controllers\AccountOpeningAnalyticsController;
 use App\Http\Controllers\AccountOpeningController;
 use App\Http\Controllers\AccountOpeningCoreBankingController;
-use App\Http\Controllers\AccountOpeningOperationsDeskController;
+use App\Http\Controllers\AccountOpeningDeskBoardController;
+use App\Http\Controllers\AccountOpeningInboxController;
+use App\Http\Controllers\AccountOpeningObservationController;
 use App\Http\Controllers\AccountOpeningReviewController;
+use App\Http\Controllers\AccountOpeningWorkflowActionController;
 use App\Http\Controllers\AksicApplicationController;
 use App\Http\Controllers\AksicBudgetController;
 use App\Http\Controllers\AksicClaimController;
@@ -21,6 +24,7 @@ use App\Http\Controllers\ComplaintStatusTypeController;
 use App\Http\Controllers\CoreBankingSettingsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DatabaseExportController;
+use App\Http\Controllers\DesignationController;
 use App\Http\Controllers\DistrictController;
 use App\Http\Controllers\DownloadController;
 use App\Http\Controllers\EmployeeResourceController;
@@ -34,10 +38,12 @@ use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RegionController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\RiskCategoryController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserModuleController;
+use App\Http\Controllers\WorkflowSettingsController;
 use App\Support\AksicReports;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
@@ -63,6 +69,23 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::post('/tokens', [CoreBankingSettingsController::class, 'issueToken'])->name('tokens.store');
         Route::delete('/tokens/{token}', [CoreBankingSettingsController::class, 'revokeToken'])->whereNumber('token')->name('tokens.destroy');
     });
+    // Workflows (draft, edit, check, publish), risk categories and designations.
+    Route::prefix('settings/workflows')->name('settings.workflows.')->group(function () {
+        Route::get('/', [WorkflowSettingsController::class, 'index'])->name('index');
+        Route::post('/{definition}/draft', [WorkflowSettingsController::class, 'draft'])->name('draft');
+        Route::get('/versions/{version}', [WorkflowSettingsController::class, 'show'])->name('show');
+        Route::delete('/versions/{version}', [WorkflowSettingsController::class, 'destroyDraft'])->name('draft.destroy');
+        Route::post('/versions/{version}/stages', [WorkflowSettingsController::class, 'storeStage'])->name('stages.store');
+        Route::put('/versions/{version}/stages/{stage}', [WorkflowSettingsController::class, 'updateStage'])->name('stages.update');
+        Route::delete('/versions/{version}/stages/{stage}', [WorkflowSettingsController::class, 'destroyStage'])->name('stages.destroy');
+        Route::post('/versions/{version}/transitions', [WorkflowSettingsController::class, 'storeTransition'])->name('transitions.store');
+        Route::put('/versions/{version}/transitions/{transition}', [WorkflowSettingsController::class, 'updateTransition'])->name('transitions.update');
+        Route::delete('/versions/{version}/transitions/{transition}', [WorkflowSettingsController::class, 'destroyTransition'])->name('transitions.destroy');
+        Route::post('/versions/{version}/validate', [WorkflowSettingsController::class, 'check'])->name('validate');
+        Route::post('/versions/{version}/publish', [WorkflowSettingsController::class, 'publish'])->name('publish');
+    });
+    Route::resource('/settings/risk-categories', RiskCategoryController::class)->only(['index', 'store', 'update', 'destroy'])->names('settings.risk-categories');
+    Route::resource('/settings/designations', DesignationController::class)->only(['index', 'store', 'update', 'destroy'])->names('settings.designations');
     Route::prefix('settings/database')->name('settings.database.')->group(function () {
         Route::get('/', [DatabaseExportController::class, 'index'])->name('index');
         Route::post('/exports', [DatabaseExportController::class, 'store'])->middleware('throttle:6,1')->name('store');
@@ -183,8 +206,13 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::post('/', [AccountOpeningController::class, 'store'])->name('store');
         Route::get('/customers/search', [AccountOpeningController::class, 'searchCustomers'])->name('customers.search');
         Route::get('/analytics/{edition?}', AccountOpeningAnalyticsController::class)->whereIn('edition', ['new', 'old'])->name('analytics');
-        Route::get('/operations-desk', [AccountOpeningOperationsDeskController::class, 'index'])->name('desk');
-        Route::post('/operations-desk/push', [AccountOpeningOperationsDeskController::class, 'pushMany'])->name('desk.push');
+        Route::get('/inbox', [AccountOpeningInboxController::class, 'index'])->name('inbox');
+        Route::get('/desk', [AccountOpeningDeskBoardController::class, 'board'])->name('desk.board');
+        Route::post('/desk/reassign', [AccountOpeningDeskBoardController::class, 'reassign'])->name('desk.reassign');
+        Route::post('/desk/push', [AccountOpeningDeskBoardController::class, 'push'])->name('desk.push');
+        Route::get('/desk/members', [AccountOpeningDeskBoardController::class, 'members'])->name('desk.members');
+        Route::post('/desk/members', [AccountOpeningDeskBoardController::class, 'storeMember'])->name('desk.members.store');
+        Route::post('/desk/members/{member}/toggle', [AccountOpeningDeskBoardController::class, 'toggleMember'])->name('desk.members.toggle');
         Route::get('/reviews', [AccountOpeningReviewController::class, 'inbox'])->name('reviews.inbox');
         Route::get('/{accountOpeningRequest}', [AccountOpeningController::class, 'show'])->name('show');
         Route::get('/{accountOpeningRequest}/print', [AccountOpeningController::class, 'print'])->name('print');
@@ -196,10 +224,20 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::get('/{accountOpeningRequest}/steps/{step}', [AccountOpeningController::class, 'editStep'])->name('steps.edit');
         Route::put('/{accountOpeningRequest}/steps/{step}', [AccountOpeningController::class, 'updateStep'])->name('steps.update');
         Route::post('/{accountOpeningRequest}/submit', [AccountOpeningController::class, 'submit'])->name('submit');
-        Route::post('/{accountOpeningRequest}/verify', [AccountOpeningController::class, 'verify'])->name('verify');
-        Route::post('/{accountOpeningRequest}/approve', [AccountOpeningController::class, 'approve'])->name('approve');
-        Route::post('/{accountOpeningRequest}/reject', [AccountOpeningController::class, 'reject'])->name('reject');
-        Route::post('/{accountOpeningRequest}/unlock', [AccountOpeningController::class, 'unlock'])->name('unlock');
+        // Workflow (Settings > Workflows): pick, reassign, risk category, any action of the current stage, reopen.
+        Route::post('/{accountOpeningRequest}/workflow/pick', [AccountOpeningWorkflowActionController::class, 'pick'])->name('workflow.pick');
+        Route::post('/{accountOpeningRequest}/workflow/reassign', [AccountOpeningWorkflowActionController::class, 'reassign'])->name('workflow.reassign');
+        Route::post('/{accountOpeningRequest}/workflow/risk-category', [AccountOpeningWorkflowActionController::class, 'riskCategory'])->name('workflow.risk-category');
+        Route::post('/{accountOpeningRequest}/workflow/{transition}', [AccountOpeningWorkflowActionController::class, 'perform'])->whereNumber('transition')->name('workflow.perform');
+        Route::post('/{accountOpeningRequest}/reopen', [AccountOpeningWorkflowActionController::class, 'reopen'])->name('reopen');
+        // Field observations: raised at the desk / Compliance / desk manager, answered by the branch, closed or reopened.
+        Route::post('/{accountOpeningRequest}/observations', [AccountOpeningObservationController::class, 'store'])->name('observations.store');
+        Route::put('/{accountOpeningRequest}/observations/{observation}', [AccountOpeningObservationController::class, 'update'])->whereNumber('observation')->name('observations.update');
+        Route::delete('/{accountOpeningRequest}/observations/{observation}', [AccountOpeningObservationController::class, 'destroy'])->whereNumber('observation')->name('observations.destroy');
+        Route::post('/{accountOpeningRequest}/observations/{observation}/reply', [AccountOpeningObservationController::class, 'reply'])->whereNumber('observation')->name('observations.reply');
+        Route::post('/{accountOpeningRequest}/observations/{observation}/close', [AccountOpeningObservationController::class, 'close'])->whereNumber('observation')->name('observations.close');
+        Route::post('/{accountOpeningRequest}/observations/{observation}/reopen', [AccountOpeningObservationController::class, 'reopen'])->whereNumber('observation')->name('observations.reopen');
+        Route::get('/{accountOpeningRequest}/observations/attachments/{media}', [AccountOpeningObservationController::class, 'attachment'])->whereNumber('media')->name('observations.attachment');
         Route::post('/{accountOpeningRequest}/core-banking', [AccountOpeningCoreBankingController::class, 'push'])->name('core-banking.push');
         Route::get('/{accountOpeningRequest}/core-banking/payload', [AccountOpeningCoreBankingController::class, 'payload'])->name('core-banking.payload');
         // Review referrals (send to Compliance / Risk ...) and field-level comments.

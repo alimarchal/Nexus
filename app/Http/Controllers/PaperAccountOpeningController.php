@@ -26,7 +26,7 @@ class PaperAccountOpeningController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('role_or_permission:edit account openings', only: ['edit', 'update']),
+            new Middleware('role_or_permission:make account openings', only: ['edit', 'update']),
         ];
     }
 
@@ -131,7 +131,7 @@ class PaperAccountOpeningController extends Controller implements HasMiddleware
     private function blockedFromEditing(AccountOpeningRequest $accountOpeningRequest): ?RedirectResponse
     {
         try {
-            $this->workflow->assertEditable($accountOpeningRequest);
+            $this->workflow->assertEditable($accountOpeningRequest, auth()->user());
         } catch (AccountOpeningWorkflowException $exception) {
             return redirect()->route('account-openings.show', $accountOpeningRequest)->with('error', $exception->getMessage());
         }

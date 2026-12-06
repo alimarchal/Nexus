@@ -3,14 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\Designation;
 use App\Models\Division;
 use App\Models\HeadOffice;
 use App\Models\Region;
 use App\Models\User;
+use App\Models\UserProfileChange;
+use App\Observers\UserProfileObserver;
 use App\Support\PermissionCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Spatie\Activitylog\Models\Activity;
@@ -114,7 +118,7 @@ class UserController extends Controller implements HasMiddleware
      */
     public function show(User $user)
     {
-        $user->load(['branch', 'region', 'division', 'headOffice', 'roles.permissions', 'permissions']);
+        $user->load(['branch', 'region', 'division', 'headOffice', 'designation', 'roles.permissions', 'permissions']);
 
         // permission id => where it comes from (extra and / or role names)
         $grants = [];
@@ -144,6 +148,39 @@ class UserController extends Controller implements HasMiddleware
             'modules' => PermissionCatalog::build(Permission::all()),
             'grants' => $grants,
             'activity' => $activity,
+            'profileChanges' => $this->profileChanges($user),
+        ]);
+    }
+
+    /**
+     * The user's profile change log, newest first, with ids shown as names (designation, branch, region, division).
+     *
+     * @return Collection<int, array{field: string, label: string, old: ?string, new: ?string, by: ?string, at: mixed}>
+     */
+    private function profileChanges(User $user): Collection
+    {
+        $changes = UserProfileChange::query()->where('user_id', $user->id)->latest('id')->limit(100)->get();
+        $lookups = [
+            'designation_id' => [Designation::class, 'Designation'],
+            'branch_id' => [Branch::class, 'Branch'],
+            'region_id' => [Region::class, 'Region'],
+            'division_id' => [Division::class, 'Division'],
+        ];
+        $names = [];
+        foreach ($lookups as $field => [$model, $label]) {
+            $ids = $changes->where('field', $field)->flatMap(fn ($change) => [$change->old_value, $change->new_value])->filter()->unique();
+            $names[$field] = $ids->isEmpty() ? [] : $model::query()->whereKey($ids)->pluck('name', 'id')->all();
+        }
+        $labels = ['name' => 'Name', 'email' => 'Email', 'roles' => 'Roles'] + array_map(fn ($lookup) => $lookup[1], $lookups);
+        $show = fn (string $field, ?string $value) => $value === null ? null : ($names[$field][$value] ?? $value);
+
+        return $changes->map(fn (UserProfileChange $change) => [
+            'field' => $change->field,
+            'label' => $labels[$change->field] ?? $change->field,
+            'old' => $show($change->field, $change->old_value),
+            'new' => $show($change->field, $change->new_value),
+            'by' => $change->changed_by_name,
+            'at' => $change->created_at,
         ]);
     }
 
@@ -218,6 +255,7 @@ class UserController extends Controller implements HasMiddleware
             'region_id' => 'nullable|exists:regions,id',
             'division_id' => 'nullable|exists:divisions,id',
             'head_office_id' => 'nullable|exists:head_offices,id',
+            'designation_id' => 'nullable|exists:designations,id',
             'is_president_office' => 'nullable|boolean',
             'is_super_admin' => 'required|in:Yes,No',
             'is_active' => 'required|in:Yes,No',
@@ -236,6 +274,7 @@ class UserController extends Controller implements HasMiddleware
             'region_id' => $request->region_id,
             'division_id' => $request->division_id,
             'head_office_id' => $request->head_office_id,
+            'designation_id' => $request->designation_id,
             'is_president_office' => $request->boolean('is_president_office'),
             'password' => Hash::make($request->password),
             'is_super_admin' => $request->is_super_admin,
@@ -298,6 +337,7 @@ class UserController extends Controller implements HasMiddleware
             'region_id' => 'nullable|exists:regions,id',
             'division_id' => 'nullable|exists:divisions,id',
             'head_office_id' => 'nullable|exists:head_offices,id',
+            'designation_id' => 'nullable|exists:designations,id',
             'is_president_office' => 'nullable|boolean',
             'is_super_admin' => 'required|in:Yes,No',
             'is_active' => 'required|in:Yes,No',
@@ -316,6 +356,7 @@ class UserController extends Controller implements HasMiddleware
             'region_id' => $request->region_id,
             'division_id' => $request->division_id,
             'head_office_id' => $request->head_office_id,
+            'designation_id' => $request->designation_id,
             'is_president_office' => $request->boolean('is_president_office'),
             'is_super_admin' => $request->is_super_admin,
             'is_active' => $request->is_active,
@@ -326,6 +367,7 @@ class UserController extends Controller implements HasMiddleware
             $updateData['password'] = Hash::make($request->password);
         }
 
+        $rolesBefore = $user->getRoleNames()->all();
         $user->update($updateData);
 
         // Sync roles (IDs -> names) if provided, otherwise clear all roles
@@ -337,6 +379,7 @@ class UserController extends Controller implements HasMiddleware
             // Explicitly clear roles if roles key omitted? Keep existing behavior (clear) by passing empty array
             $user->syncRoles([]);
         }
+        UserProfileObserver::logRoles($user, $rolesBefore, $user->getRoleNames()->all(), $request->user());
 
         // Sync individual permissions (IDs -> names) if provided, otherwise clear all permissions
         if ($request->has('permissions')) {

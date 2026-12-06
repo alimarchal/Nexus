@@ -1,11 +1,12 @@
 <?php
 
-use App\Models\AccountOpeningHistory;
 use App\Models\AccountOpeningRequest;
 use App\Models\AccountPurpose;
 use App\Models\Branch;
 use App\Models\IncomeSource;
 use App\Models\User;
+use App\Models\WorkflowEvent;
+use App\Services\AccountOpeningWorkflow;
 use App\Services\CoreBanking\AccountOpeningPayload;
 use App\Services\CoreBanking\CoreBankingSandbox;
 use Database\Seeders\BajkAccountOpeningSeeder;
@@ -14,29 +15,31 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\AofActors;
 
 beforeEach(function () {
-    config(['account_opening.regional_approval.enabled' => false, 'core_banking.editions.new.endpoint' => null, 'core_banking.editions.old.endpoint' => null, 'core_banking.sandbox.enabled' => true, 'core_banking.sandbox.token' => null]);
+    config(['core_banking.editions.new.endpoint' => null, 'core_banking.editions.old.endpoint' => null, 'core_banking.sandbox.enabled' => true, 'core_banking.sandbox.token' => null]);
 
     Storage::fake('public');
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(BajkAccountOpeningSeeder::class);
 
-    $this->branch = Branch::factory()->create();
-    $this->maker = User::factory()->create(['branch_id' => $this->branch->id]);
-    $this->maker->assignRole('branch');
-    $this->checker = User::factory()->create();
-    $this->checker->assignRole('head-office');
+    AofActors::create($this);
 });
 
-/** A complete request, submitted by the maker and approved (and locked) by the checker. */
+/**
+ * A complete request taken through the route to the core banking stage while core banking is not reachable: approved,
+ * locked and waiting to be sent.
+ */
 function approvedAof(mixed $test): AccountOpeningRequest
 {
-    $request = completeAof($test, $test->maker);
-    submitAs($test, $test->maker, $request);
-    actAs($test, $test->checker)->post(route('account-openings.approve', $request))->assertSessionHasNoErrors();
+    config(['core_banking.sandbox.enabled' => false]);
+    $request = AofActors::pushed($test, completeAof($test, $test->maker));
+    config(['core_banking.sandbox.enabled' => true]);
 
-    return $request->fresh();
+    expect($request->status)->toBe('approved')->and($request->cbs_status)->toBe('pending');
+
+    return $request;
 }
 
 /** Route pushes to the sandbox receiver (what the sandbox HTTP endpoint runs). */
@@ -59,14 +62,16 @@ test('the document carries every sub-table, the references and every attachment 
         ->and(app(AccountOpeningPayload::class)->verifyChecksum($document))->toBeTrue()
         ->and($document['roots']['customer_ids'][0])->toBe($request->customer_id)
         ->and(array_keys($document['records']))->toContain(
-            'account_opening_requests', 'account_opening_histories', 'accounts', 'account_holders', 'customers',
+            'account_opening_requests', 'workflow_events', 'accounts', 'account_holders', 'customers',
             'customer_individuals', 'customer_identifications', 'customer_addresses', 'customer_contacts', 'customer_due_diligences',
         )
         ->and(collect($document['records']['customers'])->pluck('id')->all())->toBe([$request->customer_id])
         ->and(collect($document['records']['account_opening_requests'])->pluck('id')->all())->toBe([$request->id])
         ->and(collect($document['records'])->flatten(1)->pluck('customer_id')->filter()->unique()->all())->not->toContain($other->customer_id)
         ->and($document['references'])->toHaveKeys(['genders', 'currencies', 'account_products', 'branches'])
-        ->and($document['request']['workflow']['approved_by']['name'])->toBe($this->checker->name)
+        ->and($document['request']['workflow']['approved_by']['name'])->toBe($this->manager->name)
+        ->and($document['request']['workflow']['risk_category'])->toBe('LOW')
+        ->and(collect($document['records']['workflow_events'])->pluck('action')->filter()->values()->all())->toBe(['submit', 'approve', 'approve', 'push_core_banking'])
         ->and(collect($document['records']['cdd_income_source'] ?? [])->pluck('income_source_id')->all())->toBe([IncomeSource::code('SALARIED')->value('id')])
         ->and(collect($document['records']['cdd_account_purpose'] ?? [])->pluck('account_purpose_id')->all())->toBe([AccountPurpose::code('SAVING')->value('id')]);
 
@@ -82,7 +87,7 @@ test('an approved request is sent to the sandbox, accepted, logged and not sent 
     fakeSandbox();
     $request = approvedAof($this);
 
-    actAs($this, $this->checker)->post(route('account-openings.core-banking.push', $request))->assertSessionHas('success');
+    actAs($this, $this->manager)->post(route('account-openings.core-banking.push', $request))->assertSessionHas('success');
 
     $request->refresh();
     expect($request->cbs_status)->toBe('acknowledged')
@@ -90,16 +95,17 @@ test('an approved request is sent to the sandbox, accepted, logged and not sent 
         ->and($request->cbs_attempts)->toBe(1)
         ->and($request->cbsTransmissions()->count())->toBe(1)
         ->and($request->cbsTransmissions()->first()->attachments)->toBeGreaterThan(0)
-        ->and(AccountOpeningHistory::where('account_opening_request_id', $request->id)->where('event', 'cbs_acknowledged')->exists())->toBeTrue();
+        ->and(WorkflowEvent::where('instance_id', $request->workflow_instance_id)->where('event', 'cbs_acknowledged')->exists())->toBeTrue()
+        ->and(app(AccountOpeningWorkflow::class)->reviewStage($request))->toBe('completed');
 
     Http::assertSent(fn (HttpRequest $sent) => $sent->hasHeader('Idempotency-Key') && $sent->hasHeader('X-Payload-Sha256')
         && $sent->header('X-Nexus-Edition')[0] === 'new' && str_contains($sent->url(), '/sandbox/new/'));
     expect($request->cbsTransmissions()->first()->edition)->toBe('new');
 
-    actAs($this, $this->checker)->post(route('account-openings.core-banking.push', $request))->assertSessionHas('error');
+    actAs($this, $this->manager)->post(route('account-openings.core-banking.push', $request))->assertSessionHas('error');
     expect($request->fresh()->cbs_attempts)->toBe(1);
 
-    actAs($this, $this->checker)->get(route('account-openings.show', $request))
+    actAs($this, $this->manager)->get(route('account-openings.show', $request))
         ->assertSee('Accepted by core banking')->assertSee($request->cbs_reference);
 });
 
@@ -107,10 +113,10 @@ test('a failed push is recorded and can be sent again', function () {
     Http::fake(['*' => Http::sequence()->push(['status' => 'rejected', 'errors' => ['cnic' => 'Down']], 503)->push(['status' => 'accepted', 'reference' => 'CBS-77'], 200)]);
     $request = approvedAof($this);
 
-    actAs($this, $this->checker)->post(route('account-openings.core-banking.push', $request))->assertSessionHas('error');
+    actAs($this, $this->manager)->post(route('account-openings.core-banking.push', $request))->assertSessionHas('error');
     expect($request->fresh()->cbs_status)->toBe('failed')->and($request->fresh()->cbs_last_error)->toContain('503');
 
-    actAs($this, $this->checker)->post(route('account-openings.core-banking.push', $request))->assertSessionHas('success');
+    actAs($this, $this->manager)->post(route('account-openings.core-banking.push', $request))->assertSessionHas('success');
     expect($request->fresh()->cbs_status)->toBe('acknowledged')
         ->and($request->fresh()->cbs_reference)->toBe('CBS-77')
         ->and($request->fresh()->cbs_attempts)->toBe(2);
@@ -124,7 +130,7 @@ test('only approved requests are sent and only with the push permission', functi
     $request = completeAof($this, $this->maker);
     submitAs($this, $this->maker, $request);
 
-    actAs($this, $this->checker)->post(route('account-openings.core-banking.push', $request))->assertSessionHas('error');
+    actAs($this, $this->manager)->post(route('account-openings.core-banking.push', $request))->assertSessionHas('error');
     actAs($this, $this->maker)->post(route('account-openings.core-banking.push', $request))->assertForbidden();
 
     expect($request->fresh()->cbs_status)->toBeNull();
@@ -157,7 +163,7 @@ test('the core banking system can pull approved requests, download files and ack
     $request = approvedAof($this);
     $draft = completeAof($this, $this->maker);
 
-    Sanctum::actingAs($this->checker, ['cbs:all']);
+    Sanctum::actingAs($this->manager, ['cbs:all']);
 
     $list = $this->getJson(route('api.core-banking.account-openings.index', ['cbs_status' => 'pending']))->assertOk();
     expect(collect($list->json('data'))->pluck('id')->all())->toBe([$request->id]);

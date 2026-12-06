@@ -9,14 +9,14 @@
 
 <section data-topic="what" id="what">
     <h2>یہ کیا ہے؟</h2>
-    <p>کسی بھی مرحلے پر (چیکر، ریجن، یا کور بینکنگ سے پہلے آپریشنز) فارم کو کسی ڈویژن (مثلاً کمپلائنس) یا کسی شخص کو <b>رائے کے لیے</b> بھیجا جا سکتا ہے۔ وصول کرنے والا فارم <b>بدل نہیں سکتا</b>، صرف ہر خانے پر تبصرہ لکھتا ہے، پھر واپس یا آگے بھیجتا ہے۔ ہر قدم ٹائم لائن میں درج ہوتا ہے۔</p>
+    <p>آپریشنز ڈیسک، ڈیسک مینیجر یا کمپلائنس کے مرحلے پر فارم کو کسی ڈویژن (مثلاً کمپلائنس) یا کسی شخص کو <b>رائے کے لیے</b> بھیجا جا سکتا ہے۔ وصول کرنے والا فارم <b>بدل نہیں سکتا</b>، صرف ہر خانے پر تبصرہ لکھتا ہے، پھر واپس یا آگے بھیجتا ہے۔ ہر قدم ٹائم لائن میں درج ہوتا ہے۔</p>
     {!! $shot('review', 'فارم پر ریویو پینل') !!}
 </section>
 
 <section data-topic="refer" id="refer">
     <h2>ریفر کرنا (رائے کے لیے بھیجنا)</h2>
     <ol>
-        <li>فارم کے صفحے پر <span class="en">Review &amp; comments</span> میں <span class="en">Refer for comments</span> دبائیں۔</li>
+        <li>فارم کے صفحے پر <span class="en">Review &amp; comments</span> میں <span class="en">Send for review</span> دبائیں۔</li>
         <li>ڈویژن چنیں (اس ڈویژن کا کوئی بھی ریویور دیکھ سکتا ہے) یا کوئی خاص شخص۔</li>
         <li>مقصد لکھیں، ترجیح (<span class="en">Normal / High / Urgent</span>) اور آخری تاریخ چنیں۔</li>
     </ol>
@@ -64,9 +64,9 @@
     <h2>اجازتیں: کون کیا کر سکتا ہے</h2>
     <table>
         <tr><th>اجازت</th><th>کام</th></tr>
-        <tr><td><span class="en">forward account openings</span></td><td>ریفر کرنا (چیکر، ریجن، ہیڈ آفس، آپریشنز)</td></tr>
+        <tr><td><span class="en">forward account openings</span></td><td>ریفر کرنا (ڈیسک افسر، ڈیسک مینیجر، کمپلائنس)</td></tr>
         <tr><td><span class="en">comment account openings</span></td><td>ریفرل وصول کرنا، تبصرہ، واپس یا آگے بھیجنا</td></tr>
-        <tr><td><span class="en">view account opening operations desk</span></td><td>آپریشنز ڈیسک</td></tr>
+        <tr><td><span class="en">manage account opening desk</span></td><td>ڈیسک بورڈ</td></tr>
     </table>
 </section>
 

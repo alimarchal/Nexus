@@ -7,6 +7,7 @@ use App\Models\AccountOpeningCbsTransmission;
 use App\Models\AccountOpeningRequest;
 use App\Models\User;
 use App\Services\AccountOpeningWorkflow;
+use App\Services\Workflow\Subjects\AccountOpeningSubject;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -43,11 +44,13 @@ class CoreBankingClient
     }
 
     /**
-     * Send one request. Returns the transmission record (sent, acknowledged or failed).
+     * Send one request. Returns the transmission record (sent, acknowledged or failed). When core banking accepts it
+     * and $advance is on, the workflow case moves from core banking to completed (the workflow itself pushes with
+     * $advance off and moves the case on its own).
      *
      * @throws AccountOpeningWorkflowException when the request may not be sent
      */
-    public function push(AccountOpeningRequest $request, ?User $user): AccountOpeningCbsTransmission
+    public function push(AccountOpeningRequest $request, ?User $user, bool $advance = true): AccountOpeningCbsTransmission
     {
         $edition = self::editionOf($request);
         $system = $this->settings->label($edition);
@@ -64,7 +67,7 @@ class CoreBankingClient
             throw new AccountOpeningWorkflowException("No endpoint is set up for the {$system} (Settings > Core banking).");
         }
 
-        return DB::transaction(function () use ($request, $user, $endpoint, $edition, $system): AccountOpeningCbsTransmission {
+        return DB::transaction(function () use ($request, $user, $endpoint, $edition, $system, $advance): AccountOpeningCbsTransmission {
             /** @var AccountOpeningRequest $locked */
             $locked = AccountOpeningRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
 
@@ -139,6 +142,10 @@ class CoreBankingClient
                     default => "Hand-off to the {$system} failed: ".Str::limit((string) $error, 300),
                 }, stage: 'core_banking');
 
+            if ($advance && $status === 'acknowledged') {
+                AccountOpeningSubject::advanceAccepted($locked);
+            }
+
             return $transmission;
         });
     }
@@ -211,8 +218,9 @@ class CoreBankingClient
             ]);
             $locked->forceFill(['cbs_status' => 'acknowledged', 'cbs_reference' => $reference, 'cbs_last_error' => null])->saveQuietly();
             $this->workflow->record($locked, 'cbs_acknowledged', $user, note: "Core banking confirmed the account (reference {$reference}).".($note ? ' '.$note : ''), stage: 'core_banking');
+            AccountOpeningSubject::advanceAccepted($locked);
 
-            return ['changed' => true, 'request' => $locked];
+            return ['changed' => true, 'request' => $locked->fresh()];
         });
     }
 }

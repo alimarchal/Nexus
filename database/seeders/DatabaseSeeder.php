@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\User;
 // use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Support\Workflow\AofSeededUsers;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -29,6 +30,10 @@ class DatabaseSeeder extends Seeder
             AksicBusinessCategorySeeder::class,
             BajkAccountOpeningSeeder::class,
         ]);
+
+        // The account opening route's people (branch makers and checkers, desk officers, desk manager, Compliance).
+        // The migration finds no branches on a fresh install, so they are created here once branches and divisions exist.
+        AofSeededUsers::install();
 
         // Sample Account Opening requests for testing: only when asked for in .env (SEED_ACCOUNT_OPENING_DEMO=true).
         // ACCOUNT_OPENING_DEMO_COUNT sets how many. Never run on its own, so a real database is not filled with samples.

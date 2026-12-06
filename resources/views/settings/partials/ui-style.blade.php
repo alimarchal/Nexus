@@ -96,6 +96,7 @@
 
     /* Results card */
     .ak-card { background: #fff; border: 1px solid var(--ak-border); border-radius: var(--ak-radius); box-shadow: var(--ak-shadow); overflow: visible; }
+    .ak-card.overflow-x-auto { overflow-x: auto; }
     .ak-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; margin: 14px 16px; width: fit-content;
         max-width: calc(100% - 32px); background: #ededf0; border-radius: 12px; }
     .ak-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 12px; border-radius: 8px;

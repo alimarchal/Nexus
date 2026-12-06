@@ -1,0 +1,146 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Workflow;
+
+use App\Models\Branch;
+use App\Models\User;
+use App\Models\WorkflowEvent;
+use App\Models\WorkflowInstance;
+use App\Models\WorkflowQueueMember;
+use App\Models\WorkflowStage;
+use App\Models\WorkflowTransition;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Decides who may act on a case in a stage: the stage's permission, its scope (own branch, the region desk queue of
+ * the case's branch, a named queue, or anyone), a pick on shared-pick stages, and maker-checker exclusions.
+ * A super admin passes the permission and scope checks but not the exclusions.
+ */
+final class ActorResolver
+{
+    public function __construct(private readonly SubjectRegistry $subjects) {}
+
+    public function canActInStage(WorkflowInstance $instance, User $user, WorkflowStage $stage): bool
+    {
+        if ($stage->isSystem() || $stage->isTerminal() || $user->is_active === 'No') {
+            return false;
+        }
+
+        if ($user->hasRole('super-admin')) {
+            return true;
+        }
+
+        if ($stage->actor_permission === null || ! $user->can($stage->actor_permission)) {
+            return false;
+        }
+
+        $branchId = $this->branchIdOf($instance);
+
+        return match (true) {
+            $stage->scope === 'all' => true,
+            $stage->scope === 'own_branch' => $branchId !== null && (int) $user->branch_id === $branchId,
+            $stage->scope === 'region_desk' => ($queue = $this->regionQueueOf($branchId)) !== null && $this->isMember($user, $queue),
+            $stage->namedQueue() !== null => $this->isMember($user, (string) $stage->namedQueue()),
+            default => false,
+        };
+    }
+
+    public function canPerform(WorkflowInstance $instance, User $user, WorkflowTransition $transition): bool
+    {
+        $stage = $transition->from;
+        if ($stage === null || (int) $instance->current_stage_id !== (int) $stage->id) {
+            return false;
+        }
+
+        if ($stage->isSystem()) {
+            // A waiting system stage (a failed core banking hand-off) can be retried by the desk manager.
+            return ! $transition->isSystemAction() && $instance->isActive() && $user->is_active !== 'No'
+                && ($user->hasRole('super-admin') || $user->can($this->subjects->forInstance($instance)->managerPermission()))
+                && $instance->subject !== null && $this->subjects->forInstance($instance)->allowsAtSystemStage($instance->subject, $instance, $transition)
+                && ! $this->isExcluded($instance, $user, $transition);
+        }
+
+        if (! $this->canActInStage($instance, $user, $stage)) {
+            return false;
+        }
+
+        if ($stage->needsPick() && (int) $instance->assigned_user_id !== (int) $user->id) {
+            return false;
+        }
+
+        return ! $this->isExcluded($instance, $user, $transition);
+    }
+
+    /** Whoever did one of the transition's excluded "stage_key:action" steps earlier on this case cannot do this one. */
+    public function isExcluded(WorkflowInstance $instance, User $user, WorkflowTransition $transition): bool
+    {
+        foreach ((array) $transition->exclude_actors as $rule) {
+            [$stageKey, $action] = array_pad(explode(':', (string) $rule, 2), 2, null);
+            $done = WorkflowEvent::query()
+                ->where('instance_id', $instance->id)
+                ->where('actor_user_id', $user->id)
+                ->where('from_stage_key', $stageKey)
+                ->when($action !== null && $action !== '', fn (Builder $query) => $query->where('action', $action))
+                ->exists();
+            if ($done) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Active users who could work a stage for a case of this branch (super admins are left out).
+     *
+     * @return Builder<User>
+     */
+    public function eligibleUsers(WorkflowStage $stage, ?int $branchId): Builder
+    {
+        $query = User::query()->where('is_active', 'Yes')->whereDoesntHave('roles', fn (Builder $roles) => $roles->where('name', 'super-admin'));
+
+        if ($stage->isSystem() || $stage->isTerminal() || $stage->actor_permission === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $permission = $stage->actor_permission;
+        $query->where(fn (Builder $holders) => $holders
+            ->whereHas('permissions', fn (Builder $p) => $p->where('name', $permission))
+            ->orWhereHas('roles.permissions', fn (Builder $p) => $p->where('name', $permission)))
+            ->whereDoesntHave('deniedPermissions', fn (Builder $p) => $p->where('name', $permission));
+
+        $queue = match (true) {
+            $stage->scope === 'region_desk' => $this->regionQueueOf($branchId) ?? '',
+            $stage->namedQueue() !== null => (string) $stage->namedQueue(),
+            default => null,
+        };
+
+        return match (true) {
+            $stage->scope === 'all' => $query,
+            $stage->scope === 'own_branch' => $branchId === null ? $query->whereRaw('1 = 0') : $query->where('branch_id', $branchId),
+            $queue !== null => $query->whereIn('id', WorkflowQueueMember::query()->where('queue_key', $queue)->where('is_active', true)->select('user_id')),
+            default => $query->whereRaw('1 = 0'),
+        };
+    }
+
+    public function branchIdOf(WorkflowInstance $instance): ?int
+    {
+        $subject = $instance->subject;
+
+        return $subject === null ? null : $this->subjects->forInstance($instance)->branchId($subject);
+    }
+
+    public function regionQueueOf(?int $branchId): ?string
+    {
+        $regionId = $branchId === null ? null : Branch::query()->whereKey($branchId)->value('region_id');
+
+        return $regionId === null ? null : WorkflowQueueMember::regionQueue((int) $regionId);
+    }
+
+    private function isMember(User $user, string $queue): bool
+    {
+        return WorkflowQueueMember::query()->where('queue_key', $queue)->where('user_id', $user->id)->where('is_active', true)->exists();
+    }
+}

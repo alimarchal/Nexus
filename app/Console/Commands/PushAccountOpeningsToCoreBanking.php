@@ -25,7 +25,9 @@ class PushAccountOpeningsToCoreBanking extends Command
 
     public function handle(CoreBankingClient $client): int
     {
-        $query = AccountOpeningRequest::query()->where('status', 'approved')->whereNotNull('locked_at');
+        // Only cases waiting at the core banking stage of the workflow.
+        $query = AccountOpeningRequest::query()->where('status', 'approved')->whereNotNull('locked_at')
+            ->whereHas('workflowInstance', fn ($instance) => $instance->where('status', 'active')->whereHas('stage', fn ($stage) => $stage->where('key', 'core_banking')));
 
         if ($id = $this->argument('request')) {
             $query->where(fn ($q) => Str::isUuid($id)

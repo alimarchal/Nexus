@@ -94,7 +94,15 @@ function aoiPng(string $name): UploadedFile
 function aoiBranchUser(mixed $test, Branch $branch): User
 {
     $user = User::factory()->create(['branch_id' => $branch->id]);
-    $user->assignRole('branch');
+    $user->assignRole(['branch', 'aof-branch-maker']);
+
+    return $user;
+}
+
+function aoiBranchChecker(mixed $test): User
+{
+    $user = User::factory()->create(['branch_id' => $test->branch->id]);
+    $user->assignRole(['branch', 'aof-branch-checker']);
 
     return $user;
 }
@@ -228,16 +236,13 @@ test('only a draft or rejected request can be deleted, and its customer and acco
         ->and(Customer::find($submitted->customer_id))->not->toBeNull();
 });
 
-test('rejecting a request returns the customer to draft and the account to pending', function () {
+test('returning a request returns the customer to draft and the account to pending', function () {
     $request = aoiStart($this);
     aoiAccount($this, $request)->assertSessionHasNoErrors();
+    app(AccountOpeningWorkflow::class)->perform($request->fresh(), $this->admin, 'submit');
     $request->fresh()->account->update(['status' => 'active']);
-    $request->update(['status' => 'submitted', 'submitted_by' => $this->admin->id]);
 
-    $checker = User::factory()->create();
-    $checker->assignRole('head-office');
-
-    app(AccountOpeningWorkflow::class)->reject($request->fresh(), $checker, 'Fix the address');
+    app(AccountOpeningWorkflow::class)->perform($request->fresh(), aoiBranchChecker($this), 'return', ['reason' => 'Fix the address']);
 
     expect($request->fresh()->status)->toBe('rejected')
         ->and($request->fresh()->customer->status)->toBe('draft')
@@ -414,29 +419,23 @@ test('the server accepts only income sources and account purposes of the selecte
     ])->assertSessionHasErrors();
 });
 
-test('a checker who opens a submitted request puts it under review', function () {
+test('a checker who opens a submitted request only reads it: the status stays until they act', function () {
     $request = aoiStart($this);
-    $request->update(['status' => 'submitted', 'submitted_by' => $this->admin->id]);
+    aoiAccount($this, $request)->assertSessionHasNoErrors();
+    app(AccountOpeningWorkflow::class)->perform($request->fresh(), $this->admin, 'submit');
 
-    $checker = User::factory()->create();
-    $checker->assignRole('head-office');
-
-    $this->actingAs($this->admin)->get(route('account-openings.show', $request))->assertSuccessful();
+    actAs($this, aoiBranchChecker($this))->get(route('account-openings.show', $request))->assertSuccessful();
     expect($request->fresh()->status)->toBe('submitted');
-
-    $this->flushSession();
-    $this->actingAs($checker)->get(route('account-openings.show', $request))->assertSuccessful();
-    expect($request->fresh()->status)->toBe('under_review');
 });
 
-test('submitting needs the submit permission only, not the edit permission', function () {
-    $request = aoiStart($this);
-    $role = Role::firstOrCreate(['name' => 'submit-only', 'guard_name' => 'web']);
-    $role->syncPermissions(['view account openings', 'submit account openings']);
-    $user = User::factory()->create();
+test('submitting needs the maker permission only', function () {
+    $request = aoiStart($this, as: aoiBranchUser($this, $this->branch));
+    $role = Role::firstOrCreate(['name' => 'make-only', 'guard_name' => 'web']);
+    $role->syncPermissions(['view account openings', 'make account openings']);
+    $user = User::factory()->create(['branch_id' => $this->branch->id]);
     $user->assignRole($role);
-    $user->givePermissionTo([]);
 
+    $this->flushSession();
     $response = $this->actingAs($user)->post(route('account-openings.submit', $request));
 
     expect($response->status())->not->toBe(403);
@@ -444,18 +443,15 @@ test('submitting needs the submit permission only, not the edit permission', fun
 
 // ---------------------------------------------------------------- #159
 
-test('submitting warns when no other user can approve the request', function () {
-    config(['account_opening.maker_checker.enabled' => true, 'account_opening.maker_checker.allow_self_approval' => false]);
-    $request = aoiStart($this);
-    $workflow = app(AccountOpeningWorkflow::class);
+test('submitting warns when the branch has no other branch checker', function () {
+    $maker = aoiBranchUser($this, $this->branch);
+    $request = completeAof($this, $maker);
 
-    // Only the maker (super admin) can approve: nobody else.
-    expect($workflow->hasAnotherChecker($request, $this->admin))->toBeFalse();
+    actAs($this, $maker)->post(route('account-openings.submit', $request))->assertSessionHas('success', fn ($message) => str_contains($message, 'no other user at this branch is a branch checker'));
 
-    $checker = User::factory()->create();
-    $checker->assignRole('head-office');
-
-    expect($workflow->hasAnotherChecker($request, $this->admin))->toBeTrue();
+    aoiBranchChecker($this);
+    $second = completeAof($this, $maker);
+    actAs($this, $maker)->post(route('account-openings.submit', $second))->assertSessionHas('success', fn ($message) => ! str_contains($message, 'Warning'));
 });
 
 test('the wizard sections follow the order of the print: special category before the customer details, documents before due diligence', function () {

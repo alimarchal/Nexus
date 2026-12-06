@@ -136,6 +136,42 @@
                         </div>
                     </a>
                 @endcan
+                @can('manage account opening workflows')
+                    <a href="{{ route('settings.workflows.index') }}"
+                        class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
+                        <div class="p-5 flex justify-between">
+                            <div>
+                                <div class="text-3xl font-bold leading-8">Workflows</div>
+                                <div class="mt-1 text-base font-extrabold text-black">Account opening route</div>
+                            </div>
+                            <img src="{{ url('icons-images/manual.png') }}" alt="Workflows" class="h-16 w-16">
+                        </div>
+                    </a>
+                @endcan
+                @can('manage account opening risk categories')
+                    <a href="{{ route('settings.risk-categories.index') }}"
+                        class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
+                        <div class="p-5 flex justify-between">
+                            <div>
+                                <div class="text-3xl font-bold leading-8">Risk categories</div>
+                                <div class="mt-1 text-base font-extrabold text-black">Low, medium, high &amp; SBP</div>
+                            </div>
+                            <img src="{{ url('icons-images/audits.png') }}" alt="Risk categories" class="h-16 w-16">
+                        </div>
+                    </a>
+                @endcan
+                @can('manage designations')
+                    <a href="{{ route('settings.designations.index') }}"
+                        class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
+                        <div class="p-5 flex justify-between">
+                            <div>
+                                <div class="text-3xl font-bold leading-8">Designations</div>
+                                <div class="mt-1 text-base font-extrabold text-black">Job titles on the audit trail</div>
+                            </div>
+                            <img src="{{ url('icons-images/user.png') }}" alt="Designations" class="h-16 w-16">
+                        </div>
+                    </a>
+                @endcan
                 @can('export database backups')
                     <a href="{{ route('settings.database.index') }}"
                         class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
