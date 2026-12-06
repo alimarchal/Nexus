@@ -37,7 +37,7 @@
 
     @include('settings.partials.ui-style')
     <style>
-        .aof-grid { display: grid; gap: 20px; grid-template-columns: 1fr; }
+        .aof-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
         @media (min-width: 1024px) { .aof-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
         .aof-side { display: flex; flex-direction: column; gap: 16px; }
         @media (min-width: 1024px) { .aof-side { position: sticky; top: 16px; align-self: start; } }

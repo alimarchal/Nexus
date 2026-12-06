@@ -9,9 +9,12 @@
                 <h1 class="ak-title">Risk categories</h1>
                 <p class="ak-sub">What the Operations desk sets on each account opening. Add new ones when the SBP asks; "Compliance suggested" only hints that the desk should send the case to Compliance.</p>
             </div>
-            <div class="ak-head-actions"><a href="{{ route('settings.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Settings</a></div>
+            <div class="ak-head-actions">
+                <x-help.button topic="risk" /><a href="{{ route('settings.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Settings</a></div>
         </div>
     </x-slot>
+
+    <x-help.window guide="account-opening-workflow" topic="risk" />
 
     @include('settings.partials.ui-style')
 

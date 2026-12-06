@@ -19,6 +19,7 @@
                 <p class="ak-sub">Open cases in every region and stage, who holds what, and the core banking hand-off.</p>
             </div>
             <div class="ak-head-actions">
+                <x-help.button topic="board" />
                 <a href="{{ route('account-openings.desk.members') }}" class="ak-btn ak-btn-outline">Desk members</a>
                 <a href="{{ route('account-openings.inbox') }}" class="ak-btn ak-btn-outline">My work</a>
                 @can('manage account opening core banking settings')
@@ -27,6 +28,8 @@
             </div>
         </div>
     </x-slot>
+
+    <x-help.window guide="account-opening-workflow" topic="board" />
 
     @include('settings.partials.ui-style')
 

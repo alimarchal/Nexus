@@ -61,3 +61,10 @@ test('the guide pages show their screenshots, and no public folder shadows a hel
         $response->assertSee(asset('help-guides/'.$guide.'/'.basename($file)), false);
     }
 })->with(array_keys(HelpGuides::all()));
+
+test('the workflow screens carry the workflow help window', function () {
+    foreach ([route('account-openings.inbox'), route('account-openings.desk.board'), route('settings.workflows.index'), route('settings.risk-categories.index'), route('settings.designations.index')] as $url) {
+        $this->actingAs($this->superAdmin)->get($url)->assertSuccessful()
+            ->assertSee('data-help-window="account-opening-workflow"', false)->assertSee('data-help-button', false);
+    }
+});

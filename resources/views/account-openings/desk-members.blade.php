@@ -15,10 +15,13 @@
                 <p class="ak-sub">Who works each regional Operations desk, and who sits on the Compliance desk.</p>
             </div>
             <div class="ak-head-actions">
+                <x-help.button topic="board" />
                 <a href="{{ route('account-openings.desk.board') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Desk board</a>
             </div>
         </div>
     </x-slot>
+
+    <x-help.window guide="account-opening-workflow" topic="board" />
 
     @include('settings.partials.ui-style')
 

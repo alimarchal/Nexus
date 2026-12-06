@@ -20,6 +20,7 @@
                 <p class="ak-sub">Account opening cases waiting for you, the ones you hold, and every case you took part in.</p>
             </div>
             <div class="ak-head-actions">
+                <x-help.button topic="inbox" />
                 @can('manage account opening desk')
                     <a href="{{ route('account-openings.desk.board') }}" class="ak-btn ak-btn-outline">Desk board</a>
                 @endcan
@@ -27,6 +28,8 @@
             </div>
         </div>
     </x-slot>
+
+    <x-help.window guide="account-opening-workflow" topic="inbox" />
 
     @include('settings.partials.ui-style')
 

@@ -10,10 +10,13 @@
                 <p class="ak-sub">The route each case follows: stages, who acts in them, and the actions between them. Changes are made in a draft and published with a note.</p>
             </div>
             <div class="ak-head-actions">
+                <x-help.button topic="editor" />
                 <a href="{{ route('settings.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Settings</a>
             </div>
         </div>
     </x-slot>
+
+    <x-help.window guide="account-opening-workflow" topic="editor" />
 
     @include('settings.partials.ui-style')
 

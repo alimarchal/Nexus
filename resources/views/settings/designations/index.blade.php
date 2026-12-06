@@ -9,9 +9,12 @@
                 <h1 class="ak-title">Designations</h1>
                 <p class="ak-sub">Job titles. A user's designation is saved with every action they take, so the audit trail shows who they were at the time.</p>
             </div>
-            <div class="ak-head-actions"><a href="{{ route('settings.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Settings</a></div>
+            <div class="ak-head-actions">
+                <x-help.button topic="designations" /><a href="{{ route('settings.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Settings</a></div>
         </div>
     </x-slot>
+
+    <x-help.window guide="account-opening-workflow" topic="designations" />
 
     @include('settings.partials.ui-style')
 

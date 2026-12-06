@@ -84,7 +84,7 @@
 
                 @if ($instance)
                     {{-- Stage tracker --}}
-                    <ol class="mb-5 grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-6" aria-label="Workflow stages">
+                    <ol class="mb-5 grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4" aria-label="Workflow stages">
                         @foreach ($trackStages->values() as $index => $trackStage)
                             @php
                                 $last = $doneBy($trackStage->key);
@@ -92,7 +92,7 @@
                                 $done = $last !== null && ! $current;
                                 $tone = $done ? 'border-green-300 bg-green-50' : ($current ? 'border-blue-400 bg-blue-50 ring-2 ring-blue-200' : 'border-gray-200 bg-white');
                             @endphp
-                            <li class="rounded-lg border p-3 {{ $tone }}" data-level="{{ $trackStage->key }}" @if ($current) aria-current="step" @endif>
+                            <li class="min-w-0 break-words rounded-lg border p-3 {{ $tone }}" data-level="{{ $trackStage->key }}" @if ($current) aria-current="step" @endif>
                                 <div class="flex items-center gap-2">
                                     <span class="inline-grid size-6 place-items-center rounded-full text-xs font-bold {{ $done ? 'bg-green-700 text-white' : ($current ? 'bg-blue-700 text-white' : 'bg-gray-200 text-gray-700') }}">@if ($done)&#10003;@else{{ $index + 1 }}@endif</span>
                                     <span class="text-sm font-bold text-gray-900">{{ $trackStage->name }}</span>
@@ -106,7 +106,7 @@
                             </li>
                         @endforeach
                         @php $outcome = $instance->isActive() ? null : $instance->status; @endphp
-                        <li class="rounded-lg border p-3 {{ $outcome === 'completed' ? 'border-green-300 bg-green-50' : ($outcome === 'declined' ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white') }}" data-level="outcome">
+                        <li class="min-w-0 break-words rounded-lg border p-3 {{ $outcome === 'completed' ? 'border-green-300 bg-green-50' : ($outcome === 'declined' ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white') }}" data-level="outcome">
                             <span class="text-sm font-bold text-gray-900">{{ $outcome === 'declined' ? 'Declined' : 'Completed' }}</span>
                             <p class="mt-1 text-xs text-gray-600">{{ $outcome ? $instance->ended_at?->format('d.m.Y H:i') : 'Account active in core banking' }}</p>
                         </li>

@@ -36,6 +36,7 @@
                 <p class="ak-sub">{{ $editable ? 'Draft: change it freely. The published version keeps running until you publish this one.' : 'Read-only. To change the route, open a draft from the Workflows page.' }}</p>
             </div>
             <div class="ak-head-actions">
+                <x-help.button topic="editor" />
                 @if ($editable)
                     <form method="POST" action="{{ route('settings.workflows.draft.destroy', $version) }}" x-data @submit="if (! confirm('Delete this draft and all its changes?')) $event.preventDefault()">
                         @csrf @method('DELETE')
@@ -46,6 +47,8 @@
             </div>
         </div>
     </x-slot>
+
+    <x-help.window guide="account-opening-workflow" topic="editor" />
 
     @include('settings.partials.ui-style')
     <style>
