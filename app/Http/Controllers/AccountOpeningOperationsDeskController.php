@@ -34,7 +34,7 @@ class AccountOpeningOperationsDeskController extends Controller implements HasMi
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view account opening operations desk'),
+            new Middleware('permission:manage account opening desk|push account openings to core banking'),
             new Middleware('permission:push account openings to core banking', only: ['pushMany']),
         ];
     }

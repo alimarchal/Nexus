@@ -40,6 +40,7 @@ use App\Models\User;
 use App\Models\WealthSource;
 use App\Models\ZakatExemptionReason;
 use App\Services\AccountOpeningWorkflow;
+use App\Services\Workflow\ActorResolver;
 use App\Support\AccountOpeningSteps;
 use App\Support\PaperForm\PaperFormSchema;
 use Illuminate\Http\JsonResponse;
@@ -85,14 +86,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('role_or_permission:view account openings', only: ['index', 'show', 'print']),
-            new Middleware('role_or_permission:verify account openings|approve account openings', only: ['verify', 'reject']),
-            new Middleware('role_or_permission:create account openings', only: ['create', 'store']),
-            new Middleware('role_or_permission:edit account openings', only: ['editStep', 'updateStep']),
-            new Middleware('role_or_permission:submit account openings', only: ['submit']),
-            new Middleware('role_or_permission:edit account openings', only: ['searchCustomers']),
-            new Middleware('role_or_permission:approve account openings', only: ['approve']),
-            new Middleware('role_or_permission:unlock account openings', only: ['unlock']),
-            new Middleware('role_or_permission:delete account openings', only: ['destroy']),
+            new Middleware('role_or_permission:make account openings', only: ['create', 'store', 'editStep', 'updateStep', 'submit', 'searchCustomers', 'destroy']),
         ];
     }
 
@@ -100,7 +94,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
     public const PER_PAGE = [10, 25, 50, 100];
 
     /** Status tabs on the list, in workflow order. */
-    public const LIST_STATUSES = ['draft', 'submitted', 'under_review', 'verified', 'regional_review', 'approved', 'rejected'];
+    public const LIST_STATUSES = ['draft', 'submitted', 'under_review', 'approved', 'rejected', 'declined'];
 
     public function index(Request $request): View
     {
@@ -150,9 +144,10 @@ class AccountOpeningController extends Controller implements HasMiddleware
                 AllowedFilter::exact('status'),
                 AllowedFilter::callback('queue', function ($query, $value): void {
                     match ((string) $value) {
-                        'checker' => $query->awaitingChecker(),
-                        'region' => $query->awaitingRegion(),
-                        'maker' => $query->whereIn('status', ['draft', 'rejected']),
+                        'maker' => $query->inStage(['maker', 'maker_correction']),
+                        'checker' => $query->inStage(['branch_check', 'branch_observation']),
+                        'desk' => $query->inStage(['desk_review', 'compliance_review', 'manager_confirm']),
+                        'core_banking' => $query->inStage(['core_banking']),
                         'locked' => $query->whereNotNull('locked_at'),
                         default => null,
                     };
@@ -187,16 +182,15 @@ class AccountOpeningController extends Controller implements HasMiddleware
      * Headline numbers for the list. Status counts follow the other filters
      * (search, branch, dates ...) but not the status tab itself.
      *
-     * @return array{total: int, by_status: array<string, int>, this_month: int, awaiting: int}
+     * @return array{total: int, by_status: array<string, int>, this_month: int, awaiting: int, awaiting_checker: int, awaiting_desk: int}
      */
     private function listStats(Request $request): array
     {
         $filters = array_filter((array) $request->input('filter', []), fn ($v) => $v !== null && $v !== '');
         unset($filters['status']);
 
-        $byStatus = $this->listQuery(new Request(['filter' => $filters]), $request->user(), false)
-            ->getEloquentBuilder()
-            ->reorder()
+        $base = $this->listQuery(new Request(['filter' => $filters]), $request->user(), false)->getEloquentBuilder()->reorder();
+        $byStatus = (clone $base)
             ->selectRaw('status, COUNT(*) as aggregate')
             ->groupBy('status')
             ->pluck('aggregate', 'status');
@@ -207,9 +201,9 @@ class AccountOpeningController extends Controller implements HasMiddleware
             'total' => (int) $byStatus->sum(),
             'by_status' => $counts,
             'this_month' => AccountOpeningRequest::query()->visibleTo($request->user())->where('request_date', '>=', now()->startOfMonth()->toDateString())->count(),
-            'awaiting' => $counts['submitted'] + $counts['under_review'] + $counts['verified'] + $counts['regional_review'],
-            'awaiting_checker' => $counts['submitted'] + $counts['under_review'],
-            'awaiting_region' => $counts['verified'] + $counts['regional_review'],
+            'awaiting' => $counts['submitted'] + $counts['under_review'],
+            'awaiting_checker' => (clone $base)->inStage(['branch_check', 'branch_observation'])->count(),
+            'awaiting_desk' => (clone $base)->inStage(['desk_review', 'compliance_review', 'manager_confirm'])->count(),
         ];
     }
 
@@ -239,33 +233,41 @@ class AccountOpeningController extends Controller implements HasMiddleware
         $category = CustomerCategory::findOrFail($request->customer_category_id);
         $branch = Branch::findOrFail($request->branch_id);
 
-        $accountOpeningRequest = DB::transaction(function () use ($request, $category, $branch): AccountOpeningRequest {
-            $customer = Customer::create([
-                'cif_number' => generateUniqueIdWithPrefix($branch->code, 'customers', 'cif_number'),
-                'branch_id' => $branch->id,
-                'cif_date' => $request->request_date,
-                'customer_type' => $category->resolvedCustomerType(),
-                'aof_form_type' => $request->aof_form_type,
-                'customer_category_id' => $category->id,
-                'customer_category_other' => $request->customer_category_other,
-                'category_code_description' => $request->category_code_description,
-                'economic_sector_code' => $request->aof_form_type === AccountOpeningRequest::FORM_ENTITY ? $request->economic_sector_code : null,
-                'status' => 'draft',
-            ]);
+        try {
+            $accountOpeningRequest = DB::transaction(function () use ($request, $category, $branch): AccountOpeningRequest {
+                $customer = Customer::create([
+                    'cif_number' => generateUniqueIdWithPrefix($branch->code, 'customers', 'cif_number'),
+                    'branch_id' => $branch->id,
+                    'cif_date' => $request->request_date,
+                    'customer_type' => $category->resolvedCustomerType(),
+                    'aof_form_type' => $request->aof_form_type,
+                    'customer_category_id' => $category->id,
+                    'customer_category_other' => $request->customer_category_other,
+                    'category_code_description' => $request->category_code_description,
+                    'economic_sector_code' => $request->aof_form_type === AccountOpeningRequest::FORM_ENTITY ? $request->economic_sector_code : null,
+                    'status' => 'draft',
+                ]);
 
-            return AccountOpeningRequest::create([
-                'request_number' => generateUniqueIdWithPrefix($branch->code, 'account_opening_requests', 'request_number'),
-                'aof_form_type' => $request->aof_form_type,
-                'form_edition' => $request->input('form_edition', AccountOpeningRequest::EDITION_NEW),
-                'aof_version' => $request->aof_form_type === AccountOpeningRequest::FORM_ENTITY
-                    ? 'BAJK-AOF-Govt-Public-Private-28-Jan-2026'
-                    : 'BAJK-AOF-Individual-19-Jan-2026',
-                'branch_id' => $branch->id,
-                'customer_id' => $customer->id,
-                'request_date' => $request->request_date,
-                'status' => 'draft',
-            ]);
-        });
+                $accountOpeningRequest = AccountOpeningRequest::create([
+                    'request_number' => generateUniqueIdWithPrefix($branch->code, 'account_opening_requests', 'request_number'),
+                    'aof_form_type' => $request->aof_form_type,
+                    'form_edition' => $request->input('form_edition', AccountOpeningRequest::EDITION_NEW),
+                    'aof_version' => $request->aof_form_type === AccountOpeningRequest::FORM_ENTITY
+                        ? 'BAJK-AOF-Govt-Public-Private-28-Jan-2026'
+                        : 'BAJK-AOF-Individual-19-Jan-2026',
+                    'branch_id' => $branch->id,
+                    'customer_id' => $customer->id,
+                    'request_date' => $request->request_date,
+                    'status' => 'draft',
+                    'created_by' => $request->user()->id,
+                ]);
+                $this->workflow->start($accountOpeningRequest, $request->user());
+
+                return $accountOpeningRequest;
+            });
+        } catch (AccountOpeningWorkflowException $exception) {
+            return back()->withInput()->with('error', $exception->getMessage());
+        }
 
         $this->workflow->record($accountOpeningRequest, 'created', $request->user(), note: 'Request started for '.$branch->code.' '.$branch->name.'.');
 
@@ -281,20 +283,26 @@ class AccountOpeningController extends Controller implements HasMiddleware
     {
         $branch = Branch::findOrFail($request->branch_id);
 
-        $accountOpeningRequest = DB::transaction(function () use ($request, $branch): AccountOpeningRequest {
-            $accountOpeningRequest = AccountOpeningRequest::create([
-                'request_number' => generateUniqueIdWithPrefix($branch->code, 'account_opening_requests', 'request_number'),
-                'aof_form_type' => AccountOpeningRequest::FORM_INDIVIDUAL,
-                'form_edition' => AccountOpeningRequest::EDITION_OLD,
-                'aof_version' => 'BAJK-AOF-Old-Paper-Form',
-                'branch_id' => $branch->id,
-                'request_date' => $request->request_date,
-                'status' => 'draft',
-            ]);
-            $accountOpeningRequest->paperForm()->create(['data' => []]);
+        try {
+            $accountOpeningRequest = DB::transaction(function () use ($request, $branch): AccountOpeningRequest {
+                $accountOpeningRequest = AccountOpeningRequest::create([
+                    'request_number' => generateUniqueIdWithPrefix($branch->code, 'account_opening_requests', 'request_number'),
+                    'aof_form_type' => AccountOpeningRequest::FORM_INDIVIDUAL,
+                    'form_edition' => AccountOpeningRequest::EDITION_OLD,
+                    'aof_version' => 'BAJK-AOF-Old-Paper-Form',
+                    'branch_id' => $branch->id,
+                    'request_date' => $request->request_date,
+                    'status' => 'draft',
+                    'created_by' => $request->user()->id,
+                ]);
+                $accountOpeningRequest->paperForm()->create(['data' => []]);
+                $this->workflow->start($accountOpeningRequest, $request->user());
 
-            return $accountOpeningRequest;
-        });
+                return $accountOpeningRequest;
+            });
+        } catch (AccountOpeningWorkflowException $exception) {
+            return back()->withInput()->with('error', $exception->getMessage());
+        }
 
         $this->workflow->record($accountOpeningRequest, 'created', $request->user(), note: 'Old account opening form started for '.$branch->code.' '.$branch->name.'.');
 
@@ -327,8 +335,6 @@ class AccountOpeningController extends Controller implements HasMiddleware
             'documents.documentType',
         ]);
 
-        $this->workflow->markUnderReview($accountOpeningRequest, auth()->user());
-
         $accountOpeningRequest->load(['histories.user', 'submitter', 'verifier', 'approver', 'rejecter', 'unlocker', 'creator', 'lastPrinter', 'cbsTransmissions.user']);
         $user = auth()->user();
 
@@ -336,19 +342,13 @@ class AccountOpeningController extends Controller implements HasMiddleware
             'accountOpeningRequest' => $accountOpeningRequest,
             'progress' => $this->progress($accountOpeningRequest),
             'workflow' => $this->workflow,
-            'canDecide' => $this->workflow->canDecide($accountOpeningRequest, $user),
-            'canVerify' => $this->workflow->canVerify($accountOpeningRequest, $user),
-            'canApprove' => $this->workflow->canApprove($accountOpeningRequest, $user),
-            'isMaker' => $this->workflow->isMaker($accountOpeningRequest, $user),
             'nextStep' => AccountOpeningSteps::next($this->progress($accountOpeningRequest)),
-            'canUnlock' => $accountOpeningRequest->isLocked() && $user->can('unlock account openings') && $this->workflow->isSuperAdmin($user),
+            ...$this->workflowView($accountOpeningRequest, $user),
         ]);
     }
 
     private function showOldEdition(AccountOpeningRequest $accountOpeningRequest): View
     {
-        $this->workflow->markUnderReview($accountOpeningRequest, auth()->user());
-
         $accountOpeningRequest->load(['branch', 'paperForm', 'histories.user', 'submitter', 'verifier', 'approver', 'rejecter', 'unlocker', 'creator', 'lastPrinter', 'cbsTransmissions.user', 'customer', 'account.holders.customer.individual', 'account.holders.customer.organization']);
         $user = auth()->user();
         $values = $accountOpeningRequest->paperForm?->values() ?? [];
@@ -358,11 +358,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
             'values' => $values,
             'missing' => PaperFormSchema::missingRequired($values),
             'workflow' => $this->workflow,
-            'canDecide' => $this->workflow->canDecide($accountOpeningRequest, $user),
-            'canVerify' => $this->workflow->canVerify($accountOpeningRequest, $user),
-            'canApprove' => $this->workflow->canApprove($accountOpeningRequest, $user),
-            'isMaker' => $this->workflow->isMaker($accountOpeningRequest, $user),
-            'canUnlock' => $accountOpeningRequest->isLocked() && $user->can('unlock account openings') && $this->workflow->isSuperAdmin($user),
+            ...$this->workflowView($accountOpeningRequest, $user),
         ]);
     }
 
@@ -525,91 +521,57 @@ class AccountOpeningController extends Controller implements HasMiddleware
     }
 
     /**
-     * The success message after a submit. It warns when nobody but the maker could approve the request.
+     * The success message after a submit. It warns when no other branch checker could take the request.
      */
     private function submittedMessage(AccountOpeningRequest $accountOpeningRequest): string
     {
-        $message = $this->workflow->regionalApprovalEnabled()
-            ? 'Account opening request submitted to the branch checker. It is locked for editing until it is returned.'
-            : 'Account opening request submitted for approval.';
+        $message = 'Submitted to the branch checker. The form is locked until it is sent back to the maker.';
+        $stage = $this->workflow->instance($accountOpeningRequest)?->version?->stage('branch_check');
+        $checkers = $stage === null ? 0 : app(ActorResolver::class)->eligibleUsers($stage, (int) $accountOpeningRequest->branch_id)->whereKeyNot(auth()->id())->count();
 
-        if (! $this->workflow->hasAnotherChecker($accountOpeningRequest, auth()->user())) {
-            $message .= $this->workflow->regionalApprovalEnabled()
-                ? ' Warning: no other user has the permission to verify it. Ask an administrator to give a branch checker the "aof-checker" role, otherwise it will wait for ever.'
-                : ' Warning: no other user has the permission to approve it. Ask an administrator to add a head-office checker, otherwise it will wait for ever.';
+        if ($checkers === 0) {
+            $message .= ' Warning: no other user at this branch is a branch checker. Ask an administrator to give the branch manager the "aof-branch-checker" role, otherwise it will wait for ever.';
         }
 
         return $message;
     }
 
-    public function approve(AccountOpeningRequest $accountOpeningRequest): RedirectResponse
-    {
-        $this->authorizeVisibility($accountOpeningRequest);
-
-        return $this->runWorkflow($accountOpeningRequest, 'Account opening request approved. The account is now active and the request is locked.', function () use ($accountOpeningRequest): void {
-            $this->workflow->approve($accountOpeningRequest, auth()->user());
-        });
-    }
-
     /**
-     * The branch checker verifies the request and sends it to the region (with regional approval off, this approves it).
+     * What the request page needs to show the workflow: the case, the actions this user can take, and whether they can
+     * edit, pick, reassign, set the risk category or reopen.
+     *
+     * @return array<string, mixed>
      */
-    public function verify(Request $request, AccountOpeningRequest $accountOpeningRequest): RedirectResponse
+    private function workflowView(AccountOpeningRequest $accountOpeningRequest, User $user): array
     {
-        $this->authorizeVisibility($accountOpeningRequest);
+        $instance = $this->workflow->instance($accountOpeningRequest);
+        $stage = $instance?->stage;
+        $resolver = app(ActorResolver::class);
 
-        $note = $request->validate(['note' => ['nullable', 'string', 'max:2000']])['note'] ?? null;
-        $message = $this->workflow->regionalApprovalEnabled()
-            ? 'Verified and sent to the region for approval. The request is locked for the maker and the checker.'
-            : 'Account opening request approved. The account is now active and the request is locked.';
-
-        if ($this->workflow->regionalApprovalEnabled() && ! $this->workflow->hasRegionalApprover($accountOpeningRequest)) {
-            $message .= ' Warning: no regional approver is set up for this branch\'s region yet. Ask an administrator to give a regional user the "aof-regional-approver" role.';
-        }
-
-        return $this->runWorkflow($accountOpeningRequest, $message, function () use ($accountOpeningRequest, $note): void {
-            $this->workflow->verify($accountOpeningRequest, auth()->user(), $note);
-        });
-    }
-
-    public function reject(Request $request, AccountOpeningRequest $accountOpeningRequest): RedirectResponse
-    {
-        $this->authorizeVisibility($accountOpeningRequest);
-
-        $reason = $request->validate(['reason' => ['required', 'string', 'max:2000']], [
-            'reason.required' => 'Please give a reason so the maker knows what to correct.',
-        ])['reason'];
-
-        return $this->runWorkflow($accountOpeningRequest, 'Request returned to the maker. It has to be corrected, submitted and checked again.', function () use ($accountOpeningRequest, $reason): void {
-            $this->workflow->reject($accountOpeningRequest, auth()->user(), $reason);
-        });
-    }
-
-    public function unlock(Request $request, AccountOpeningRequest $accountOpeningRequest): RedirectResponse
-    {
-        $this->authorizeVisibility($accountOpeningRequest);
-
-        $reason = $request->validate(['reason' => ['required', 'string', 'max:2000']], [
-            'reason.required' => 'Please give the reason for unlocking this request.',
-        ])['reason'];
-
-        return $this->runWorkflow($accountOpeningRequest, 'Request unlocked for changes. It must be submitted and approved again.', function () use ($accountOpeningRequest, $reason): void {
-            $this->workflow->unlock($accountOpeningRequest, auth()->user(), $reason);
-        });
+        return [
+            'instance' => $instance,
+            'actions' => $this->workflow->availableActions($accountOpeningRequest, $user),
+            'canEdit' => $this->workflow->canEdit($accountOpeningRequest, $user),
+            'canPick' => $instance !== null && $instance->isActive() && $stage?->needsPick() && $instance->assigned_user_id === null && $resolver->canActInStage($instance, $user, $stage),
+            'canReassign' => $instance !== null && $instance->isActive() && $stage?->needsPick() && $user->can('manage account opening desk'),
+            'canSetRisk' => $instance !== null && $stage?->key === 'desk_review' && (int) $instance->assigned_user_id === (int) $user->id,
+            'canReopen' => $instance?->status === 'declined' && $this->workflow->isSuperAdmin($user),
+        ];
     }
 
     public function destroy(AccountOpeningRequest $accountOpeningRequest): RedirectResponse
     {
         $this->authorizeVisibility($accountOpeningRequest);
 
-        if ($accountOpeningRequest->isLocked()) {
+        $stage = $this->workflow->reviewStage($accountOpeningRequest);
+        if ($accountOpeningRequest->status !== 'draft' || ! in_array($stage, ['maker', null], true) || $accountOpeningRequest->return_count > 0) {
             return redirect()->route('account-openings.show', $accountOpeningRequest)
-                ->with('error', 'This request is approved and locked, so it cannot be deleted. A super admin can unlock it first.');
+                ->with('error', 'Only a draft that was never submitted can be deleted. This one is in the workflow and keeps its audit trail.');
         }
 
-        if (! $accountOpeningRequest->isEditable()) {
+        if ($stage !== null && ! $this->workflow->canEdit($accountOpeningRequest, auth()->user())) {
             return redirect()->route('account-openings.show', $accountOpeningRequest)
-                ->with('error', 'Only a draft or rejected request can be deleted. This one is waiting for the checker.');
+                ->with('error', 'Only a branch maker of this branch can delete this draft.');
         }
 
         $number = $accountOpeningRequest->request_number;
@@ -674,7 +636,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
     private function blockedFromEditing(AccountOpeningRequest $accountOpeningRequest): ?RedirectResponse
     {
         try {
-            $this->workflow->assertEditable($accountOpeningRequest);
+            $this->workflow->assertEditable($accountOpeningRequest, auth()->user());
         } catch (AccountOpeningWorkflowException $exception) {
             return redirect()->route('account-openings.show', $accountOpeningRequest)->with('error', $exception->getMessage());
         }

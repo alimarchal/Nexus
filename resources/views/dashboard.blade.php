@@ -309,7 +309,7 @@
                         <div class="db-empty">
                             <b>No account opening requests yet</b>
                             <span>Requests for {{ $accountOpenings['label'] }} will show here with monthly, status and product charts.</span>
-                            @can('create account openings')
+                            @can('make account openings')
                                 <a href="{{ route('account-openings.create') }}" class="ak-btn ak-btn-primary mt-2">＋ Start the first request</a>
                             @endcan
                         </div>

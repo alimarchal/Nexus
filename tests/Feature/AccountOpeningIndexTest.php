@@ -54,9 +54,9 @@ test('the list shows the status counts as cards and tabs', function () {
     $response = $this->actingAs($this->admin)->get(route('account-openings.index'))->assertSuccessful();
 
     expect($response->viewData('stats'))->toMatchArray(['total' => 5, 'awaiting' => 2])
-        ->and($response->viewData('stats')['by_status'])->toBe(['draft' => 1, 'submitted' => 1, 'under_review' => 1, 'verified' => 0, 'regional_review' => 0, 'approved' => 2, 'rejected' => 0]);
+        ->and($response->viewData('stats')['by_status'])->toBe(['draft' => 1, 'submitted' => 1, 'under_review' => 1, 'approved' => 2, 'rejected' => 0, 'declined' => 0]);
 
-    $response->assertSee('Waiting for checker')->assertSee('Waiting for region')->assertSee('Checker reviewing')->assertSee('Returned');
+    $response->assertSee('Waiting for checker')->assertSee('At Operations desk')->assertSee('With branch checker')->assertSee('Returned');
 });
 
 test('a status tab lists only that status while the tab counts ignore the tab itself', function () {
@@ -129,23 +129,28 @@ test('a branch user sees only their own branch and the counts follow', function 
 });
 
 test('row actions follow the permissions and the empty state offers a first request', function () {
-    $user = User::factory()->create(['branch_id' => $this->branchA->id]);
-    $user->assignRole('branch');
+    $maker = User::factory()->create(['branch_id' => $this->branchA->id]);
+    $maker->assignRole(['branch', 'aof-branch-maker']);
+    $reader = User::factory()->create(['branch_id' => $this->branchA->id]);
+    $reader->assignRole('branch');
 
-    $this->actingAs($user)->get(route('account-openings.index'))
+    actAs($this, $maker)->get(route('account-openings.index'))
         ->assertSuccessful()
         ->assertSee('No account opening requests yet')
         ->assertSee('New account opening');
+    actAs($this, $reader)->get(route('account-openings.index'))->assertDontSee('New account opening');
 
     $request = makeAof($this, $this->branchA);
+    $submitted = makeAof($this, $this->branchA, 'submitted');
 
-    $this->actingAs($user)->get(route('account-openings.index'))
+    actAs($this, $reader)->get(route('account-openings.index'))
         ->assertSee(route('account-openings.print', $request), false)
-        ->assertSee(route('account-openings.steps.edit', [$request, 'cif']), false)
         ->assertDontSee('Delete '.$request->request_number);
 
-    $this->actingAs($this->admin)->get(route('account-openings.index'))
-        ->assertSee('Delete '.$request->request_number);
+    actAs($this, $maker)->get(route('account-openings.index'))
+        ->assertSee(route('account-openings.steps.edit', [$request, 'cif']), false)
+        ->assertSee('Delete '.$request->request_number)
+        ->assertDontSee('Delete '.$submitted->request_number);
 });
 
 test('the create screen follows the users form pattern and keeps every field name', function () {

@@ -5,32 +5,30 @@ use App\Models\AccountOpeningRequest;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\CustomerCategory;
+use App\Models\RiskCategory;
 use App\Models\User;
+use App\Models\WorkflowEvent;
 use App\Services\AccountOpeningWorkflow;
+use App\Services\Workflow\Subjects\AccountOpeningSubject;
 use App\Support\PaperForm\PaperFormSchema;
 use App\Support\PaperForm\PaperUploads;
 use Database\Seeders\BajkAccountOpeningSeeder;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
+use Tests\Support\AofActors;
 
 beforeEach(function () {
-    // These cases cover the two-level (maker → checker) mode; the regional step has its own file.
-    config(['account_opening.regional_approval.enabled' => false]);
-
-    foreach (['view account openings', 'create account openings', 'edit account openings', 'delete account openings', 'approve account openings', 'submit account openings'] as $permission) {
-        Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
-    }
-
-    Role::firstOrCreate(['name' => 'super-admin'])->givePermissionTo(Permission::all());
+    $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(BajkAccountOpeningSeeder::class);
 
     $this->admin = User::factory()->create();
     $this->admin->assignRole('super-admin');
     $this->branch = Branch::factory()->create();
+    AofActors::create($this, $this->branch);
 });
 
 function startOldForm(mixed $test): AccountOpeningRequest
@@ -42,27 +40,6 @@ function startOldForm(mixed $test): AccountOpeningRequest
     ])->assertSessionHasNoErrors()->assertRedirect();
 
     return AccountOpeningRequest::latest('id')->firstOrFail();
-}
-
-/**
- * Every mandatory field of a single individual account.
- *
- * @param  array<string, mixed>  $overrides
- * @return array<string, mixed>
- */
-function completeIndividual(array $overrides = []): array
-{
-    return [
-        'account_nature' => 'individual', 'individual_kind' => 'single',
-        'title_of_account' => 'Ali Raza', 'key_word' => 'Kashmir2026',
-        'mailing_tehsil_district' => 'Muzaffarabad', 'mailing_city' => 'Muzaffarabad', 'mailing_telephone' => '05822-1234',
-        'a1_name' => 'Ali Raza', 'a1_parent_relation' => 'so', 'a1_parent_name' => 'Hussain Raza', 'a1_gender' => 'male',
-        'a1_marital_status' => 'married', 'a1_nationality' => 'Pakistani', 'a1_country_of_residence' => 'Pakistan', 'a1_occupation' => 'private_service',
-        'introducer_name' => 'Imran Khan', 'introducer_bank_branch' => 'BAJK Main Branch', 'introducer_account_no' => '0012345',
-        'authorized_by_name' => 'Manager One', 'authorized_by_employee_no' => 'E-1', 'checker_name' => 'Checker One', 'checker_employee_no' => 'E-2',
-        'terms_accepted' => '1',
-        ...$overrides,
-    ];
 }
 
 function saveOldForm(mixed $test, AccountOpeningRequest $request, array $data): TestResponse
@@ -188,7 +165,7 @@ test('the history records the change without the key word', function () {
     $request = startOldForm($this);
     saveOldForm($this, $request, ['account_nature' => 'individual', 'individual_kind' => 'single', 'title_of_account' => 'Ali Raza', 'key_word' => 'Kashmir2026']);
 
-    $history = $request->histories()->where('event', 'step_saved')->firstOrFail();
+    $history = WorkflowEvent::query()->where('instance_id', $request->fresh()->workflow_instance_id)->where('event', 'step_saved')->firstOrFail();
 
     expect(collect($history->changes)->first(fn ($change, $label) => str_starts_with($label, 'Title of Account'))['new'])->toBe('Ali Raza')
         ->and(json_encode($history->changes))->not->toContain('Kashmir2026');
@@ -533,8 +510,6 @@ test('the migration corrects the form type of existing old business requests and
  */
 function approveOldIndividual(mixed $test, array $data = []): AccountOpeningRequest
 {
-    config(['account_opening.maker_checker.allow_self_approval' => true]);
-
     $request = startOldForm($test);
     saveOldForm($test, $request, completeIndividual([
         'account_no' => '0101-5550001', 'pkr_account_types' => ['pls_saving'], 'mobile' => '0300-1234567', 'email' => 'ali@example.com',
@@ -542,9 +517,22 @@ function approveOldIndividual(mixed $test, array $data = []): AccountOpeningRequ
         'mailing_post_code' => '13100', ...$data,
     ]))->assertSessionHasNoErrors();
     $test->actingAs($test->admin)->post(route('account-openings.submit', $request))->assertSessionHas('success');
-    $test->actingAs($test->admin)->post(route('account-openings.approve', $request))->assertSessionHas('success');
 
-    return $request->fresh();
+    return throughTheDesk($test, $request);
+}
+
+/**
+ * A submitted request through the branch checker, the Operations desk and the desk manager to core banking.
+ */
+function throughTheDesk(mixed $test, AccountOpeningRequest $request): AccountOpeningRequest
+{
+    coreBankingAnswers();
+    $request = AofActors::act($request, $test->checker, 'approve');
+    app(AccountOpeningWorkflow::class)->engine()->pick(app(AccountOpeningWorkflow::class)->instance($request), $test->officer);
+    app(AccountOpeningSubject::class)->setRiskCategory($request, $test->officer, RiskCategory::query()->where('code', 'LOW')->sole());
+    $request = AofActors::act($request, $test->officer, 'approve');
+
+    return AofActors::act($request, $test->manager, 'push_core_banking');
 }
 
 test('approving an old request creates the customer and the account from the paper form', function () {
@@ -603,14 +591,13 @@ test('a joint old request creates a customer for each applicant', function () {
 });
 
 test('a business old request creates an entity customer linked by its NTN', function () {
-    config(['account_opening.maker_checker.allow_self_approval' => true]);
     $request = startOldForm($this);
     saveOldForm($this, $request, ['account_nature' => 'business', 'business_kind' => 'partnership', 'partnership_kind' => 'registered', 'business_name' => 'Kashmir Traders', 'title_of_account' => 'Kashmir Traders', 'business_ntn' => '1234567-8', 'pkr_account_types' => ['current']]);
     expect($request->fresh()->aof_form_type)->toBe(AccountOpeningRequest::FORM_ENTITY);
 
-    $workflow = app(AccountOpeningWorkflow::class);
-    $request->forceFill(['status' => 'submitted', 'submitted_by' => $this->admin->id])->save();
-    $workflow->approve($request->fresh(), $this->admin);
+    // Straight to the checker: the business sections are not all filled in, which the route itself does not check.
+    app(AccountOpeningWorkflow::class)->perform($request->fresh(), $this->admin, 'submit');
+    throughTheDesk($this, $request);
 
     $customer = $request->fresh()->customer;
     expect($customer->customer_type)->toBe(Customer::TYPE_ENTITY)
@@ -619,19 +606,23 @@ test('a business old request creates an entity customer linked by its NTN', func
         ->and($request->fresh()->account->product->code)->toBe('BCA');
 });
 
-test('approving the request again after an unlock updates its account instead of adding another', function () {
-    $request = approveOldIndividual($this);
-    $accountId = $request->account_id;
-    $customerId = $request->customer_id;
-
-    $this->actingAs($this->admin)->post(route('account-openings.unlock', $request), ['reason' => 'Title corrected'])->assertSessionHas('success');
-    saveOldForm($this, $request->fresh(), completeIndividual(['title_of_account' => 'Ali Raza Khan', 'account_no' => '0101-5550001', 'a1_id_number' => '82101-1111111-1', 'pkr_account_types' => ['pls_saving']]))->assertSessionHasNoErrors();
+test('a retried core banking push does not register the paper form twice', function () {
+    coreBankingAnswers(Http::response(['status' => 'rejected', 'errors' => ['x' => 'down']], 503));
+    $request = startOldForm($this);
+    saveOldForm($this, $request, completeIndividual(['account_no' => '0101-5550001', 'a1_id_number' => '82101-1111111-1', 'pkr_account_types' => ['pls_saving']]))->assertSessionHasNoErrors();
     $this->actingAs($this->admin)->post(route('account-openings.submit', $request))->assertSessionHas('success');
-    $this->actingAs($this->admin)->post(route('account-openings.approve', $request))->assertSessionHas('success');
+    $request = AofActors::act($request, $this->checker, 'approve');
+    app(AccountOpeningWorkflow::class)->engine()->pick(app(AccountOpeningWorkflow::class)->instance($request), $this->officer);
+    app(AccountOpeningSubject::class)->setRiskCategory($request, $this->officer, RiskCategory::query()->where('code', 'LOW')->sole());
+    $request = AofActors::act(AofActors::act($request, $this->officer, 'approve'), $this->manager, 'push_core_banking');
+    $accountId = $request->account_id;
 
-    $request->refresh();
-    expect($request->account_id)->toBe($accountId)->and($request->customer_id)->toBe($customerId)
-        ->and($request->account->title_of_account)->toBe('Ali Raza Khan')
+    expect($request->cbs_status)->toBe('failed')->and($accountId)->not->toBeNull();
+
+    coreBankingAnswers();
+    $request = AofActors::act($request, $this->manager, 'retry_push');
+
+    expect($request->account_id)->toBe($accountId)->and($request->cbs_status)->toBe('acknowledged')
         ->and(Customer::count())->toBe(1)->and(Account::count())->toBe(1);
 });
 
@@ -658,12 +649,15 @@ test('old requests are found in the list by CNIC and account number, before and 
     }
 });
 
-test('the customer and account keep their status when an old request is rejected or unlocked', function () {
-    $request = approveOldIndividual($this);
+test('a declined old request creates no customer and no account', function () {
+    $request = startOldForm($this);
+    saveOldForm($this, $request, completeIndividual(['account_no' => '0101-5550001']))->assertSessionHasNoErrors();
+    $this->actingAs($this->admin)->post(route('account-openings.submit', $request))->assertSessionHas('success');
 
-    $this->actingAs($this->admin)->post(route('account-openings.unlock', $request), ['reason' => 'Check'])->assertSessionHas('success');
+    $request = AofActors::act($request, $this->checker, 'decline', ['reason' => 'Customer withdrew']);
 
-    expect($request->fresh()->customer->status)->toBe('active')->and($request->fresh()->account->status)->toBe('active');
+    expect($request->status)->toBe('declined')->and($request->customer_id)->toBeNull()->and($request->account_id)->toBeNull()
+        ->and(Customer::count())->toBe(0)->and(Account::count())->toBe(0);
 });
 
 /**
@@ -733,7 +727,7 @@ test('an upload can be removed, and uploads and removals are written to the hist
     $this->actingAs($this->admin)->delete(route('account-openings.paper.uploads.destroy', [$request, $media->id]))->assertSessionHas('success');
 
     expect($request->fresh()->getMedia('paper_uploads'))->toHaveCount(0);
-    $changes = $request->histories()->where('step', 'paper')->get()->pluck('changes')->filter()->map(fn ($c) => collect($c)->first())->values();
+    $changes = WorkflowEvent::query()->where('instance_id', $request->fresh()->workflow_instance_id)->where('step', 'paper')->get()->pluck('changes')->filter()->map(fn ($c) => collect($c)->first())->values();
     expect($changes->contains(fn ($c) => $c['new'] === 'service-card.pdf'))->toBeTrue()
         ->and($changes->contains(fn ($c) => $c['old'] === 'service-card.pdf' && $c['new'] === null))->toBeTrue();
 });
@@ -772,8 +766,7 @@ test('uploads cannot be added or removed once the request is submitted or approv
     expect($request->fresh()->getMedia('paper_uploads'))->toHaveCount(1);
     $this->actingAs($this->admin)->get(route('account-openings.paper.uploads.show', [$request, $media->id]))->assertSuccessful();
 
-    config(['account_opening.maker_checker.allow_self_approval' => true]);
-    $this->actingAs($this->admin)->post(route('account-openings.approve', $request))->assertSessionHas('success');
+    throughTheDesk($this, $request);
     uploadToOldForm($this, $request, 'thumb:applicant_1')->assertSessionHas('error');
     expect($request->fresh()->getMedia('paper_uploads'))->toHaveCount(1);
 });
@@ -783,10 +776,8 @@ test('a user of another branch cannot open or change the uploads', function () {
     uploadToOldForm($this, $request, 'signature:applicant_1');
     $media = $request->fresh()->getMedia('paper_uploads')->first();
 
-    $role = Role::firstOrCreate(['name' => 'branch', 'guard_name' => 'web']);
-    $role->givePermissionTo(Permission::where('guard_name', 'web')->whereIn('name', ['view account openings', 'edit account openings'])->get());
     $outsider = User::factory()->create(['branch_id' => Branch::factory()->create()->id]);
-    $outsider->assignRole($role);
+    $outsider->assignRole(['branch', 'aof-branch-maker']);
 
     $this->flushSession();
     app('auth')->forgetGuards();

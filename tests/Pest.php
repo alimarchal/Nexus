@@ -10,8 +10,13 @@ use App\Models\IdentificationDocumentType;
 use App\Models\IncomeSource;
 use App\Models\OperatingInstruction;
 use App\Models\User;
+use App\Services\CoreBanking\CoreBankingSandbox;
+use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /*
@@ -132,4 +137,53 @@ function completeAof(mixed $test, User $user): AccountOpeningRequest
 function submitAs(mixed $test, User $user, AccountOpeningRequest $request): void
 {
     actAs($test, $user)->post(route('account-openings.submit', $request))->assertRedirect(route('account-openings.show', $request));
+}
+
+/**
+ * Every mandatory field of a single individual account.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function completeIndividual(array $overrides = []): array
+{
+    return [
+        'account_nature' => 'individual', 'individual_kind' => 'single',
+        'title_of_account' => 'Ali Raza', 'key_word' => 'Kashmir2026',
+        'mailing_tehsil_district' => 'Muzaffarabad', 'mailing_city' => 'Muzaffarabad', 'mailing_telephone' => '05822-1234',
+        'a1_name' => 'Ali Raza', 'a1_parent_relation' => 'so', 'a1_parent_name' => 'Hussain Raza', 'a1_gender' => 'male',
+        'a1_marital_status' => 'married', 'a1_nationality' => 'Pakistani', 'a1_country_of_residence' => 'Pakistan', 'a1_occupation' => 'private_service',
+        'introducer_name' => 'Imran Khan', 'introducer_bank_branch' => 'BAJK Main Branch', 'introducer_account_no' => '0012345',
+        'authorized_by_name' => 'Manager One', 'authorized_by_employee_no' => 'E-1', 'checker_name' => 'Checker One', 'checker_employee_no' => 'E-2',
+        'terms_accepted' => '1',
+        ...$overrides,
+    ];
+}
+
+/**
+ * Start an old (paper) AOF as $user and fill every mandatory field.
+ */
+function completeOldAof(mixed $test, User $user): AccountOpeningRequest
+{
+    actAs($test, $user)->post(route('account-openings.store'), [
+        'form_edition' => 'old',
+        'branch_id' => $test->branch->id,
+        'request_date' => now()->toDateString(),
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $request = AccountOpeningRequest::query()->latest('created_at')->latest('id')->firstOrFail();
+    actAs($test, $user)->put(route('account-openings.paper.update', $request), ['data' => completeIndividual()])->assertSessionHasNoErrors();
+
+    return $request->fresh();
+}
+
+/** Core banking answers through the sandbox, or always with the given response. */
+function coreBankingAnswers(?PromiseInterface $response = null): void
+{
+    Http::swap(new Factory);
+    Http::fake(['*' => $response ?? function (Request $request) {
+        [$status, $body] = app(CoreBankingSandbox::class)->receive(json_decode($request->body(), true), $request->header('Idempotency-Key')[0] ?? null, $request->header('X-Nexus-Edition')[0] ?? 'new');
+
+        return Http::response($body, $status);
+    }]);
 }

@@ -17,7 +17,7 @@ class UpdatePaperAccountOpeningRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('edit account openings') ?? false;
+        return $this->user()?->can('make account openings') ?? false;
     }
 
     protected function prepareForValidation(): void

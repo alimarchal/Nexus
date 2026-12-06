@@ -10,6 +10,7 @@ use App\Models\AccountOpeningReferral;
 use App\Models\AccountOpeningRequest;
 use App\Models\Division;
 use App\Models\User;
+use App\Services\Workflow\ActorResolver;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -31,15 +32,33 @@ use Illuminate\Support\Str;
  */
 final class AccountOpeningReview
 {
+    /** Stages from which a case may be referred to another division. @var array<int, string> */
+    public const REFERRAL_STAGES = ['desk_review', 'compliance_review', 'manager_confirm'];
+
     public function __construct(private readonly AccountOpeningWorkflow $workflow) {}
 
     /** Whether this user may send the request for review now. */
     public function canRefer(AccountOpeningRequest $request, User $user): bool
     {
-        return $user->can('forward account openings')
-            && ! in_array($request->status, ['draft', 'rejected'], true)
-            && $request->cbs_status !== 'acknowledged'
-            && ! $request->hasOpenReferral();
+        if (! $user->can('forward account openings') || $request->hasOpenReferral()) {
+            return false;
+        }
+
+        // Referral to another division is a desk tool: only at the Operations desk, Compliance or the desk manager,
+        // by whoever holds the case there, or by the desk manager.
+        $instance = $this->workflow->instance($request);
+        $stage = $instance?->stage;
+
+        if ($stage === null || ! in_array($stage->key, self::REFERRAL_STAGES, true) || ! $instance->isActive()) {
+            return false;
+        }
+
+        if ($user->can('manage account opening desk')) {
+            return true;
+        }
+
+        return app(ActorResolver::class)->canActInStage($instance, $user, $stage)
+            && (! $stage->needsPick() || (int) $instance->assigned_user_id === (int) $user->id);
     }
 
     /** Whether this user is the reviewer the request is waiting on. */
@@ -66,6 +85,9 @@ final class AccountOpeningReview
         }
         if ($request->cbs_status === 'acknowledged') {
             throw new AccountOpeningWorkflowException('Core banking has already opened this account; it can no longer be sent for review.');
+        }
+        if (! $request->hasOpenReferral() && ! $this->canRefer($request, $user)) {
+            throw new AccountOpeningWorkflowException('A request can be sent for review only at the Operations desk, Compliance or the desk manager, by the person working on it.');
         }
 
         return DB::transaction(function () use ($request, $user, $data): AccountOpeningReferral {

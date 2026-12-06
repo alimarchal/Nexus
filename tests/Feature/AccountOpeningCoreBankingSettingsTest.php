@@ -2,7 +2,6 @@
 
 use App\Models\AccountOpeningRequest;
 use App\Models\AppSetting;
-use App\Models\Branch;
 use App\Models\User;
 use App\Services\CoreBanking\AccountOpeningPayload;
 use App\Services\CoreBanking\CoreBankingSandbox;
@@ -13,34 +12,32 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\AofActors;
 
 beforeEach(function () {
-    config(['account_opening.regional_approval.enabled' => false, 'core_banking.editions.new.endpoint' => null, 'core_banking.editions.old.endpoint' => null,
+    config(['core_banking.editions.new.endpoint' => null, 'core_banking.editions.old.endpoint' => null,
         'core_banking.editions.new.token' => null, 'core_banking.editions.old.token' => null, 'core_banking.sandbox.enabled' => true, 'core_banking.sandbox.token' => null]);
 
     Storage::fake('public');
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(BajkAccountOpeningSeeder::class);
 
-    $this->branch = Branch::factory()->create();
-    $this->maker = User::factory()->create(['branch_id' => $this->branch->id]);
-    $this->maker->assignRole('branch');
-    $this->checker = User::factory()->create();
-    $this->checker->assignRole('head-office');
-    $this->operations = User::factory()->create();
-    $this->operations->assignRole('aof-operations');
+    AofActors::create($this);
+    $this->operations = $this->manager;
     $this->admin = User::factory()->create();
     $this->admin->assignRole('super-admin');
 });
 
+/**
+ * A request taken through the route to core banking. The desk manager's push sends it at once when an endpoint is
+ * saved in Settings; with only the (switched off) sandbox it stays approved, locked and waiting to be sent.
+ */
 function approvedForSettings(mixed $test, string $edition = 'new'): AccountOpeningRequest
 {
-    $request = completeAof($test, $test->maker);
-    submitAs($test, $test->maker, $request);
-    actAs($test, $test->checker)->post(route('account-openings.approve', $request))->assertSessionHasNoErrors();
-    if ($edition === 'old') {
-        $request->forceFill(['form_edition' => 'old'])->saveQuietly();
-    }
+    $sandbox = config('core_banking.sandbox.enabled');
+    config(['core_banking.sandbox.enabled' => false]);
+    $request = AofActors::pushed($test, $edition === 'old' ? completeOldAof($test, $test->maker) : completeAof($test, $test->maker));
+    config(['core_banking.sandbox.enabled' => $sandbox]);
 
     return $request->fresh();
 }
@@ -94,11 +91,9 @@ test('a new-form request goes to the new system and an old-form request to the o
         'cbs-new.bank.test/*' => Http::response(['status' => 'accepted', 'reference' => 'NEW-1']),
         'cbs-old.bank.test/*' => Http::response(['status' => 'accepted', 'reference' => 'OLD-1']),
     ]);
+    // The desk manager's push sends each to its own system.
     $new = approvedForSettings($this);
     $old = approvedForSettings($this, 'old');
-
-    actAs($this, $this->operations)->post(route('account-openings.core-banking.push', $new))->assertSessionHas('success');
-    actAs($this, $this->operations)->post(route('account-openings.core-banking.push', $old))->assertSessionHas('success');
 
     expect($new->fresh()->cbs_reference)->toBe('NEW-1')->and($old->fresh()->cbs_reference)->toBe('OLD-1')
         ->and($old->cbsTransmissions()->first()->edition)->toBe('old');

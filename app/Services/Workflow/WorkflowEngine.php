@@ -143,6 +143,27 @@ final class WorkflowEngine
         });
     }
 
+    /**
+     * Puts a closed case back into a stage (a super admin reopening a declined case). The caller checks who may.
+     */
+    public function reopen(WorkflowInstance $instance, string $stageKey, User $user, string $reason): void
+    {
+        DB::transaction(function () use ($instance, $stageKey, $user, $reason): void {
+            $locked = $this->lock($instance);
+            $from = $locked->stage;
+            $to = $locked->version->stage($stageKey) ?? throw new WorkflowException("The workflow has no \"{$stageKey}\" stage.");
+
+            $locked->flags = [...($locked->flags ?? []), 'previous_stage' => $from?->key, 'last_action' => 'reopen'];
+            $locked->forceFill(['status' => WorkflowInstance::STATUS_ACTIVE, 'ended_at' => null]);
+            $this->enter($locked, $to);
+            $locked->save();
+
+            $this->record($locked, 'transition', $user, ['action' => 'reopen', 'from_stage_key' => $from?->key, 'to_stage_key' => $to->key, 'reason' => trim($reason)]);
+            $this->involve($locked, $user, 'acted');
+            $this->adapter($locked)->onEnterStage($locked->subject, $locked, $to, $user);
+        });
+    }
+
     public function pick(WorkflowInstance $instance, User $user): void
     {
         DB::transaction(function () use ($instance, $user): void {

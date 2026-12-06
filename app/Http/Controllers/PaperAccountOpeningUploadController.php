@@ -31,7 +31,7 @@ class PaperAccountOpeningUploadController extends Controller implements HasMiddl
     public static function middleware(): array
     {
         return [
-            new Middleware('role_or_permission:edit account openings', only: ['store', 'destroy']),
+            new Middleware('role_or_permission:make account openings', only: ['store', 'destroy']),
             new Middleware('role_or_permission:view account openings', only: ['show']),
         ];
     }
@@ -143,7 +143,7 @@ class PaperAccountOpeningUploadController extends Controller implements HasMiddl
     private function blockedFromEditing(AccountOpeningRequest $accountOpeningRequest, Request $request): RedirectResponse|JsonResponse|null
     {
         try {
-            $this->workflow->assertEditable($accountOpeningRequest);
+            $this->workflow->assertEditable($accountOpeningRequest, auth()->user());
         } catch (AccountOpeningWorkflowException $exception) {
             if ($request->expectsJson()) {
                 return response()->json(['message' => $exception->getMessage()], 409);

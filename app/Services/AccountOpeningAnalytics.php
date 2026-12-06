@@ -26,12 +26,11 @@ class AccountOpeningAnalytics
     /** Statuses in workflow order, with their dashboard labels. */
     public const STATUSES = [
         'draft' => 'Draft (with maker)',
-        'submitted' => 'Submitted',
-        'under_review' => 'Checker reviewing',
-        'verified' => 'Verified, awaiting region',
-        'regional_review' => 'Region reviewing',
+        'submitted' => 'With branch checker',
+        'under_review' => 'Under review (desk, Compliance, branch answers)',
         'approved' => 'Approved',
         'rejected' => 'Returned to maker',
+        'declined' => 'Declined',
     ];
 
     /** Turnaround buckets (days from submission to approval). */
@@ -98,7 +97,7 @@ class AccountOpeningAnalytics
         $decided = $approved->count() + $rows->where('return_count', '>', 0)->count();
         $thisMonth = $rows->filter(fn ($r) => $r->request_date?->isSameMonth($now))->count();
         $lastMonth = $rows->filter(fn ($r) => $r->request_date?->isSameMonth($now->copy()->subMonthNoOverflow()))->count();
-        $waiting = $rows->whereIn('status', ['submitted', 'under_review', 'verified', 'regional_review']);
+        $waiting = $rows->whereIn('status', ['submitted', 'under_review']);
 
         $groupByRegion = $rows->pluck('branch.region_id')->filter()->unique()->count() > 1;
 
@@ -112,8 +111,8 @@ class AccountOpeningAnalytics
                 'approved' => $approved->count(),
                 'approval_rate' => $decided > 0 ? (int) round($approved->count() / $decided * 100) : null,
                 'drafts' => $rows->where('status', 'draft')->count(),
-                'awaiting_checker' => $rows->whereIn('status', ['submitted', 'under_review'])->count(),
-                'awaiting_region' => $rows->whereIn('status', ['verified', 'regional_review'])->count(),
+                'awaiting_checker' => $rows->where('status', 'submitted')->count(),
+                'awaiting_desk' => $rows->where('status', 'under_review')->count(),
                 'returned_now' => $rows->where('status', 'rejected')->count(),
                 'returned_ever' => $rows->where('return_count', '>', 0)->count(),
                 'return_rate' => $rows->whereNotIn('status', ['draft'])->count() > 0
@@ -133,7 +132,7 @@ class AccountOpeningAnalytics
                 ['label' => 'Started', 'value' => $rows->count()],
                 ['label' => 'Submitted by maker', 'value' => $rows->filter(fn ($r) => $r->submitted_at !== null || $r->status !== 'draft')->count()],
                 ['label' => 'Verified by checker', 'value' => $rows->filter(fn ($r) => $r->verified_at !== null || $r->status === 'approved')->count()],
-                ['label' => 'Approved by region', 'value' => $approved->count()],
+                ['label' => 'Approved by desk manager', 'value' => $approved->count()],
             ],
             'monthly' => $this->monthly($rows, $now),
             'weekday' => $this->weekdayHeatmap($rows),
@@ -141,8 +140,8 @@ class AccountOpeningAnalytics
             'ageing' => $this->buckets($waiting->map(fn ($r) => $this->days($r->submitted_at ?? $r->created_at, $now))->filter(fn ($d) => $d !== null)->values(), self::AGEING_BUCKETS),
             'returns' => [
                 'by_stage' => [
-                    'Checker' => $rows->where('returned_stage', 'checker')->count(),
-                    'Region' => $rows->where('returned_stage', 'region')->count(),
+                    'Branch checker' => $rows->whereIn('returned_stage', ['checker', 'branch_check', 'branch_observation'])->count(),
+                    'Operations desk' => $rows->whereIn('returned_stage', ['region', 'desk_review', 'compliance_review', 'manager_confirm'])->count(),
                 ],
                 'by_count' => $rows->where('return_count', '>', 0)->groupBy(fn ($r) => $r->return_count >= 3 ? '3+ times' : $r->return_count.($r->return_count === 1 ? ' time' : ' times'))
                     ->map->count()->sortKeys()->all(),
@@ -243,7 +242,7 @@ class AccountOpeningAnalytics
         return [
             'labels' => $groups->keys()->map(fn ($k) => (string) $k)->values()->all(),
             'approved' => $groups->map(fn ($g) => $g->where('status', 'approved')->count())->values()->all(),
-            'waiting' => $groups->map(fn ($g) => $g->whereIn('status', ['submitted', 'under_review', 'verified', 'regional_review'])->count())->values()->all(),
+            'waiting' => $groups->map(fn ($g) => $g->whereIn('status', ['submitted', 'under_review'])->count())->values()->all(),
             'returned' => $groups->map(fn ($g) => $g->where('status', 'rejected')->count())->values()->all(),
             'draft' => $groups->map(fn ($g) => $g->where('status', 'draft')->count())->values()->all(),
         ];
@@ -267,7 +266,7 @@ class AccountOpeningAnalytics
                 'region' => $g->first()->branch?->region?->name,
                 'total' => $g->count(),
                 'approved' => $approved->count(),
-                'waiting' => $g->whereIn('status', ['submitted', 'under_review', 'verified', 'regional_review'])->count(),
+                'waiting' => $g->whereIn('status', ['submitted', 'under_review'])->count(),
                 'approval_rate' => ($approved->count() + $returned) > 0 ? (int) round($approved->count() / ($approved->count() + $returned) * 100) : null,
                 'return_rate' => $sent > 0 ? (int) round($returned / $sent * 100) : null,
                 'median_tat' => $this->percentile($tat, 50),

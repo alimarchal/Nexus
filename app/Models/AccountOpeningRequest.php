@@ -238,16 +238,24 @@ class AccountOpeningRequest extends Model implements HasMedia
         return $this->isOldEdition() ? 'Old' : 'New';
     }
 
-    /** Approved requests are locked for everyone until a super admin unlocks them. */
+    /** Approved and declined requests are locked for everyone (a super admin can reopen a declined one). */
     public function isLocked(): bool
     {
-        return $this->locked_at !== null;
+        return $this->locked_at !== null || in_array($this->status, ['approved', 'declined'], true);
     }
 
-    /** Only a draft or a rejected request that is not locked can be edited. */
+    /** The form can be changed only in a workflow stage that allows it (the branch maker, or a maker correction). */
     public function isEditable(): bool
     {
-        return ! $this->isLocked() && in_array($this->status, ['draft', 'rejected'], true);
+        if ($this->isLocked()) {
+            return false;
+        }
+
+        $stage = $this->workflowInstance?->stage;
+
+        return $stage !== null
+            ? (bool) $stage->form_editable && $this->workflowInstance->isActive()
+            : in_array($this->status, ['draft', 'rejected'], true);
     }
 
     public function documents(): HasMany
@@ -258,10 +266,11 @@ class AccountOpeningRequest extends Model implements HasMedia
     /**
      * Restrict the query to the requests the given user may see, following the bank's organogram:
      *
-     *   super admin, head office, President Office, "view all account openings" (CRBD) -> every branch
+     *   super admin, head office, President Office, "view all account openings" (desk) -> every branch
      *   region office (region role, or a region set on a user without a branch)      -> the branches of that region
      *   branch (branch role, or any user posted at a branch)                          -> that branch only
      *   anything else                                                                 -> nothing
+     *   plus every case the user took part in, and every case referred to them or their division
      */
     public function scopeVisibleTo(Builder $query, ?User $user): Builder
     {
@@ -276,6 +285,8 @@ class AccountOpeningRequest extends Model implements HasMedia
             $branchIds === [] ? $visible->whereRaw('1 = 0') : $visible->whereIn('branch_id', $branchIds);
 
             if ($user !== null) {
+                // Everyone who took part in the case (acted, held it, observed) keeps sight of it and its history.
+                $visible->orWhereIn('workflow_instance_id', WorkflowParticipant::query()->where('user_id', $user->id)->select('instance_id'));
                 $visible->orWhereHas('referrals', fn (Builder $referral) => $referral->where(function (Builder $to) use ($user): void {
                     $to->where('to_user_id', $user->id);
                     if ($user->division_id) {
@@ -333,16 +344,15 @@ class AccountOpeningRequest extends Model implements HasMedia
         return self::branchIdsVisibleTo($user);
     }
 
-    /** Requests waiting for the branch checker. */
-    public function scopeAwaitingChecker(Builder $query): Builder
+    /**
+     * Requests whose workflow case is active in one of these stages.
+     *
+     * @param  array<int, string>  $stageKeys
+     */
+    public function scopeInStage(Builder $query, array $stageKeys): Builder
     {
-        return $query->whereIn('status', ['submitted', 'under_review']);
-    }
-
-    /** Requests verified at the branch and waiting for the region. */
-    public function scopeAwaitingRegion(Builder $query): Builder
-    {
-        return $query->whereIn('status', ['verified', 'regional_review']);
+        return $query->whereHas('workflowInstance', fn (Builder $instance) => $instance->where('status', 'active')
+            ->whereHas('stage', fn (Builder $stage) => $stage->whereIn('key', $stageKeys)));
     }
 
     public function scopeBranchId(Builder $query, string $branchId): Builder

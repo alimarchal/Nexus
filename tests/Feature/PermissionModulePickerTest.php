@@ -50,7 +50,7 @@ it('keeps file management permissions out of the account opening module and vice
 
     expect($fileManagement)->toContain('view file management systems', 'create boxes', 'archive file management systems')
         ->and(implode(' ', $fileManagement))->not->toContain('account opening')
-        ->and($accountOpening)->toContain('view account openings', 'approve account openings')
+        ->and($accountOpening)->toContain('view account openings', 'check account openings')
         ->and(implode(' ', $accountOpening))->not->toContain('file management');
 });
 

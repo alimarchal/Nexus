@@ -166,10 +166,10 @@
                 <span class="aa-kpi-value">{{ $num($k['awaiting_checker']) }}</span>
                 <span class="aa-kpi-hint">avg {{ $hrs($k['avg_checker_hours']) }} at the checker</span>
             </a>
-            <a href="{{ $listUrl(['queue' => 'region']) }}" class="aa-kpi {{ $k['awaiting_region'] ? 'aa-kpi-alert' : '' }}" data-kpi="region">
-                <span class="aa-kpi-label">Waiting for region</span>
-                <span class="aa-kpi-value">{{ $num($k['awaiting_region']) }}</span>
-                <span class="aa-kpi-hint">avg {{ $hrs($k['avg_region_hours']) }} at the region</span>
+            <a href="{{ $listUrl(['queue' => 'desk']) }}" class="aa-kpi {{ $k['awaiting_desk'] ? 'aa-kpi-alert' : '' }}" data-kpi="desk">
+                <span class="aa-kpi-label">Under review</span>
+                <span class="aa-kpi-value">{{ $num($k['awaiting_desk']) }}</span>
+                <span class="aa-kpi-hint">avg {{ $hrs($k['avg_region_hours']) }} after the branch checker</span>
             </a>
             <a href="{{ $listUrl(['status' => 'approved']) }}" class="aa-kpi" data-kpi="approved">
                 <span class="aa-kpi-label">Approved &amp; locked</span>
@@ -399,7 +399,7 @@
                 hbar('aa-stage-time', data.stage_time.labels, [
                     { name: 'Maker', data: data.stage_time.maker },
                     { name: 'Checker', data: data.stage_time.checker },
-                    { name: 'Region', data: data.stage_time.region },
+                    { name: 'Operations desk', data: data.stage_time.region },
                 ], [c[5], c[0], c[4]], true);
                 const returns = Object.entries(data.returns.by_stage);
                 draw('aa-returns', {

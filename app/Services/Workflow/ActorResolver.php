@@ -54,6 +54,13 @@ final class ActorResolver
             return false;
         }
 
+        if ($stage->isSystem()) {
+            // A waiting system stage (a failed core banking hand-off) can be retried by the desk manager.
+            return ! $transition->isSystemAction() && $instance->isActive() && $user->is_active !== 'No'
+                && ($user->hasRole('super-admin') || $user->can($this->subjects->forInstance($instance)->managerPermission()))
+                && ! $this->isExcluded($instance, $user, $transition);
+        }
+
         if (! $this->canActInStage($instance, $user, $stage)) {
             return false;
         }

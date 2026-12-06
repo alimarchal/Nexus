@@ -5,6 +5,7 @@ use App\Http\Controllers\AccountOpeningController;
 use App\Http\Controllers\AccountOpeningCoreBankingController;
 use App\Http\Controllers\AccountOpeningOperationsDeskController;
 use App\Http\Controllers\AccountOpeningReviewController;
+use App\Http\Controllers\AccountOpeningWorkflowActionController;
 use App\Http\Controllers\AksicApplicationController;
 use App\Http\Controllers\AksicBudgetController;
 use App\Http\Controllers\AksicClaimController;
@@ -196,10 +197,12 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::get('/{accountOpeningRequest}/steps/{step}', [AccountOpeningController::class, 'editStep'])->name('steps.edit');
         Route::put('/{accountOpeningRequest}/steps/{step}', [AccountOpeningController::class, 'updateStep'])->name('steps.update');
         Route::post('/{accountOpeningRequest}/submit', [AccountOpeningController::class, 'submit'])->name('submit');
-        Route::post('/{accountOpeningRequest}/verify', [AccountOpeningController::class, 'verify'])->name('verify');
-        Route::post('/{accountOpeningRequest}/approve', [AccountOpeningController::class, 'approve'])->name('approve');
-        Route::post('/{accountOpeningRequest}/reject', [AccountOpeningController::class, 'reject'])->name('reject');
-        Route::post('/{accountOpeningRequest}/unlock', [AccountOpeningController::class, 'unlock'])->name('unlock');
+        // Workflow (Settings > Workflows): pick, reassign, risk category, any action of the current stage, reopen.
+        Route::post('/{accountOpeningRequest}/workflow/pick', [AccountOpeningWorkflowActionController::class, 'pick'])->name('workflow.pick');
+        Route::post('/{accountOpeningRequest}/workflow/reassign', [AccountOpeningWorkflowActionController::class, 'reassign'])->name('workflow.reassign');
+        Route::post('/{accountOpeningRequest}/workflow/risk-category', [AccountOpeningWorkflowActionController::class, 'riskCategory'])->name('workflow.risk-category');
+        Route::post('/{accountOpeningRequest}/workflow/{transition}', [AccountOpeningWorkflowActionController::class, 'perform'])->whereNumber('transition')->name('workflow.perform');
+        Route::post('/{accountOpeningRequest}/reopen', [AccountOpeningWorkflowActionController::class, 'reopen'])->name('reopen');
         Route::post('/{accountOpeningRequest}/core-banking', [AccountOpeningCoreBankingController::class, 'push'])->name('core-banking.push');
         Route::get('/{accountOpeningRequest}/core-banking/payload', [AccountOpeningCoreBankingController::class, 'payload'])->name('core-banking.payload');
         // Review referrals (send to Compliance / Risk ...) and field-level comments.

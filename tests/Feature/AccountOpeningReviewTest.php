@@ -1,42 +1,43 @@
 <?php
 
+use App\Exceptions\AccountOpeningWorkflowException;
 use App\Models\AccountOpeningComment;
-use App\Models\AccountOpeningHistory;
 use App\Models\AccountOpeningReferral;
 use App\Models\AccountOpeningRequest;
-use App\Models\Branch;
 use App\Models\Division;
+use App\Models\RiskCategory;
 use App\Models\User;
+use App\Models\WorkflowEvent;
+use App\Services\Workflow\Subjects\AccountOpeningSubject;
 use Database\Seeders\BajkAccountOpeningSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\AofActors;
 
 beforeEach(function () {
-    config(['account_opening.regional_approval.enabled' => false, 'core_banking.sandbox.enabled' => true]);
+    coreBankingAnswers();
     Storage::fake('public');
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(BajkAccountOpeningSeeder::class);
 
-    $this->branch = Branch::factory()->create();
-    $this->maker = User::factory()->create(['branch_id' => $this->branch->id]);
-    $this->maker->assignRole('branch');
-    $this->operations = User::factory()->create();
-    $this->operations->assignRole(['head-office', 'aof-operations']);
+    AofActors::create($this);
+    // The desk officer who holds the case is the one who refers it.
+    $this->operations = $this->officer;
 
-    $this->compliance = Division::factory()->create(['name' => 'Compliance Division', 'short_name' => 'CD']);
+    $this->complianceDivision = Division::factory()->create(['name' => 'Compliance Division', 'short_name' => 'CD']);
     $this->risk = Division::factory()->create(['name' => 'Risk Management Division', 'short_name' => 'RMD']);
-    $this->reviewer = User::factory()->create(['division_id' => $this->compliance->id]);
-    $this->reviewer->assignRole('aof-reviewer');
+    $reviewerPermissions = ['view account openings', 'comment account openings', 'forward account openings'];
+    $this->reviewer = User::factory()->create(['division_id' => $this->complianceDivision->id]);
+    $this->reviewer->givePermissionTo($reviewerPermissions);
     $this->riskReviewer = User::factory()->create(['division_id' => $this->risk->id]);
-    $this->riskReviewer->assignRole('aof-reviewer');
+    $this->riskReviewer->givePermissionTo($reviewerPermissions);
 });
 
+/** A case the desk officer has picked at the Operations desk. */
 function approvedForReview(mixed $test): AccountOpeningRequest
 {
-    $request = completeAof($test, $test->maker);
-    submitAs($test, $test->maker, $request);
-    actAs($test, $test->operations)->post(route('account-openings.approve', $request))->assertSessionHasNoErrors();
+    $request = AofActors::toDesk($test, completeAof($test, $test->maker));
+    actAs($test, $test->officer)->post(route('account-openings.workflow.pick', $request))->assertSessionHas('success');
 
     return $request->fresh();
 }
@@ -44,25 +45,26 @@ function approvedForReview(mixed $test): AccountOpeningRequest
 function referTo(mixed $test, AccountOpeningRequest $request, array $data = []): AccountOpeningReferral
 {
     actAs($test, $test->operations)->post(route('account-openings.referrals.store', $request), [
-        'to_division_id' => $test->compliance->id, 'purpose' => 'High-risk customer: check the source of funds.', 'priority' => 'high', ...$data,
+        'to_division_id' => $test->complianceDivision->id, 'purpose' => 'High-risk customer: check the source of funds.', 'priority' => 'high', ...$data,
     ])->assertSessionHas('success');
 
     return AccountOpeningReferral::query()->where('account_opening_request_id', $request->id)->latest('id')->firstOrFail();
 }
 
-test('operations sends an approved request to compliance; it is on hold until it comes back', function () {
-    Http::fake();
+function auditEvents(AccountOpeningRequest $request): array
+{
+    return WorkflowEvent::query()->where('instance_id', $request->fresh()->workflow_instance_id)->pluck('event')->all();
+}
+
+test('the desk officer refers a case to a division; it is on hold until it comes back', function () {
     $request = approvedForReview($this);
     $referral = referTo($this, $request);
 
-    expect($referral->status)->toBe('open')->and($referral->stage)->toBe('operations')->and($request->fresh()->hasOpenReferral())->toBeTrue();
+    expect($referral->status)->toBe('open')->and($referral->stage)->toBe('desk_review')->and($request->fresh()->hasOpenReferral())->toBeTrue();
 
-    actAs($this, $this->operations)->post(route('account-openings.core-banking.push', $request))->assertSessionHas('error', fn ($m) => str_contains($m, 'for review'));
-    Http::assertNothingSent();
+    expect(fn () => AofActors::act($request, $this->officer, 'send_to_compliance', ['reason' => 'x']))->toThrow(AccountOpeningWorkflowException::class, 'on hold');
 
-    actAs($this, $this->operations)->get(route('account-openings.desk', ['tab' => 'hold']))->assertSee($request->request_number);
-    actAs($this, $this->operations)->get(route('account-openings.desk', ['tab' => 'ready']))->assertDontSee($request->request_number);
-    expect(AccountOpeningHistory::query()->where('account_opening_request_id', $request->id)->where('event', 'referred')->exists())->toBeTrue();
+    expect(auditEvents($request))->toContain('referred');
 });
 
 test('only the reviewer comments, drafts stay private until submitted, and returning ends the hold', function () {
@@ -100,8 +102,7 @@ test('only the reviewer comments, drafts stay private until submitted, and retur
     actAs($this, $this->operations)->post(route('account-openings.comments.resolve', [$request, $comment]), ['resolution' => 'CNIC copy re-checked, name matches.'])->assertSessionHas('success');
     expect($comment->fresh()->status)->toBe('resolved');
 
-    $events = AccountOpeningHistory::query()->where('account_opening_request_id', $request->id)->pluck('event')->all();
-    expect($events)->toContain('referred', 'comments_submitted', 'referral_returned', 'comment_resolved');
+    expect(auditEvents($request))->toContain('referred', 'comments_submitted', 'referral_returned', 'comment_resolved');
 });
 
 test('a forwarded review goes back to the reviewer who forwarded it, then to the sender', function () {
@@ -134,24 +135,28 @@ test('the sender may recall a review, and a request already on hold cannot be se
     expect($referral->fresh()->status)->toBe('recalled')->and($request->fresh()->hasOpenReferral())->toBeFalse();
 });
 
-test('a request with the checker is on hold while referred: the checker cannot decide on it', function () {
-    $request = completeAof($this, $this->maker);
-    submitAs($this, $this->maker, $request);
+test('a request on hold cannot move: the desk manager cannot push it either', function () {
+    $request = approvedForReview($this);
+    app(AccountOpeningSubject::class)->setRiskCategory($request, $this->officer, RiskCategory::query()->where('code', 'LOW')->sole());
+    $request = AofActors::act($request, $this->officer, 'approve');
+    $this->operations = $this->manager;
     referTo($this, $request);
 
-    actAs($this, $this->operations)->post(route('account-openings.approve', $request))->assertSessionHas('error');
-    expect($request->fresh()->status)->not->toBe('approved');
+    expect(fn () => AofActors::act($request, $this->manager, 'push_core_banking'))->toThrow(AccountOpeningWorkflowException::class, 'on hold');
+    expect($request->fresh()->status)->toBe('under_review');
 });
 
-test('a draft cannot be sent for review and a division without reviewers is refused', function () {
+test('a case before the desk cannot be sent for review and a division without reviewers is refused', function () {
     $request = completeAof($this, $this->maker);
     $empty = Division::factory()->create(['name' => 'Audit Division', 'short_name' => 'AID']);
 
-    actAs($this, $this->operations)->post(route('account-openings.referrals.store', $request), ['to_division_id' => $this->compliance->id, 'purpose' => 'Check it'])->assertSessionHas('error');
-
     submitAs($this, $this->maker, $request);
-    actAs($this, $this->operations)->post(route('account-openings.referrals.store', $request), ['to_division_id' => $empty->id, 'purpose' => 'Check it'])->assertSessionHas('error', fn ($m) => str_contains($m, 'Nobody in that division'));
-    actAs($this, $this->maker)->post(route('account-openings.referrals.store', $request), ['to_division_id' => $this->compliance->id, 'purpose' => 'Check it'])->assertForbidden();
+    actAs($this, $this->officer)->post(route('account-openings.referrals.store', $request), ['to_division_id' => $this->complianceDivision->id, 'purpose' => 'Check it'])->assertSessionHas('error');
+    actAs($this, $this->maker)->post(route('account-openings.referrals.store', $request), ['to_division_id' => $this->complianceDivision->id, 'purpose' => 'Check it'])->assertForbidden();
+
+    $request = AofActors::act($request, $this->checker, 'approve');
+    actAs($this, $this->officer)->post(route('account-openings.workflow.pick', $request));
+    actAs($this, $this->officer)->post(route('account-openings.referrals.store', $request), ['to_division_id' => $empty->id, 'purpose' => 'Check it'])->assertSessionHas('error', fn ($m) => str_contains($m, 'Nobody in that division'));
 });
 
 test('the print carries the workflow, referrals, submitted comments, core banking calls and the timeline', function () {
@@ -166,6 +171,5 @@ test('the print carries the workflow, referrals, submitted comments, core bankin
         ->assertSee('High-risk customer: check the source of funds.')
         ->assertSee('Name differs from the CNIC.')
         ->assertDontSee('Still a private draft.')
-        ->assertSee('Referred for comments')
         ->assertSee($this->operations->name);
 });

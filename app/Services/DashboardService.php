@@ -53,12 +53,11 @@ class DashboardService
     /** Account opening statuses in display order. */
     public const AOF_STATUSES = [
         'draft' => 'Draft',
-        'submitted' => 'Submitted',
-        'under_review' => 'Checker reviewing',
-        'verified' => 'Verified, awaiting region',
-        'regional_review' => 'Region reviewing',
+        'submitted' => 'With branch checker',
+        'under_review' => 'Under review',
         'approved' => 'Approved',
         'rejected' => 'Returned',
+        'declined' => 'Declined',
     ];
 
     public function __construct(private readonly AksicBudgetService $budgets) {}
@@ -220,7 +219,7 @@ class DashboardService
                 'totals' => [
                     'requests' => array_sum($status),
                     'in_progress' => $status['draft'],
-                    'awaiting' => $status['submitted'] + $status['under_review'] + $status['verified'] + $status['regional_review'],
+                    'awaiting' => $status['submitted'] + $status['under_review'],
                     'approved' => $status['approved'],
                     'rejected' => $status['rejected'],
                     'this_month' => $scoped()->where('request_date', '>=', now()->startOfMonth()->toDateString())->count(),
@@ -243,7 +242,7 @@ class DashboardService
                     ->groupBy('label')->orderByDesc('total')->limit(8)
                     ->pluck('total', 'label')->map(fn ($v) => (int) $v)->all(),
                 // Plain arrays: the cache store does not unserialize model objects.
-                'awaiting' => $scoped()->whereIn('status', ['submitted', 'under_review', 'verified', 'regional_review'])
+                'awaiting' => $scoped()->whereIn('status', ['submitted', 'under_review'])
                     ->with(['branch:id,code', 'customer.individual:id,customer_id,full_name', 'customer.organization:id,customer_id,business_name'])
                     ->latest('request_date')->orderByDesc('id')->limit(6)
                     ->get(['id', 'request_number', 'aof_form_type', 'branch_id', 'customer_id', 'request_date', 'status'])

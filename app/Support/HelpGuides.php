@@ -85,7 +85,7 @@ class HelpGuides
             'core-banking' => [
                 'title' => 'Core banking & operations desk',
                 'subtitle' => 'کور بینکنگ: سیٹنگز، دو سسٹم، سینڈ باکس، ٹوکن اور آپریشنز ڈیسک',
-                'permission' => 'view account opening operations desk',
+                'permission' => 'manage account opening desk',
                 'topics' => [
                     'overview' => 'یہ کیا ہے؟',
                     'desk' => 'آپریشنز ڈیسک: قطاریں اور بھیجنا',

@@ -18,19 +18,17 @@
                 </p>
             </div>
             <div class="ak-head-actions">
-                <x-help.button :topic="match($accountOpeningRequest->status) { 'draft' => 'fill', 'submitted', 'under_review' => 'verify', 'verified', 'regional_review' => 'region', 'rejected' => 'returned', default => 'records' }" />
+                <x-help.button :topic="match($accountOpeningRequest->status) { 'draft' => 'fill', 'submitted', 'under_review' => 'verify', 'rejected' => 'returned', default => 'records' }" />
                 <a href="{{ route('account-openings.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back to list</a>
                 <a href="{{ route('account-openings.print', $accountOpeningRequest) }}" target="_blank" class="ak-btn ak-btn-outline">Print form</a>
-                @can('edit account openings')
-                    @if ($accountOpeningRequest->isEditable())
+                @if ($canEdit ?? false)
                         <a href="{{ route('account-openings.paper.edit', $accountOpeningRequest) }}" class="ak-btn ak-btn-primary">{{ $allComplete ? 'Review the form' : 'Continue filling the form' }}</a>
-                    @endif
-                @endcan
+                @endif
             </div>
         </div>
     </x-slot>
 
-    <x-help.window :guide="'account-opening-old'" :topic="match($accountOpeningRequest->status) { 'draft' => 'fill', 'submitted', 'under_review' => 'verify', 'verified', 'regional_review' => 'region', 'rejected' => 'returned', default => 'records' }" />
+    <x-help.window :guide="'account-opening-old'" :topic="match($accountOpeningRequest->status) { 'draft' => 'fill', 'submitted', 'under_review' => 'verify', 'rejected' => 'returned', default => 'records' }" />
 
     @include('settings.partials.ui-style')
 

@@ -41,7 +41,7 @@ function analyticsAof(Branch $branch, string $edition, string $status, array $at
         'request_date' => now()->toDateString(),
         'status' => $status,
         'submitted_at' => $status === 'draft' ? null : $submitted,
-        'verified_at' => in_array($status, ['verified', 'regional_review', 'approved'], true) ? $submitted->copy()->addHours(5) : null,
+        'verified_at' => in_array($status, ['under_review', 'approved'], true) ? $submitted->copy()->addHours(5) : null,
         'approved_at' => $status === 'approved' ? $submitted->copy()->addDays(2) : null,
     ], $attributes));
 
@@ -55,7 +55,7 @@ function analyticsAof(Branch $branch, string $edition, string $status, array $at
 test('the new and old form dashboards count only their own edition', function () {
     analyticsAof($this->branch, 'new', 'approved');
     analyticsAof($this->branch, 'new', 'submitted');
-    analyticsAof($this->branch, 'old', 'verified');
+    analyticsAof($this->branch, 'old', 'under_review');
 
     $new = $this->actingAs($this->superAdmin)->get(route('account-openings.analytics', 'new'))->assertSuccessful();
     expect($new->viewData('data')['kpis']['total'])->toBe(2)
@@ -67,7 +67,8 @@ test('the new and old form dashboards count only their own edition', function ()
 
     $old = $this->actingAs($this->superAdmin)->get(route('account-openings.analytics', 'old'))->assertSuccessful();
     expect($old->viewData('data')['kpis']['total'])->toBe(1)
-        ->and($old->viewData('data')['kpis']['awaiting_region'])->toBe(1)
+        ->and($old->viewData('data')['kpis']['awaiting_desk'])->toBe(1)
+        ->and($old->viewData('data')['kpis']['awaiting_checker'])->toBe(0)
         ->and($old->viewData('data')['mix']['Single or joint'])->toBe(['Joint' => 1])
         ->and($old->viewData('data')['mix']['Rupee account type'])->toBe(['PLS saving' => 1]);
 });
@@ -109,9 +110,9 @@ test('filters narrow the figures', function () {
 });
 
 test('turnaround, stage time, funnel and return figures are worked out from the workflow timestamps', function () {
-    analyticsAof($this->branch, 'new', 'approved', ['return_count' => 1, 'returned_stage' => 'region']);
+    analyticsAof($this->branch, 'new', 'approved', ['return_count' => 1, 'returned_stage' => 'desk_review']);
     analyticsAof($this->branch, 'new', 'approved');
-    analyticsAof($this->branch, 'new', 'verified');
+    analyticsAof($this->branch, 'new', 'under_review');
     analyticsAof($this->branch, 'new', 'draft');
 
     $data = $this->actingAs($this->superAdmin)->get(route('account-openings.analytics'))->viewData('data');
@@ -121,7 +122,7 @@ test('turnaround, stage time, funnel and return figures are worked out from the 
         ->and($data['kpis']['approval_rate'])->toBe(67)
         ->and($data['kpis']['return_rate'])->toBe(33)
         ->and(array_column($data['funnel'], 'value'))->toBe([4, 3, 3, 2])
-        ->and($data['returns']['by_stage'])->toBe(['Checker' => 0, 'Region' => 1])
+        ->and($data['returns']['by_stage'])->toBe(['Branch checker' => 0, 'Operations desk' => 1])
         ->and(array_sum($data['monthly']['requests']))->toBe(4)
         ->and($data['turnaround']['values'][array_search('2-3 days', $data['turnaround']['labels'], true)])->toBe(2);
 });

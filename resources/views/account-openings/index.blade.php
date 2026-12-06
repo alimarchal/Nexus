@@ -29,14 +29,14 @@
     $formNames = ['individual_joint_sole' => 'Individual / Joint / Sole proprietor', 'entity' => 'Government / Company / NGO'];
     $editionNames = ['new' => 'New form', 'old' => 'Old form'];
     $statusNames = [
-        'draft' => 'Draft', 'submitted' => 'Submitted', 'under_review' => 'Checker reviewing', 'verified' => 'Verified',
-        'regional_review' => 'Region reviewing', 'approved' => 'Approved', 'rejected' => 'Returned',
+        'draft' => 'Draft', 'submitted' => 'With branch checker', 'under_review' => 'Under review',
+        'approved' => 'Approved', 'rejected' => 'Returned', 'declined' => 'Declined',
     ];
     $statusTone = [
-        'draft' => 'slate', 'submitted' => 'blue', 'under_review' => 'amber', 'verified' => 'indigo',
-        'regional_review' => 'amber', 'approved' => 'green', 'rejected' => 'red',
+        'draft' => 'slate', 'submitted' => 'blue', 'under_review' => 'amber',
+        'approved' => 'green', 'rejected' => 'red', 'declined' => 'red',
     ];
-    $queueNames = ['checker' => 'Waiting for the checker', 'region' => 'Waiting for the region', 'maker' => 'With the maker (draft or returned)', 'locked' => 'Locked (approved)'];
+    $queueNames = ['maker' => 'With the maker (draft or returned)', 'checker' => 'With the branch checker', 'desk' => 'At the Operations desk', 'core_banking' => 'Waiting for core banking', 'locked' => 'Locked (approved or declined)'];
     $cbsNames = ['pending' => 'Not yet sent', 'sent' => 'Sent', 'acknowledged' => 'Acknowledged', 'failed' => 'Failed'];
     $regionNames = ($regions ?? collect())->mapWithKeys(fn ($r) => [$r->id => $r->name]);
     $chipLabels = [
@@ -75,7 +75,7 @@
                 <a href="{{ route('account-openings.analytics', ($filters['form_edition'] ?? '') === 'old' ? 'old' : 'new') }}" class="ak-btn ak-btn-outline" data-analytics-link>Analytics</a>
                 <a href="{{ route('product.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back</a>
                 <button type="button" class="ak-btn ak-btn-outline" onclick="window.print()">Print</button>
-                @can('create account openings')
+                @can('make account openings')
                     <a href="{{ route('account-openings.create') }}" class="ak-btn ak-btn-primary"><span aria-hidden="true">＋</span> New account opening</a>
                     <a href="{{ route('account-openings.create', ['edition' => 'old']) }}" class="ak-btn ak-btn-primary"><span aria-hidden="true">＋</span> Old account opening</a>
                 @endcan
@@ -135,15 +135,15 @@
                 <span class="ak-kpi-body">
                     <span class="ak-kpi-label">Waiting for checker</span>
                     <span class="ak-kpi-value">{{ number_format($stats['awaiting_checker']) }}</span>
-                    <span class="ak-kpi-hint">{{ $stats['awaiting_checker'] ? 'Branch checker to verify →' : 'Nothing waiting' }}</span>
+                    <span class="ak-kpi-hint">{{ $stats['awaiting_checker'] ? 'Branch checker to act →' : 'Nothing waiting' }}</span>
                 </span>
             </a>
-            <a href="{{ $queueUrl('region') }}" class="ak-kpi{{ $stats['awaiting_region'] ? ' ak-kpi-action' : '' }}{{ $activeQueue === 'region' ? ' is-active' : '' }}" data-kpi="region">
+            <a href="{{ $queueUrl('desk') }}" class="ak-kpi{{ $stats['awaiting_desk'] ? ' ak-kpi-action' : '' }}{{ $activeQueue === 'desk' ? ' is-active' : '' }}" data-kpi="desk">
                 <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" /></svg></span>
                 <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Waiting for region</span>
-                    <span class="ak-kpi-value">{{ number_format($stats['awaiting_region']) }}</span>
-                    <span class="ak-kpi-hint">{{ $stats['awaiting_region'] ? 'Verified, needs regional approval →' : 'Nothing waiting' }}</span>
+                    <span class="ak-kpi-label">At Operations desk</span>
+                    <span class="ak-kpi-value">{{ number_format($stats['awaiting_desk']) }}</span>
+                    <span class="ak-kpi-hint">{{ $stats['awaiting_desk'] ? 'Desk, Compliance or desk manager →' : 'Nothing waiting' }}</span>
                 </span>
             </a>
             <a href="{{ $tabUrl('approved') }}" class="ak-kpi{{ $tab === 'approved' ? ' is-active' : '' }}">
@@ -151,7 +151,7 @@
                 <span class="ak-kpi-body">
                     <span class="ak-kpi-label">Approved</span>
                     <span class="ak-kpi-value">{{ number_format($stats['by_status']['approved']) }}</span>
-                    <span class="ak-kpi-hint">{{ number_format($stats['by_status']['rejected']) }} rejected</span>
+                    <span class="ak-kpi-hint">{{ number_format($stats['by_status']['rejected']) }} returned, {{ number_format($stats['by_status']['declined']) }} declined</span>
                 </span>
             </a>
         </section>
@@ -346,7 +346,7 @@
                                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12 18 18.75 12 18.75 2.25 12 2.25 12Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></svg>
                                                 </a>
                                                 <span class="ak-slot">
-                                                    @can('edit account openings')
+                                                    @can('make account openings')
                                                         <a href="{{ route('account-openings.steps.edit', [$accountOpeningRequest, 'cif']) }}" class="ak-icon" title="Continue form" aria-label="Continue {{ $accountOpeningRequest->request_number }}">
                                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m16.86 4.49 2.65 2.65M4 20l4.2-.9 10.9-10.9a1.9 1.9 0 0 0-2.7-2.7L5.5 16.4 4 20Z" /></svg>
                                                         </a>
@@ -358,12 +358,12 @@
                                                     </a>
                                                 </span>
                                                 <span class="ak-slot">
-                                                    @can('delete account openings')
+                                                    @if ($accountOpeningRequest->status === 'draft' && $accountOpeningRequest->submitted_at === null && auth()->user()->can('make account openings'))
                                                         <button type="button" class="ak-icon ak-icon-danger" title="Delete request" aria-label="Delete {{ $accountOpeningRequest->request_number }}"
                                                             @click="$dispatch('open-delete-aof-modal', { url: @js(route('account-openings.destroy', $accountOpeningRequest)), number: @js($accountOpeningRequest->request_number) })">
                                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.35 9m-4.78 0L9.26 9m9.97-3.21c.34.05.68.11 1.02.17m-1.02-.17L18.16 19.67A2.25 2.25 0 0 1 15.92 21.75H8.08a2.25 2.25 0 0 1-2.24-2.08L4.77 5.79m14.46 0a48.1 48.1 0 0 0-3.48-.4m-12 .57c.34-.06.68-.12 1.02-.17m0 0a48.1 48.1 0 0 1 3.48-.4m7.5 0v-.92c0-1.18-.91-2.16-2.09-2.2a51.96 51.96 0 0 0-3.32 0c-1.18.04-2.09 1.02-2.09 2.2v.92m7.5 0a48.67 48.67 0 0 0-7.5 0" /></svg>
                                                         </button>
-                                                    @endcan
+                                                    @endif
                                                 </span>
                                             </div>
                                         </td>
@@ -405,7 +405,7 @@
                     @else
                         <h2>No account opening requests yet</h2>
                         <p>Start the first one and the wizard will take you through every section.</p>
-                        @can('create account openings') <a href="{{ route('account-openings.create') }}" class="ak-btn ak-btn-primary">＋ New account opening</a> <a href="{{ route('account-openings.create', ['edition' => 'old']) }}" class="ak-btn ak-btn-primary">＋ Old account opening</a> @endcan
+                        @can('make account openings') <a href="{{ route('account-openings.create') }}" class="ak-btn ak-btn-primary">＋ New account opening</a> <a href="{{ route('account-openings.create', ['edition' => 'old']) }}" class="ak-btn ak-btn-primary">＋ Old account opening</a> @endcan
                     @endif
                 </div>
             @endif

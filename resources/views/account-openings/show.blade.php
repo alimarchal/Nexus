@@ -21,21 +21,19 @@
                 </p>
             </div>
             <div class="ak-head-actions">
-                <x-help.button :topic="match($accountOpeningRequest->status) { 'draft' => 'steps', 'submitted', 'under_review' => 'verify', 'verified', 'regional_review' => 'region', 'rejected' => 'returned', default => 'locked' }" />
+                <x-help.button :topic="match($accountOpeningRequest->status) { 'draft' => 'steps', 'submitted', 'under_review' => 'verify', 'rejected' => 'returned', default => 'locked' }" />
                 <a href="{{ route('account-openings.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back to list</a>
                 <a href="{{ route('account-openings.print', $accountOpeningRequest) }}" target="_blank" class="ak-btn ak-btn-outline">Print form</a>
-                @can('edit account openings')
-                    @if ($accountOpeningRequest->isEditable())
+                @if ($canEdit ?? false)
                         <a href="{{ route('account-openings.steps.edit', [$accountOpeningRequest, $nextStep]) }}" class="ak-btn ak-btn-primary">
                             {{ $allComplete ? 'Review the form' : 'Continue: '.$steps[$nextStep] }}
                         </a>
-                    @endif
-                @endcan
+                @endif
             </div>
         </div>
     </x-slot>
 
-    <x-help.window :guide="'account-opening-new'" :topic="match($accountOpeningRequest->status) { 'draft' => 'steps', 'submitted', 'under_review' => 'verify', 'verified', 'regional_review' => 'region', 'rejected' => 'returned', default => 'locked' }" />
+    <x-help.window :guide="'account-opening-new'" :topic="match($accountOpeningRequest->status) { 'draft' => 'steps', 'submitted', 'under_review' => 'verify', 'rejected' => 'returned', default => 'locked' }" />
 
     @include('settings.partials.ui-style')
     <style>
