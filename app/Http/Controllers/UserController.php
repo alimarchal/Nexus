@@ -7,6 +7,7 @@ use App\Models\Division;
 use App\Models\HeadOffice;
 use App\Models\Region;
 use App\Models\User;
+use App\Observers\UserProfileObserver;
 use App\Support\PermissionCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -326,6 +327,7 @@ class UserController extends Controller implements HasMiddleware
             $updateData['password'] = Hash::make($request->password);
         }
 
+        $rolesBefore = $user->getRoleNames()->all();
         $user->update($updateData);
 
         // Sync roles (IDs -> names) if provided, otherwise clear all roles
@@ -337,6 +339,7 @@ class UserController extends Controller implements HasMiddleware
             // Explicitly clear roles if roles key omitted? Keep existing behavior (clear) by passing empty array
             $user->syncRoles([]);
         }
+        UserProfileObserver::logRoles($user, $rolesBefore, $user->getRoleNames()->all(), $request->user());
 
         // Sync individual permissions (IDs -> names) if provided, otherwise clear all permissions
         if ($request->has('permissions')) {

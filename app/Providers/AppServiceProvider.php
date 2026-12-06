@@ -6,6 +6,8 @@ use App\Models\Branch;
 use App\Models\Division;
 use App\Models\HeadOffice;
 use App\Models\Region;
+use App\Models\User;
+use App\Observers\UserProfileObserver;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -25,6 +27,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        User::observe(UserProfileObserver::class);
+
         Gate::before(function ($user, $ability) {
             return $user->hasRole('super-admin') ? true : null;
         });

@@ -48,6 +48,7 @@ class User extends Authenticatable
         'branch_id',
         'region_id',
         'division_id',
+        'designation_id',
         'head_office_id',
         'is_president_office',
         'name',
@@ -130,6 +131,14 @@ class User extends Authenticatable
     public function division()
     {
         return $this->belongsTo(Division::class);
+    }
+
+    /**
+     * The user's job title, shown with their name on every workflow audit entry.
+     */
+    public function designation(): BelongsTo
+    {
+        return $this->belongsTo(Designation::class);
     }
 
     /**
