@@ -183,6 +183,16 @@ class AccountOpeningRequest extends Model implements HasMedia
         return $accountNature === 'business' ? self::FORM_ENTITY : self::FORM_INDIVIDUAL;
     }
 
+    public function workflowInstance(): BelongsTo
+    {
+        return $this->belongsTo(WorkflowInstance::class);
+    }
+
+    public function riskCategory(): BelongsTo
+    {
+        return $this->belongsTo(RiskCategory::class);
+    }
+
     public function registerMediaCollections(): void
     {
         // Signatures and documents of an old (paper) form are private: they are opened only through the request page.

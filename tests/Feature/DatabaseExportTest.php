@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Models\WorkflowEvent;
 use App\Services\Database\DatabaseExporter;
 use App\Services\Database\DatabaseInventory;
 use App\Services\Database\PortableImporter;
@@ -77,4 +78,18 @@ test('the import command verifies the data', function () {
 
     $this->artisan('db:import-portable', ['path' => DatabaseExporter::directory().'/'.$file, '--force' => true])
         ->expectsOutputToContain('Every table verified')->assertSuccessful();
+});
+
+test('a restore brings back the workflow audit trail and logs that its protection was lifted', function () {
+    WorkflowEvent::query()->create(['event' => 'started', 'actor_name' => 'Maker One']);
+
+    actAs($this, $this->admin)->post(route('settings.database.store'), ['format' => 'portable'])->assertSessionHas('exported');
+    $file = session('exported');
+    $this->exports[] = $file;
+
+    $result = (new PortableImporter(DatabaseInventory::for()))->import(DatabaseExporter::directory().'/'.$file);
+
+    expect($result['verified']['workflow_events']['ok'])->toBeTrue()
+        ->and(WorkflowEvent::query()->sole()->actor_name)->toBe('Maker One')
+        ->and(DB::table('activity_log')->where('event', 'database_restore_trigger_bypass')->count())->toBe(1);
 });
