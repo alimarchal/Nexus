@@ -19,7 +19,7 @@
                 $otherActions = $actions->whereNotIn('action', ['submit', 'resubmit']);
                 $buttonTone = ['primary' => 'bg-green-800 hover:bg-green-900 text-white', 'secondary' => 'bg-white text-blue-950 border-blue-950 hover:bg-blue-50', 'danger' => 'bg-red-700 hover:bg-red-800 text-white'];
                 $riskCategories = ($canSetRisk ?? false) ? \App\Models\RiskCategory::query()->active()->get() : collect();
-                $reassignTo = ($canReassign ?? false) && $stage ? app(\App\Services\Workflow\ActorResolver::class)->eligibleUsers($stage, (int) $accountOpeningRequest->branch_id)->orderBy('name')->get(['id', 'name']) : collect();
+                $reassignTo = ($canReassign ?? false) && $stage ? app(\App\Services\Workflow\ActorResolver::class)->reassignableUsers($stage, (int) $accountOpeningRequest->branch_id)->orderBy('name')->get(['id', 'name']) : collect();
             @endphp
             <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg" id="workflow" data-no-comment data-stage="{{ $stageKey }}">
                 @if (session('error'))

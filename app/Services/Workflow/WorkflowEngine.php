@@ -248,7 +248,7 @@ final class WorkflowEngine
                 throw new WorkflowException('A reason is required to reassign a case.');
             }
 
-            if ($to !== null && ! $this->actors->canActInStage($locked, $to, $stage)) {
+            if ($to !== null && ! $this->actors->canTakeReassignment($locked, $to, $stage)) {
                 throw new WorkflowException("{$to->name} cannot work cases in \"{$stage->name}\".");
             }
 

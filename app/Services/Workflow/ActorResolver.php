@@ -41,10 +41,42 @@ final class ActorResolver
         return match (true) {
             $stage->scope === 'all' => true,
             $stage->scope === 'own_branch' => $branchId !== null && (int) $user->branch_id === $branchId,
-            $stage->scope === 'region_desk' => ($queue = $this->regionQueueOf($branchId)) !== null && $this->isMember($user, $queue),
+            // An officer of another region works the case only when the desk manager reassigned it to them.
+            $stage->scope === 'region_desk' => (($queue = $this->regionQueueOf($branchId)) !== null && $this->isMember($user, $queue))
+                || ((int) $instance->assigned_user_id === (int) $user->id && $this->isRegionDeskMember($user)),
             $stage->namedQueue() !== null => $this->isMember($user, (string) $stage->namedQueue()),
             default => false,
         };
+    }
+
+    /**
+     * Whether the desk manager may hand this case to the user: anyone who can work the stage for the case, and at a
+     * region desk also an officer of another region (covering for leave); they then see and work that case only.
+     */
+    public function canTakeReassignment(WorkflowInstance $instance, User $user, WorkflowStage $stage): bool
+    {
+        if ($this->canActInStage($instance, $user, $stage)) {
+            return true;
+        }
+
+        return $stage->scope === 'region_desk' && $user->is_active !== 'No' && $stage->actor_permission !== null
+            && $user->can($stage->actor_permission) && $this->isRegionDeskMember($user);
+    }
+
+    /**
+     * Who the desk manager can hand a case to: the stage's own eligible people, and at a region desk every active
+     * member of any region desk who holds the stage's permission.
+     *
+     * @return Builder<User>
+     */
+    public function reassignableUsers(WorkflowStage $stage, ?int $branchId): Builder
+    {
+        if ($stage->scope !== 'region_desk') {
+            return $this->eligibleUsers($stage, $branchId);
+        }
+
+        return $this->eligibleUsers(new WorkflowStage([...$stage->getAttributes(), 'scope' => 'all']), null)
+            ->whereIn('id', WorkflowQueueMember::query()->where('queue_key', 'like', 'desk:region:%')->where('is_active', true)->select('user_id'));
     }
 
     public function canPerform(WorkflowInstance $instance, User $user, WorkflowTransition $transition): bool
@@ -137,6 +169,11 @@ final class ActorResolver
         $regionId = $branchId === null ? null : Branch::query()->whereKey($branchId)->value('region_id');
 
         return $regionId === null ? null : WorkflowQueueMember::regionQueue((int) $regionId);
+    }
+
+    private function isRegionDeskMember(User $user): bool
+    {
+        return WorkflowQueueMember::query()->where('queue_key', 'like', 'desk:region:%')->where('user_id', $user->id)->where('is_active', true)->exists();
     }
 
     private function isMember(User $user, string $queue): bool
