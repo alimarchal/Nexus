@@ -157,6 +157,12 @@ final class ActorResolver
         };
     }
 
+    /** The permission of whoever manages the case's desk (reassigns, retries core banking). */
+    public function managerPermissionFor(WorkflowInstance $instance): string
+    {
+        return $this->subjects->forInstance($instance)->managerPermission();
+    }
+
     public function branchIdOf(WorkflowInstance $instance): ?int
     {
         $subject = $instance->subject;

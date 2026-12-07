@@ -33,6 +33,7 @@ use App\Http\Controllers\FileCategoryController;
 use App\Http\Controllers\FileManagementSystemController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\ManagerController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PaperAccountOpeningController;
 use App\Http\Controllers\PaperAccountOpeningUploadController;
 use App\Http\Controllers\PermissionController;
@@ -56,6 +57,11 @@ Route::get('/', function () {
 Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified'])->group(function () {
 
     Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
+    // Top bar bell (issue #287).
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/notifications/feed', [NotificationController::class, 'feed'])->name('notifications.feed');
+    Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+    Route::get('/notifications/{notification}', [NotificationController::class, 'open'])->whereUuid('notification')->name('notifications.open');
     Route::get('/dashboard/{section}', [DashboardController::class, 'section'])->whereIn('section', ['aksic', 'file-management', 'account-opening'])->name('dashboard.section');
     Route::get('product', [ProductController::class, 'product'])->name('product.index');
     Route::get('reports', [ReportController::class, 'index'])->name('reports.index');

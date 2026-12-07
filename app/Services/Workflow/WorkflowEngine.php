@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Workflow;
 
+use App\Events\WorkflowEventRecorded;
 use App\Exceptions\WorkflowException;
 use App\Models\User;
 use App\Models\WorkflowDefinition;
@@ -285,7 +286,7 @@ final class WorkflowEngine
     {
         $request = app()->runningInConsole() && ! app()->runningUnitTests() ? null : request();
 
-        return WorkflowEvent::query()->create([
+        $recorded = WorkflowEvent::query()->create([
             ...array_intersect_key($data, array_flip(['action', 'transition_id', 'from_stage_key', 'to_stage_key', 'reason', 'note', 'step', 'changes', 'payload'])),
             ...ActorSnapshot::of($user),
             'instance_id' => $instance->id,
@@ -295,6 +296,11 @@ final class WorkflowEngine
             'user_agent' => $request?->userAgent() === null ? null : mb_substr((string) $request->userAgent(), 0, 255),
             'created_at' => now(),
         ]);
+
+        // Notifications (issue #287) go out once the action's transaction commits.
+        WorkflowEventRecorded::dispatch((int) $recorded->id);
+
+        return $recorded;
     }
 
     /** Adds a user to the case's participants (they keep read access to it and its history). */
