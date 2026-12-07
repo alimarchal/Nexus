@@ -24,6 +24,8 @@ beforeEach(function () {
 
     Storage::fake('public');
 
+    Storage::fake('local');
+
     $this->actingAs($this->admin)->post(route('account-openings.store'), [
         'branch_id' => Branch::factory()->create()->id,
         'aof_form_type' => AccountOpeningRequest::FORM_INDIVIDUAL,

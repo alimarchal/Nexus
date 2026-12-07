@@ -15,7 +15,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Field observations on a case. The desk, Compliance or the desk manager raise them (as private drafts until they act);
+ * Field observations on a case. The desk, Compliance or the Operations Manager raise them (as private drafts until they act);
  * they travel down to the branch with the "observe" action; the branch answers each (text and files); the desk closes
  * them, or reopens one that is not good enough. Every step is written to the case's audit trail.
  */
@@ -73,7 +73,7 @@ final class ObservationService
      */
     public function raise(WorkflowInstance $instance, User $user, array $data): WorkflowObservation
     {
-        $this->assertWorking($instance, $user, self::RAISE_STAGES, 'Observations are raised at the Operations desk, Compliance or the desk manager, by the person working on the case.');
+        $this->assertWorking($instance, $user, self::RAISE_STAGES, 'Observations are raised by the Regional Officer, Compliance or the Operations Manager working on the case.');
         $body = $this->text($data['body'] ?? '', 'Write the observation.');
 
         return DB::transaction(function () use ($instance, $user, $data, $body): WorkflowObservation {
@@ -149,7 +149,7 @@ final class ObservationService
     }
 
     /**
-     * The desk officer holding the case closes an observation; the desk manager closes their own.
+     * The Regional Officer holding the case closes an observation; the Operations Manager closes their own.
      */
     public function close(WorkflowObservation $observation, User $user, ?string $note): void
     {
@@ -202,7 +202,7 @@ final class ObservationService
     {
         $instance = $observation->instance;
         $stage = $instance?->stage?->key;
-        $message = 'Observations are closed or reopened by the desk officer holding the case, or by the desk manager for their own.';
+        $message = 'Observations are closed or reopened by the Regional Officer holding the case, or by the Operations Manager for their own.';
 
         if ($stage === 'desk_review') {
             $this->assertWorking($instance, $user, ['desk_review'], $message);

@@ -56,7 +56,7 @@ final class AccountOpeningAccess
     public const ROLES = [
         'aof-branch-maker' => ['make account openings', 'view account openings', 'print account openings'],
         'aof-branch-checker' => ['check account openings', 'view account openings', 'print account openings', 'view account opening dashboard'],
-        'aof-desk-officer' => ['work account opening desk', 'view account openings', 'view all account openings', 'print account openings', 'view account opening dashboard', 'forward account openings', 'comment account openings'],
+        'aof-desk-officer' => ['work account opening desk', 'view account openings', 'print account openings', 'view account opening dashboard', 'forward account openings', 'comment account openings'],
         'aof-desk-manager' => ['manage account opening desk', 'view account openings', 'view all account openings', 'print account openings', 'view account opening dashboard', 'forward account openings', 'comment account openings', 'view account opening core banking log', 'push account openings to core banking'],
         'aof-compliance' => ['review account opening compliance', 'view account openings', 'view all account openings', 'print account openings', 'forward account openings', 'comment account openings'],
     ];

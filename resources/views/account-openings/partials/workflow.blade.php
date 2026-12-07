@@ -1,10 +1,6 @@
             {{-- The account opening workflow (Settings > Workflows): stage tracker, the actions open to this user, pick,
                  reassign, risk category and reopen. Who may do what is decided by the workflow engine. --}}
             @php
-                $statusTone = [
-                    'draft' => 'bg-gray-100 text-gray-800', 'submitted' => 'bg-blue-100 text-blue-800', 'under_review' => 'bg-yellow-100 text-yellow-800',
-                    'approved' => 'bg-green-100 text-green-800', 'rejected' => 'bg-red-100 text-red-800', 'declined' => 'bg-red-200 text-red-900',
-                ];
                 $instance = $instance ?? $workflow->instance($accountOpeningRequest);
                 $actions = $actions ?? collect();
                 $stage = $instance?->stage;
@@ -17,58 +13,73 @@
                 $doneBy = fn (string $key) => $events->where('from_stage_key', $key)->last();
                 $submitActions = $actions->whereIn('action', ['submit', 'resubmit']);
                 $otherActions = $actions->whereNotIn('action', ['submit', 'resubmit']);
-                $buttonTone = ['primary' => 'bg-green-800 hover:bg-green-900 text-white', 'secondary' => 'bg-white text-blue-950 border-blue-950 hover:bg-blue-50', 'danger' => 'bg-red-700 hover:bg-red-800 text-white'];
+                $buttonTone = ['primary' => 'border-transparent bg-green-800 text-white hover:bg-green-900', 'secondary' => 'border-blue-950 bg-white text-blue-950 hover:bg-blue-50', 'danger' => 'border-red-300 bg-white text-red-700 hover:bg-red-50'];
+                // Approve first, then the other ways forward, then decline: the main action stands out, decline does not.
+                $styleOrder = ['primary' => 0, 'secondary' => 1, 'danger' => 2];
+                $otherActions = $otherActions->sortBy(fn ($transition) => $styleOrder[$transition->style ?? 'primary'] ?? 1)->values();
+                // One status line: where the case is now, in the bank's words.
+                $statusLine = match (true) {
+                    $instance === null => \App\Services\AccountOpeningWorkflow::statusLabel($accountOpeningRequest->status),
+                    $instance->status === 'completed' => 'Completed: account opened in core banking',
+                    $instance->status === 'declined' => 'Declined',
+                    $stage?->isSystem() => $accountOpeningRequest->cbs_status === 'failed' ? 'Core banking did not accept it: Operations Manager to retry' : 'Waiting for core banking',
+                    $stageKey === 'maker' && $accountOpeningRequest->return_count > 0 => 'Returned to the inputter',
+                    $stageKey === 'maker' => 'Draft with the inputter',
+                    default => 'Waiting for '.$stage?->name,
+                };
+                $statusTone = match (true) {
+                    $instance?->status === 'completed' => 'text-green-800',
+                    $instance?->status === 'declined' => 'text-red-800',
+                    $accountOpeningRequest->cbs_status === 'failed' && $stage?->isSystem() => 'text-red-800',
+                    default => 'text-blue-950',
+                };
                 $riskCategories = ($canSetRisk ?? false) ? \App\Models\RiskCategory::query()->active()->get() : collect();
-                $reassignTo = ($canReassign ?? false) && $stage ? app(\App\Services\Workflow\ActorResolver::class)->eligibleUsers($stage, (int) $accountOpeningRequest->branch_id)->orderBy('name')->get(['id', 'name']) : collect();
+                $reassignTo = ($canReassign ?? false) && $stage ? app(\App\Services\Workflow\ActorResolver::class)->reassignableUsers($stage, (int) $accountOpeningRequest->branch_id)->orderBy('name')->get(['id', 'name']) : collect();
             @endphp
-            <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg" id="workflow" data-no-comment data-stage="{{ $stageKey }}">
+            {{-- Action bar: one status line and the actions open to this user. It stays at the top while the form is read. --}}
+            <div id="workflow" data-no-comment data-stage="{{ $stageKey }}"
+                class="sticky top-2 z-30 rounded-lg border border-gray-200 bg-white/95 px-4 py-3 shadow-md backdrop-blur dark:bg-gray-800">
                 @if (session('error'))
-                    <div class="mb-4 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800" role="alert">{{ session('error') }}</div>
+                    <div class="mb-3 rounded-md border border-red-300 bg-red-50 px-4 py-2 text-sm font-semibold text-red-800" role="alert">{{ session('error') }}</div>
                 @endif
                 @if ($errors->any())
-                    <div class="mb-4 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800" role="alert">{{ $errors->first() }}</div>
+                    <div class="mb-3 rounded-md border border-red-300 bg-red-50 px-4 py-2 text-sm font-semibold text-red-800" role="alert">{{ $errors->first() }}</div>
                 @endif
 
-                <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <p class="flex items-center gap-2 text-sm text-gray-500">Status <x-help.info topic="roles" label="Who does what" /></p>
-                        <p class="flex flex-wrap items-center gap-2 text-lg font-bold">
-                            <span class="inline-flex rounded-full px-3 py-1 text-sm font-semibold {{ $statusTone[$accountOpeningRequest->status] ?? 'bg-gray-100 text-gray-800' }}" data-status="{{ $accountOpeningRequest->status }}">{{ \App\Services\AccountOpeningWorkflow::statusLabel($accountOpeningRequest->status) }}</span>
-                            @if ($stage && ! $stage->isTerminal())
-                                <span class="inline-flex rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-900" data-current-stage>{{ $stage->name }}</span>
-                            @endif
-                            @if ($accountOpeningRequest->isLocked())
-                                <span class="inline-flex items-center gap-1 rounded-full bg-slate-800 px-3 py-1 text-sm font-semibold text-white" data-locked>
-                                    <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" /></svg>
-                                    Locked
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="flex items-center gap-1 text-xs text-gray-500">Status <x-help.info topic="roles" label="Who does what" /></p>
+                        <p class="text-base font-bold {{ $statusTone }}" data-status="{{ $accountOpeningRequest->status }}" @if ($stage && ! $stage->isTerminal()) data-current-stage="{{ $stageKey }}" @endif>{{ $statusLine }}</p>
+                        <p class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-600">
+                            @if ($instance && $instance->isActive() && $stage?->needsPick())
+                                <span data-assignee>
+                                    @if ($instance->assignee)
+                                        Held by <b>{{ $instance->assignee->name }}</b> since {{ $instance->assigned_at?->format('d-m-Y H:i') }}
+                                    @else
+                                        In the queue, not picked yet
+                                    @endif
                                 </span>
-                            @elseif (! $accountOpeningRequest->isEditable())
-                                <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700" data-maker-locked>Locked for the maker</span>
                             @endif
                             @if ($accountOpeningRequest->riskCategory)
-                                <span class="inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900" data-risk>Risk: {{ $accountOpeningRequest->riskCategory->name }}</span>
+                                <span class="rounded bg-amber-50 px-1.5 font-semibold text-amber-900" data-risk>Risk: {{ $accountOpeningRequest->riskCategory->name }}</span>
                             @endif
                             @if ($accountOpeningRequest->return_count > 0)
-                                <span class="inline-flex rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-800">Returned {{ $accountOpeningRequest->return_count }} {{ \Illuminate\Support\Str::plural('time', $accountOpeningRequest->return_count) }}</span>
+                                <span class="rounded bg-red-50 px-1.5 font-semibold text-red-800">Returned {{ $accountOpeningRequest->return_count }} {{ \Illuminate\Support\Str::plural('time', $accountOpeningRequest->return_count) }}</span>
+                            @endif
+                            @if ($accountOpeningRequest->isLocked())
+                                <span data-locked>Form locked</span>
+                            @elseif (! $accountOpeningRequest->isEditable())
+                                <span data-maker-locked>Form locked for the inputter</span>
                             @endif
                         </p>
-                        @if ($instance && $instance->isActive() && $stage?->needsPick())
-                            <p class="mt-1 text-sm text-gray-700" data-assignee>
-                                @if ($instance->assignee)
-                                    Held by <b>{{ $instance->assignee->name }}</b>{{ $instance->assignee->designation ? ', '.$instance->assignee->designation->name : '' }} since {{ $instance->assigned_at?->format('d.m.Y H:i') }}
-                                @else
-                                    Waiting in the {{ $stage->name }} queue for someone to pick it.
-                                @endif
-                            </p>
-                        @endif
                     </div>
 
-                    <div class="flex flex-wrap items-start gap-2">
+                    <div class="flex flex-wrap items-center justify-end gap-2" data-actions>
                         @foreach ($submitActions as $transition)
                             <form method="POST" action="{{ route('account-openings.submit', $accountOpeningRequest) }}">
                                 @csrf
                                 <button type="submit" @disabled(! ($allComplete ?? true)) data-action="{{ $transition->action }}"
-                                    class="inline-flex items-center rounded-md border border-transparent bg-blue-950 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">
+                                    class="inline-flex items-center rounded-md border border-transparent bg-green-800 px-4 py-2 text-sm font-semibold text-white hover:bg-green-900 disabled:cursor-not-allowed disabled:opacity-50">
                                     {{ $transition->label }}
                                 </button>
                             </form>
@@ -76,39 +87,66 @@
                         @if ($canPick ?? false)
                             <form method="POST" action="{{ route('account-openings.workflow.pick', $accountOpeningRequest) }}">
                                 @csrf
-                                <button type="submit" data-action="pick" class="inline-flex items-center rounded-md bg-blue-950 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white hover:bg-blue-900">Pick this case</button>
+                                <button type="submit" data-action="pick" class="inline-flex items-center rounded-md bg-blue-950 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-900">Pick this case</button>
                             </form>
                         @endif
+                        @foreach ($otherActions as $transition)
+                            @php $small = ($transition->style ?? 'primary') === 'danger'; @endphp
+                            <form method="POST" action="{{ route('account-openings.workflow.perform', [$accountOpeningRequest, $transition]) }}" class="relative"
+                                x-data="{ open: {{ $errors->has('reason') && old('transition') == $transition->id ? 'true' : 'false' }} }" @keydown.escape="open = false">
+                                @csrf
+                                <input type="hidden" name="transition" value="{{ $transition->id }}">
+                                @if ($transition->requires_reason)
+                                    <button type="button" @click="open = !open" :aria-expanded="open" data-action="{{ $transition->action }}"
+                                        class="inline-flex items-center rounded-md border {{ $small ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm' }} font-semibold {{ $buttonTone[$transition->style] ?? $buttonTone['primary'] }}">{{ $transition->label }}…</button>
+                                    <div x-show="open" x-cloak @click.outside="open = false"
+                                        class="absolute right-0 top-full z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] space-y-2 rounded-lg border border-gray-200 bg-white p-3 text-left shadow-lg">
+                                        <label for="reason_{{ $transition->id }}" class="block text-sm font-semibold">Reason <span class="text-red-600">*</span></label>
+                                        <textarea id="reason_{{ $transition->id }}" name="reason" rows="3" maxlength="2000" required class="w-full rounded-md border-gray-400 text-sm">{{ old('transition') == $transition->id ? old('reason') : '' }}</textarea>
+                                        <div class="flex justify-end gap-2">
+                                            <button type="button" @click="open = false" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
+                                            <button type="submit" class="rounded-md border px-3 py-1.5 text-sm font-semibold {{ ($transition->style ?? 'primary') === 'danger' ? 'border-transparent bg-red-700 text-white hover:bg-red-800' : ($buttonTone[$transition->style] ?? $buttonTone['primary']) }}">Confirm: {{ $transition->label }}</button>
+                                        </div>
+                                    </div>
+                                @else
+                                    <button type="submit" data-action="{{ $transition->action }}"
+                                        class="inline-flex items-center rounded-md border {{ $small ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm' }} font-semibold {{ $buttonTone[$transition->style] ?? $buttonTone['primary'] }}">{{ $transition->label }}</button>
+                                @endif
+                            </form>
+                        @endforeach
                     </div>
                 </div>
+            </div>
 
+            <div class="overflow-hidden bg-white p-4 shadow-xl dark:bg-gray-800 sm:rounded-lg sm:p-6" id="workflow-details" data-no-comment>
                 @if ($instance)
-                    {{-- Stage tracker --}}
-                    <ol class="mb-5 grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4" aria-label="Workflow stages">
+                    {{-- Stage tracker: one row, the stages the case passes (Compliance and the observation stages only when it went
+                         there), then the outcome. It scrolls sideways on a phone. --}}
+                    <ol class="mb-4 flex gap-1.5 overflow-x-auto pb-1" aria-label="Workflow stages">
                         @foreach ($trackStages->values() as $index => $trackStage)
                             @php
                                 $last = $doneBy($trackStage->key);
                                 $current = $trackStage->key === $stageKey && $instance->isActive();
                                 $done = $last !== null && ! $current;
-                                $tone = $done ? 'border-green-300 bg-green-50' : ($current ? 'border-blue-400 bg-blue-50 ring-2 ring-blue-200' : 'border-gray-200 bg-white');
+                                $tone = $done ? 'border-green-300 bg-green-50' : ($current ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-200' : 'border-gray-200 bg-white');
                             @endphp
-                            <li class="min-w-0 break-words rounded-lg border p-3 {{ $tone }}" data-level="{{ $trackStage->key }}" @if ($current) aria-current="step" @endif>
-                                <div class="flex items-center gap-2">
-                                    <span class="inline-grid size-6 place-items-center rounded-full text-xs font-bold {{ $done ? 'bg-green-700 text-white' : ($current ? 'bg-blue-700 text-white' : 'bg-gray-200 text-gray-700') }}">@if ($done)&#10003;@else{{ $index + 1 }}@endif</span>
-                                    <span class="text-sm font-bold text-gray-900">{{ $trackStage->name }}</span>
+                            <li class="min-w-[7.5rem] flex-1 rounded-lg border px-2 py-1.5 {{ $tone }}" data-level="{{ $trackStage->key }}" @if ($current) aria-current="step" @endif
+                                @if ($last) title="{{ $last->actor_name ?? 'System' }}{{ $last->actor_designation ? ', '.$last->actor_designation : '' }} · {{ \App\Models\WorkflowTransition::ACTIONS[$last->action] ?? $last->action }} · {{ $last->created_at?->format('d-m-Y H:i') }}" @endif>
+                                <div class="flex items-center gap-1.5">
+                                    <span class="inline-grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold {{ $done ? 'bg-green-700 text-white' : ($current ? 'bg-blue-700 text-white' : 'bg-gray-200 text-gray-700') }}">@if ($done)&#10003;@else{{ $index + 1 }}@endif</span>
+                                    <span class="text-xs font-bold leading-tight text-gray-900">{{ $trackStage->name }}</span>
                                 </div>
                                 @if ($last)
-                                    <p class="mt-1 text-xs font-semibold text-gray-800">{{ $last->actor_name ?? 'System' }}{{ $last->actor_designation ? ', '.$last->actor_designation : '' }}</p>
-                                    <p class="text-xs text-gray-500">{{ \App\Models\WorkflowTransition::ACTIONS[$last->action] ?? $last->action }} · {{ $last->created_at?->format('d.m.Y H:i') }}</p>
+                                    <p class="mt-0.5 truncate text-[11px] text-gray-600">{{ $last->actor_name ?? 'System' }} · {{ $last->created_at?->format('d-m-Y') }}</p>
                                 @elseif ($current)
-                                    <p class="mt-1 text-xs font-semibold text-blue-800">Waiting here</p>
+                                    <p class="mt-0.5 text-[11px] font-semibold text-blue-800">Waiting here</p>
                                 @endif
                             </li>
                         @endforeach
                         @php $outcome = $instance->isActive() ? null : $instance->status; @endphp
-                        <li class="min-w-0 break-words rounded-lg border p-3 {{ $outcome === 'completed' ? 'border-green-300 bg-green-50' : ($outcome === 'declined' ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white') }}" data-level="outcome">
-                            <span class="text-sm font-bold text-gray-900">{{ $outcome === 'declined' ? 'Declined' : 'Completed' }}</span>
-                            <p class="mt-1 text-xs text-gray-600">{{ $outcome ? $instance->ended_at?->format('d.m.Y H:i') : 'Account active in core banking' }}</p>
+                        <li class="min-w-[7.5rem] flex-1 rounded-lg border px-2 py-1.5 {{ $outcome === 'completed' ? 'border-green-300 bg-green-50' : ($outcome === 'declined' ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white') }}" data-level="outcome">
+                            <span class="text-xs font-bold text-gray-900">{{ $outcome === 'declined' ? 'Declined' : 'Completed' }}</span>
+                            <p class="mt-0.5 text-[11px] text-gray-600">{{ $outcome ? $instance->ended_at?->format('d-m-Y H:i') : 'Account opened' }}</p>
                         </li>
                     </ol>
                 @endif
@@ -116,7 +154,7 @@
                 @if (! empty($flags['decline_recommended']) && $stageKey === 'manager_confirm')
                     @php $recommendation = $events->where('action', 'recommend_decline')->last(); @endphp
                     <div class="mb-4 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900" data-decline-recommended>
-                        <b>Compliance recommends declining this request.</b> {{ $recommendation?->reason }} <span class="text-xs">({{ $recommendation?->actor_name }}, {{ $recommendation?->created_at?->format('d.m.Y H:i') }})</span>
+                        <b>Compliance recommends declining this request.</b> {{ $recommendation?->reason }} <span class="text-xs">({{ $recommendation?->actor_name }}, {{ $recommendation?->created_at?->format('d-m-Y H:i') }})</span>
                     </div>
                 @elseif (! empty($flags['compliance_reviewed']) && in_array($stageKey, ['desk_review', 'manager_confirm'], true))
                     @php $cleared = $events->whereIn('action', ['clear', 'observe'])->where('from_stage_key', 'compliance_review')->last(); @endphp
@@ -126,12 +164,12 @@
                 @endif
 
                 @if ($accountOpeningRequest->rejection_reason && in_array($stageKey, ['maker', 'maker_correction'], true))
-                    <div class="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"><b>Sent back to the maker:</b> {{ rtrim($accountOpeningRequest->rejection_reason, '. ') }}. Correct the form and submit it again.</div>
+                    <div class="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"><b>Sent back to the inputter:</b> {{ rtrim($accountOpeningRequest->rejection_reason, '. ') }}. Correct the form and submit it again.</div>
                 @endif
                 @if ($instance?->status === 'declined')
                     <div class="mb-4 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900" data-declined><b>Declined:</b> {{ $accountOpeningRequest->rejection_reason }}. The case is closed.</div>
                 @elseif ($accountOpeningRequest->isLocked() && $stageKey === 'core_banking')
-                    <div class="mb-4 rounded-md border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-800">Approved by the desk manager and locked. Waiting for core banking{{ $accountOpeningRequest->cbs_status === 'failed' ? ': the last hand-off failed, the desk manager can retry' : '' }}.</div>
+                    <div class="mb-4 rounded-md border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-800">Approved by the Operations Manager and locked. Waiting for core banking{{ $accountOpeningRequest->cbs_status === 'failed' ? ': the last hand-off failed, the Operations Manager can retry' : '' }}.</div>
                 @endif
 
                 @if ($canSetRisk ?? false)
@@ -148,41 +186,17 @@
                             </select>
                         </div>
                         <input type="text" name="note" maxlength="2000" placeholder="Note (optional)" class="min-w-0 flex-1 rounded-md border-gray-400 text-sm" aria-label="Risk category note">
-                        <button type="submit" class="rounded-md bg-amber-700 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white hover:bg-amber-800">Set category</button>
+                        <button type="submit" class="rounded-md bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800">Set category</button>
                         @if ($suggested)
                             <p class="w-full text-xs font-semibold text-amber-900" data-compliance-suggested>Compliance is suggested for this category. Sending it there is your decision.</p>
                         @endif
                     </form>
                 @endif
 
-                @if ($otherActions->isNotEmpty())
-                    <div class="mb-4 space-y-2" data-actions>
-                        @foreach ($otherActions as $transition)
-                            <form method="POST" action="{{ route('account-openings.workflow.perform', [$accountOpeningRequest, $transition]) }}" class="rounded-md border border-gray-200 p-3"
-                                x-data="{ open: {{ $errors->has('reason') && old('transition') == $transition->id ? 'true' : 'false' }} }">
-                                @csrf
-                                <input type="hidden" name="transition" value="{{ $transition->id }}">
-                                @if ($transition->requires_reason)
-                                    <button type="button" @click="open = !open" data-action="{{ $transition->action }}"
-                                        class="inline-flex items-center rounded-md border px-4 py-2 text-xs font-semibold uppercase tracking-widest {{ $buttonTone[$transition->style] ?? $buttonTone['primary'] }}">{{ $transition->label }}…</button>
-                                    <div x-show="open" x-cloak class="mt-2 space-y-2">
-                                        <label for="reason_{{ $transition->id }}" class="block text-sm font-semibold">Reason <span class="text-red-600">*</span></label>
-                                        <textarea id="reason_{{ $transition->id }}" name="reason" rows="3" maxlength="2000" required class="w-full rounded-md border-gray-400 text-sm">{{ old('transition') == $transition->id ? old('reason') : '' }}</textarea>
-                                        <button type="submit" class="rounded-md px-4 py-2 text-xs font-semibold uppercase tracking-widest {{ $buttonTone[$transition->style] ?? $buttonTone['primary'] }}">Confirm: {{ $transition->label }}</button>
-                                    </div>
-                                @else
-                                    <button type="submit" data-action="{{ $transition->action }}"
-                                        class="inline-flex items-center rounded-md border px-4 py-2 text-xs font-semibold uppercase tracking-widest {{ $buttonTone[$transition->style] ?? $buttonTone['primary'] }}">{{ $transition->label }}</button>
-                                @endif
-                            </form>
-                        @endforeach
-                    </div>
-                @endif
-
                 @if ($canReassign ?? false)
                     <form method="POST" action="{{ route('account-openings.workflow.reassign', $accountOpeningRequest) }}" class="mb-4 rounded-md border border-indigo-200 bg-indigo-50/50 p-3" x-data="{ open: false }" data-reassign-form>
                         @csrf
-                        <button type="button" @click="open = !open" class="text-sm font-semibold text-indigo-900 underline">Reassign this case (desk manager)…</button>
+                        <button type="button" @click="open = !open" class="text-sm font-semibold text-indigo-900 underline">Reassign this case (Operations Manager)…</button>
                         <div x-show="open" x-cloak class="mt-2 grid gap-2 sm:grid-cols-2">
                             <div>
                                 <label for="reassign_user" class="block text-sm font-semibold">To</label>
@@ -197,7 +211,7 @@
                                 <label for="reassign_reason" class="block text-sm font-semibold">Reason <span class="text-red-600">*</span></label>
                                 <input id="reassign_reason" type="text" name="reason" maxlength="2000" required class="mt-1 w-full rounded-md border-gray-400 text-sm">
                             </div>
-                            <button type="submit" class="w-fit rounded-md bg-indigo-800 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white hover:bg-indigo-900">Reassign</button>
+                            <button type="submit" class="w-fit rounded-md bg-indigo-800 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-900">Reassign</button>
                         </div>
                     </form>
                 @endif
@@ -209,15 +223,15 @@
                         <div x-show="open" x-cloak class="mt-2 space-y-2">
                             <label for="reopen_reason" class="block text-sm font-semibold">Why is it being reopened? <span class="text-red-600">*</span></label>
                             <textarea id="reopen_reason" name="reason" rows="3" maxlength="2000" class="w-full rounded-md border-gray-400 text-sm" required></textarea>
-                            <p class="text-xs text-gray-700">It goes back to the branch maker and has to pass every stage again.</p>
-                            <button type="submit" class="rounded-md bg-amber-700 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white hover:bg-amber-800">Reopen request</button>
+                            <p class="text-xs text-gray-700">It goes back to the inputter and has to pass every stage again.</p>
+                            <button type="submit" class="rounded-md bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800">Reopen request</button>
                         </div>
                     </form>
                 @endif
 
                 <dl class="grid grid-cols-1 gap-3 text-sm md:grid-cols-3">
-                    <div><dt class="text-gray-500">Started by</dt><dd class="font-semibold">{{ $accountOpeningRequest->creator?->name ?? '—' }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->created_at?->format('d.m.Y H:i') }}</dd></div>
-                    <div><dt class="text-gray-500">Submitted by</dt><dd class="font-semibold">{{ $accountOpeningRequest->submitter?->name ?? '—' }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->submitted_at?->format('d.m.Y H:i') ?? 'Not submitted yet' }}</dd></div>
-                    <div><dt class="text-gray-500">Printed</dt><dd class="font-semibold" data-print-count>{{ $accountOpeningRequest->print_count }} {{ \Illuminate\Support\Str::plural('time', $accountOpeningRequest->print_count) }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->last_printed_at ? 'Last: '.($accountOpeningRequest->lastPrinter?->name ?? '—').', '.$accountOpeningRequest->last_printed_at->format('d.m.Y H:i') : 'Never printed' }}</dd></div>
+                    <div><dt class="text-gray-500">Started by</dt><dd class="font-semibold">{{ $accountOpeningRequest->creator?->name ?? '—' }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->created_at?->format('d-m-Y H:i') }}</dd></div>
+                    <div><dt class="text-gray-500">Submitted by</dt><dd class="font-semibold">{{ $accountOpeningRequest->submitter?->name ?? '—' }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->submitted_at?->format('d-m-Y H:i') ?? 'Not submitted yet' }}</dd></div>
+                    <div><dt class="text-gray-500">Printed</dt><dd class="font-semibold" data-print-count>{{ $accountOpeningRequest->print_count }} {{ \Illuminate\Support\Str::plural('time', $accountOpeningRequest->print_count) }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->last_printed_at ? 'Last: '.($accountOpeningRequest->lastPrinter?->name ?? '—').', '.$accountOpeningRequest->last_printed_at->format('d-m-Y H:i') : 'Never printed' }}</dd></div>
                 </dl>
             </div>

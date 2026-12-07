@@ -12,8 +12,8 @@ use App\Models\WorkflowVersion;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The "AOF standard" route, version 1 (spec section 5): branch maker -> branch checker -> regional Operations desk
- * (with Compliance when the desk sends it) -> desk manager -> core banking. Observations travel down to the branch and
+ * The "AOF standard" route, version 1 (spec section 5): inputter -> branch checker -> Regional Officer desk
+ * (with Compliance when the desk sends it) -> Operations Manager -> core banking. Observations travel down to the branch and
  * back up. Same route for the new and the old form; only the core banking system at the end differs.
  */
 final class AofStandardRoute
@@ -26,20 +26,20 @@ final class AofStandardRoute
     public static function stages(): array
     {
         return [
-            'maker' => ['name' => 'Branch maker', 'kind' => 'start', 'actor_permission' => 'make account openings', 'scope' => 'own_branch', 'queue_mode' => 'creator', 'form_editable' => true,
-                'description' => 'The branch maker fills in the form and submits it. The form locks on submit.'],
+            'maker' => ['name' => 'Inputter', 'kind' => 'start', 'actor_permission' => 'make account openings', 'scope' => 'own_branch', 'queue_mode' => 'creator', 'form_editable' => true,
+                'description' => 'The inputter fills in the form and submits it. The form locks on submit.'],
             'branch_check' => ['name' => 'Branch checker', 'actor_permission' => 'check account openings', 'scope' => 'own_branch', 'queue_mode' => 'shared',
                 'description' => 'The branch manager, operations officer or credit officer approves, returns or declines.'],
-            'desk_review' => ['name' => 'Operations desk', 'actor_permission' => 'work account opening desk', 'scope' => 'region_desk', 'queue_mode' => 'shared_pick',
+            'desk_review' => ['name' => 'Regional Officer', 'actor_permission' => 'work account opening desk', 'scope' => 'region_desk', 'queue_mode' => 'shared_pick',
                 'description' => 'The Operations Division desk for the branch\'s region picks the case, sets the risk category and reviews it.'],
             'compliance_review' => ['name' => 'Compliance', 'actor_permission' => 'review account opening compliance', 'scope' => 'queue:'.self::COMPLIANCE_QUEUE, 'queue_mode' => 'shared_pick',
                 'description' => 'Compliance reviews a case the desk sent and answers back: clear, observations or a decline recommendation.'],
-            'manager_confirm' => ['name' => 'Desk manager', 'actor_permission' => 'manage account opening desk', 'scope' => 'all', 'queue_mode' => 'shared',
-                'description' => 'The desk manager confirms and pushes the case to core banking, or sends it back with observations.'],
+            'manager_confirm' => ['name' => 'Operations Manager', 'actor_permission' => 'manage account opening desk', 'scope' => 'all', 'queue_mode' => 'shared',
+                'description' => 'The Operations Manager confirms and pushes the case to core banking, or sends it back with observations.'],
             'branch_observation' => ['name' => 'Branch answers observations', 'actor_permission' => 'check account openings', 'scope' => 'own_branch', 'queue_mode' => 'shared',
-                'description' => 'The branch checker answers each observation, or sends the form to the maker for a data change.'],
-            'maker_correction' => ['name' => 'Maker correction', 'actor_permission' => 'make account openings', 'scope' => 'own_branch', 'queue_mode' => 'shared', 'form_editable' => true,
-                'description' => 'The maker changes the data the observations ask for and resubmits to the branch checker.'],
+                'description' => 'The branch checker answers each observation, or sends the form to the inputter for a data change.'],
+            'maker_correction' => ['name' => 'Inputter correction', 'actor_permission' => 'make account openings', 'scope' => 'own_branch', 'queue_mode' => 'shared', 'form_editable' => true,
+                'description' => 'The inputter changes the data the observations ask for and resubmits to the branch checker.'],
             'core_banking' => ['name' => 'Core banking', 'kind' => 'system', 'scope' => 'system', 'queue_mode' => 'shared',
                 'description' => 'The case is sent to the core banking system of its form edition. A failed hand-off waits for a retry.'],
             'completed' => ['name' => 'Completed', 'kind' => 'terminal', 'terminal_outcome' => 'completed', 'scope' => 'system', 'queue_mode' => 'shared',
@@ -69,11 +69,11 @@ final class AofStandardRoute
         return [
             ['maker', 'submit', 'branch_check', ['label' => 'Submit to branch checker']],
 
-            ['branch_check', 'approve', 'desk_review', ['label' => 'Approve and send to Operations desk', 'exclude_actors' => $branchMakers]],
-            ['branch_check', 'return', 'maker', ['label' => 'Return to maker', 'requires_reason' => true, 'style' => 'secondary', 'exclude_actors' => $branchMakers]],
+            ['branch_check', 'approve', 'desk_review', ['label' => 'Approve and send to Regional Officer', 'exclude_actors' => $branchMakers]],
+            ['branch_check', 'return', 'maker', ['label' => 'Return to inputter', 'requires_reason' => true, 'style' => 'secondary', 'exclude_actors' => $branchMakers]],
             ['branch_check', 'decline', 'declined', ['label' => 'Decline', 'requires_reason' => true, 'style' => 'danger', 'exclude_actors' => $branchMakers]],
 
-            ['desk_review', 'approve', 'manager_confirm', ['label' => 'Approve and send to desk manager', 'requires_fields' => ['risk_category.code'], 'requires_observations' => 'all_closed']],
+            ['desk_review', 'approve', 'manager_confirm', ['label' => 'Approve and send to Operations Manager', 'requires_fields' => ['risk_category.code'], 'requires_observations' => 'all_closed']],
             ['desk_review', 'observe', 'branch_observation', ['label' => 'Send observations to branch', 'requires_observations' => 'has_open', 'style' => 'secondary']],
             ['desk_review', 'send_to_compliance', 'compliance_review', ['label' => 'Send to Compliance', 'requires_reason' => true, 'style' => 'secondary']],
 
@@ -82,12 +82,12 @@ final class AofStandardRoute
             ...$complianceAnswer('recommend_decline', ['label' => 'Recommend decline', 'requires_reason' => true, 'style' => 'danger']),
 
             ['manager_confirm', 'push_core_banking', 'core_banking', ['label' => 'Confirm and push to core banking', 'requires_fields' => ['risk_category.code'], 'requires_observations' => 'all_closed', 'exclude_actors' => $deskApprover]],
-            ['manager_confirm', 'observe', 'desk_review', ['label' => 'Send observations to the desk', 'requires_observations' => 'has_open', 'style' => 'secondary', 'exclude_actors' => $deskApprover]],
+            ['manager_confirm', 'observe', 'desk_review', ['label' => 'Send observations to the Regional Officer', 'requires_observations' => 'has_open', 'style' => 'secondary', 'exclude_actors' => $deskApprover]],
             ['manager_confirm', 'send_to_compliance', 'compliance_review', ['label' => 'Send to Compliance', 'requires_reason' => true, 'style' => 'secondary', 'exclude_actors' => $deskApprover]],
             ['manager_confirm', 'decline', 'declined', ['label' => 'Decline', 'requires_reason' => true, 'style' => 'danger', 'exclude_actors' => $deskApprover]],
 
-            ['branch_observation', 'answer_up', 'desk_review', ['label' => 'Send answers to the desk', 'requires_observations' => 'none_open', 'exclude_actors' => $branchMakers]],
-            ['branch_observation', 'send_to_maker', 'maker_correction', ['label' => 'Send to maker for a data change', 'requires_reason' => true, 'style' => 'secondary', 'exclude_actors' => $branchMakers]],
+            ['branch_observation', 'answer_up', 'desk_review', ['label' => 'Send answers to the Regional Officer', 'requires_observations' => 'none_open', 'exclude_actors' => $branchMakers]],
+            ['branch_observation', 'send_to_maker', 'maker_correction', ['label' => 'Send to inputter for a data change', 'requires_reason' => true, 'style' => 'secondary', 'exclude_actors' => $branchMakers]],
 
             ['maker_correction', 'resubmit', 'branch_observation', ['label' => 'Resubmit to branch checker']],
 

@@ -94,6 +94,21 @@ class User extends Authenticatable
     /**
      * Get activity log options.
      */
+    /**
+     * The avatar of a user without a photo: their initials (at most two) drawn as an inline SVG. Jetstream's default
+     * fetches it from an outside service, which a bank network blocks and which would send the user's name out.
+     */
+    protected function defaultProfilePhotoUrl(): string
+    {
+        $words = preg_split('/\s+/u', trim((string) $this->name), -1, PREG_SPLIT_NO_EMPTY) ?: ['?'];
+        $initials = mb_strtoupper(mb_substr($words[0], 0, 1).(count($words) > 1 ? mb_substr($words[1], 0, 1) : ''));
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#1e3a8a"/>'
+            .'<text x="32" y="32" dy=".35em" text-anchor="middle" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#ffffff">'
+            .htmlspecialchars($initials, ENT_QUOTES | ENT_XML1).'</text></svg>';
+
+        return 'data:image/svg+xml;base64,'.base64_encode($svg);
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()

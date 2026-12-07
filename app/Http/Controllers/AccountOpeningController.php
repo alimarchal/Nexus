@@ -42,6 +42,7 @@ use App\Models\ZakatExemptionReason;
 use App\Services\AccountOpeningWorkflow;
 use App\Services\Workflow\ActorResolver;
 use App\Services\Workflow\ObservationService;
+use App\Support\AccountOpeningFiles;
 use App\Support\AccountOpeningSteps;
 use App\Support\PaperForm\PaperFormSchema;
 use Illuminate\Http\JsonResponse;
@@ -526,7 +527,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
      */
     private function submittedMessage(AccountOpeningRequest $accountOpeningRequest): string
     {
-        $message = 'Submitted to the branch checker. The form is locked until it is sent back to the maker.';
+        $message = 'Submitted to the branch checker. The form is locked until it is sent back to the inputter.';
         $stage = $this->workflow->instance($accountOpeningRequest)?->version?->stage('branch_check');
         $checkers = $stage === null ? 0 : app(ActorResolver::class)->eligibleUsers($stage, (int) $accountOpeningRequest->branch_id)->whereKeyNot(auth()->id())->count();
 
@@ -578,7 +579,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
 
         if ($stage !== null && ! $this->workflow->canEdit($accountOpeningRequest, auth()->user())) {
             return redirect()->route('account-openings.show', $accountOpeningRequest)
-                ->with('error', 'Only a branch maker of this branch can delete this draft.');
+                ->with('error', 'Only an inputter of this branch can delete this draft.');
         }
 
         $number = $accountOpeningRequest->request_number;
@@ -824,8 +825,8 @@ class AccountOpeningController extends Controller implements HasMiddleware
                 'requires_witness' => $request->boolean('requires_witness'),
                 'thumb_impression_taken' => $request->boolean('thumb_impression_taken'),
                 // Photo Account / shaky signature images (AOF Important Notes c & e).
-                'photograph_path' => $request->file('photograph')?->store("account-openings/{$customer->id}/identity", 'public'),
-                'witness_signature_path' => $request->file('witness_signature')?->store("account-openings/{$customer->id}/identity", 'public'),
+                'photograph_path' => ($request->hasFile('photograph') ? AccountOpeningFiles::store($request->file('photograph'), "account-openings/{$customer->id}/identity") : null),
+                'witness_signature_path' => ($request->hasFile('witness_signature') ? AccountOpeningFiles::store($request->file('witness_signature'), "account-openings/{$customer->id}/identity") : null),
             ], fn ($value): bool => $value !== null));
         }
 
@@ -1197,9 +1198,9 @@ class AccountOpeningController extends Controller implements HasMiddleware
                     'ss_card_number' => $row['ss_card_number'] ?? $previous?->ss_card_number,
                     'specimen_number' => $holder->specimenSignatures()->count() + 1,
                     'specimen_type' => ($signature || $previous?->signature_image_path) ? 'signature' : 'thumb_impression',
-                    'signature_image_path' => $signature?->store("account-openings/{$account->id}/signatures", 'public') ?? $previous?->signature_image_path,
-                    'thumb_left_image_path' => $thumb?->store("account-openings/{$account->id}/signatures", 'public') ?? $previous?->thumb_left_image_path,
-                    'organization_stamp_path' => $stamp?->store("account-openings/{$account->id}/signatures", 'public') ?? $previous?->organization_stamp_path,
+                    'signature_image_path' => ($signature ? AccountOpeningFiles::store($signature, "account-openings/{$account->id}/signatures") : null) ?? $previous?->signature_image_path,
+                    'thumb_left_image_path' => ($thumb ? AccountOpeningFiles::store($thumb, "account-openings/{$account->id}/signatures") : null) ?? $previous?->thumb_left_image_path,
+                    'organization_stamp_path' => ($stamp ? AccountOpeningFiles::store($stamp, "account-openings/{$account->id}/signatures") : null) ?? $previous?->organization_stamp_path,
                     'is_active' => true,
                     'effective_from' => now()->toDateString(),
                 ]);
@@ -1301,7 +1302,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
                     'status' => $row['status'] ?? 'pending',
                     'is_attested' => (bool) ($row['is_attested'] ?? false),
                     'remarks' => $row['remarks'] ?? null,
-                    'file_path' => $file?->store("account-openings/{$accountOpeningRequest->id}/documents", 'public'),
+                    'file_path' => $file ? AccountOpeningFiles::store($file, "account-openings/{$accountOpeningRequest->id}/documents") : null,
                     'file_name' => $file?->getClientOriginalName(),
                 ], fn ($value): bool => $value !== null)
             );

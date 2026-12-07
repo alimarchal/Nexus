@@ -31,4 +31,17 @@ return [
 
     'default_user_password' => env('AOF_DEFAULT_USER_PASSWORD', 'password@999'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Notifications
+    |--------------------------------------------------------------------------
+    |
+    | The top bar bell notifications are worked out after each workflow action
+    | commits, on this queue connection. "sync" sends them right away; set
+    | "database" (or "redis") only where a `php artisan queue:work` worker runs.
+    |
+    */
+
+    'notifications_queue' => env('WORKFLOW_NOTIFICATIONS_QUEUE', 'sync'),
+
 ];

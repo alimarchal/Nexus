@@ -10,20 +10,20 @@
 <section data-topic="overview" id="overview">
     <h2>یہ کیا ہے؟</h2>
     <p>منظور اور لاک شدہ اکاؤنٹ اوپننگ فارم کا پورا ریکارڈ (کسٹمر، اکاؤنٹ، ہولڈرز، سی ڈی ڈی، ہر فائل اور ٹائم لائن) کور بینکنگ سسٹم کو بھیجا جاتا ہے۔ <b>نیا فارم نئے کور بینکنگ</b> کو اور <b>پرانا فارم پرانے کور بینکنگ</b> کو جاتا ہے، ہر ایک کا اپنا اینڈ پوائنٹ، ٹوکن اور ٹائم آؤٹ ہے۔</p>
-    <p>یہ سب <span class="en">Settings › Core banking</span> میں سیٹ ہوتا ہے (اجازت: <span class="en">manage account opening core banking settings</span>)، اور بھیجنے کا کام <span class="en">Operations desk</span> سے ہوتا ہے۔</p>
+    <p>یہ سب <span class="en">Settings › Core banking</span> میں سیٹ ہوتا ہے (اجازت: <span class="en">manage account opening core banking settings</span>)، اور بھیجنے کا کام <span class="en">Regional Officer</span> سے ہوتا ہے۔</p>
     {!! $shot('settings', 'کور بینکنگ سیٹنگز') !!}
 </section>
 
 <section data-topic="desk" id="desk">
     <h2>ڈیسک بورڈ: کور بینکنگ پر رکے کیس</h2>
-    <p>کیس کور بینکنگ کو صرف ڈیسک مینیجر کی تصدیق (<span class="en">Confirm and push to core banking</span>) سے جاتا ہے۔ ڈیسک بورڈ (<span class="en">Desk board</span>، اجازت: <span class="en">manage account opening desk</span>) پر:</p>
+    <p>کیس کور بینکنگ کو صرف آپریشنز مینیجر کی تصدیق (<span class="en">Confirm and push to core banking</span>) سے جاتا ہے۔ ڈیسک بورڈ (<span class="en">Desk board</span>، اجازت: <span class="en">manage account opening desk</span>) پر:</p>
     <ul>
         <li>ہر ریجن اور مرحلے پر کیسوں کی گنتی، اور ہر افسر کا بوجھ۔</li>
         <li><b>کور بینکنگ پر رکے کیس:</b> جو بھیجے گئے مگر قبول نہیں ہوئے۔ غلطی نظر آتی ہے؛ خانوں پر نشان لگا کر دوبارہ بھیجیں (اجازت: <span class="en">push account openings to core banking</span>)۔ ہر فارم اپنے سسٹم (نیا یا پرانا) کو جاتا ہے اور اس کی ٹائم لائن میں لکھا جاتا ہے۔</li>
         <li>قبول ہو تو ریفرنس نمبر محفوظ اور کیس <span class="badge b-green">Completed</span>۔</li>
     </ul>
     <p>تفصیل: <a href="{{ route('help.show', 'account-opening-workflow') }}" target="_blank" rel="noopener">ورکفلو گائیڈ</a>۔</p>
-    {!! $shot('desk', 'آپریشنز ڈیسک') !!}
+    {!! $shot('desk', 'ریجنل آفیسر') !!}
 </section>
 
 <section data-topic="general" id="general">

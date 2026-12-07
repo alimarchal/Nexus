@@ -5,6 +5,7 @@ use App\Models\Branch;
 use App\Models\CustomerCategory;
 use App\Models\Gender;
 use App\Models\User;
+use App\Support\AccountOpeningFiles;
 use Database\Seeders\BajkAccountOpeningSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Http\UploadedFile;
@@ -13,6 +14,7 @@ use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
     Storage::fake('public');
+    Storage::fake('local');
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(BajkAccountOpeningSeeder::class);
 
@@ -55,7 +57,7 @@ test('the passport photograph and witness signature upload from the CIF step', f
     expect($individual->has_availed_mnp)->toBeTrue()
         ->and($individual->mnp_new_provider)->toBe('Jazz')
         ->and($individual->requires_witness)->toBeTrue();
-    Storage::disk('public')->assertExists([$individual->photograph_path, $individual->witness_signature_path]);
+    Storage::disk('local')->assertExists([$individual->photograph_path, $individual->witness_signature_path]);
 });
 
 test('saving the CIF step again without a new file keeps the stored photograph', function () {
@@ -69,7 +71,7 @@ test('saving the CIF step again without a new file keeps the stored photograph',
 
 test('the CIF step shows a preview of the stored photograph and uses the resizing image picker', function () {
     photoCif($this, ['photograph' => UploadedFile::fake()->image('passport.jpg')])->assertSessionHasNoErrors();
-    $url = Storage::disk('public')->url($this->aof->customer->individual->fresh()->photograph_path);
+    $url = e(AccountOpeningFiles::url($this->aof, $this->aof->customer->individual->fresh()->photograph_path));
 
     $this->actingAs($this->admin)->get(route('account-openings.steps.edit', [$this->aof, 'cif']))
         ->assertSuccessful()

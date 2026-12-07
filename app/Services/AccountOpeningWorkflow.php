@@ -22,8 +22,8 @@ use Illuminate\Support\Str;
 /**
  * Account openings on the workflow engine (the "AOF standard" route, Settings > Workflows):
  *
- *   branch maker -> branch checker -> regional Operations desk (-> Compliance when the desk sends it)
- *     -> desk manager -> core banking -> completed
+ *   inputter -> branch checker -> Regional Officer desk (-> Compliance when the desk sends it)
+ *     -> Operations Manager -> core banking -> completed
  *
  * with returns, declines and field observations that travel down to the branch and back up. This class is the
  * account-opening face of the engine: it starts cases, runs actions by name, writes the audit trail (every step save,
@@ -37,7 +37,7 @@ final class AccountOpeningWorkflow
         'submitted' => 'With branch checker',
         'under_review' => 'Under review',
         'approved' => 'Approved',
-        'rejected' => 'Returned to maker',
+        'rejected' => 'Returned to inputter',
         'declined' => 'Declined',
     ];
 
@@ -58,7 +58,7 @@ final class AccountOpeningWorkflow
         return $user->is_super_admin === 'Yes' || $user->hasRole('super-admin');
     }
 
-    /** Puts a new request at the branch maker stage. Only a branch maker (or a super admin) can start one. */
+    /** Puts a new request at the inputter stage. Only an inputter (or a super admin) can start one. */
     public function start(AccountOpeningRequest $request, User $user): WorkflowInstance
     {
         try {
@@ -119,7 +119,7 @@ final class AccountOpeningWorkflow
         }
     }
 
-    /** The maker's submit: "submit" at the start, "resubmit" after a data change asked for by observations. */
+    /** The inputter's submit: "submit" at the start, "resubmit" after a data change asked for by observations. */
     public function submit(AccountOpeningRequest $request, User $user): WorkflowInstance
     {
         return $this->perform($request, $user, $this->reviewStage($request) === 'maker_correction' ? 'resubmit' : 'submit');
@@ -136,7 +136,7 @@ final class AccountOpeningWorkflow
     }
 
     /**
-     * Stop an edit of a request that is locked or not with the maker.
+     * Stop an edit of a request that is locked or not with the inputter.
      */
     public function assertEditable(AccountOpeningRequest $request, ?User $user = null): void
     {
@@ -150,15 +150,15 @@ final class AccountOpeningWorkflow
 
         $stage = $this->instance($request)?->stage;
         if ($stage !== null && ! $stage->form_editable) {
-            throw new AccountOpeningWorkflowException("This request has been submitted and is with {$stage->name}. It cannot be edited until it is sent back to the maker.");
+            throw new AccountOpeningWorkflowException("This request has been submitted and is with {$stage->name}. It cannot be edited until it is sent back to the inputter.");
         }
 
         if ($stage === null && ! in_array($request->status, ['draft', 'rejected'], true)) {
-            throw new AccountOpeningWorkflowException('This request has been submitted. It cannot be edited until it is returned to the maker.');
+            throw new AccountOpeningWorkflowException('This request has been submitted. It cannot be edited until it is returned to the inputter.');
         }
 
         if ($user !== null && $stage !== null && ! $this->canEdit($request, $user)) {
-            throw new AccountOpeningWorkflowException("Only a branch maker of {$request->branch?->code} can change this request.");
+            throw new AccountOpeningWorkflowException("Only an inputter of {$request->branch?->code} can change this request.");
         }
     }
 
@@ -175,7 +175,7 @@ final class AccountOpeningWorkflow
     }
 
     /**
-     * A super admin reopens a declined request: it goes back to the branch maker, unlocked, with the reason recorded.
+     * A super admin reopens a declined request: it goes back to the inputter, unlocked, with the reason recorded.
      */
     public function reopen(AccountOpeningRequest $request, User $user, string $reason): void
     {

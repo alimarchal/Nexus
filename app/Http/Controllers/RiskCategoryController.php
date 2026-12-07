@@ -13,7 +13,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
- * Settings > Risk categories: the categories the Operations desk sets on a case (Low, Medium, High, and any the SBP
+ * Settings > Risk categories: the categories the Regional Officer sets on a case (Low, Medium, High, and any the SBP
  * adds later). "Compliance suggested" is a hint to the desk, not a route. A category in use is deactivated, not deleted.
  */
 class RiskCategoryController extends Controller implements HasMiddleware

@@ -312,10 +312,11 @@ class AccountOpeningRequest extends Model implements HasMedia
             return null;
         }
 
-        if ($user->hasRole('region') || ($user->region_id && ! $user->hasRole('branch') && ! $user->branch_id)) {
-            return $user->region_id
-                ? Branch::query()->where('region_id', $user->region_id)->pluck('id')->map(fn ($id): int => (int) $id)->all()
-                : [];
+        $regionIds = self::regionIdsOf($user);
+        if ($user->hasRole('region') || ($regionIds !== [] && ! $user->hasRole('branch') && ! $user->branch_id)) {
+            return $regionIds === []
+                ? []
+                : Branch::query()->whereIn('region_id', $regionIds)->pluck('id')->map(fn ($id): int => (int) $id)->all();
         }
 
         if ($user->hasRole('branch') || $user->branch_id) {
@@ -323,6 +324,24 @@ class AccountOpeningRequest extends Model implements HasMedia
         }
 
         return [];
+    }
+
+    /**
+     * The regions a user works in: the region on their profile and every region desk queue they are a member of.
+     *
+     * @return array<int, int>
+     */
+    public static function regionIdsOf(User $user): array
+    {
+        $queues = WorkflowQueueMember::query()->where('user_id', $user->id)->where('queue_key', 'like', 'desk:region:%')->pluck('queue_key');
+
+        return collect([$user->region_id])
+            ->merge($queues->map(fn (string $key): int => (int) substr($key, strlen('desk:region:'))))
+            ->filter()
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /** Bank-wide reach: super admin, head office, President Office or the "view all account openings" permission. */

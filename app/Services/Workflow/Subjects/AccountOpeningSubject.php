@@ -171,7 +171,7 @@ class AccountOpeningSubject implements WorkflowSubjectAdapter
         return 'manage account opening desk';
     }
 
-    /** At core banking the desk manager may retry any time, but decline only a hand-off that failed or was refused. */
+    /** At core banking the Operations Manager may retry any time, but decline only a hand-off that failed or was refused. */
     public function allowsAtSystemStage(Model $subject, WorkflowInstance $instance, WorkflowTransition $transition): bool
     {
         /** @var AccountOpeningRequest $subject */
@@ -188,7 +188,7 @@ class AccountOpeningSubject implements WorkflowSubjectAdapter
         }
     }
 
-    /** The desk officer holding the case sets or changes its risk category. Every change is an audit event. */
+    /** The Regional Officer holding the case sets or changes its risk category. Every change is an audit event. */
     public function setRiskCategory(AccountOpeningRequest $request, User $user, RiskCategory $category, ?string $note = null): void
     {
         $engine = app(WorkflowEngine::class);
@@ -198,7 +198,7 @@ class AccountOpeningSubject implements WorkflowSubjectAdapter
             $locked = WorkflowInstance::query()->lockForUpdate()->findOrFail($instance->id);
             $stage = $locked->stage;
             if ($stage?->key !== 'desk_review' || (int) $locked->assigned_user_id !== (int) $user->id) {
-                throw new WorkflowException('Only the desk officer holding the case at the Operations desk can set its risk category.');
+                throw new WorkflowException('Only the Regional Officer holding the case can set its risk category.');
             }
 
             if (! $category->is_active) {
@@ -225,7 +225,7 @@ class AccountOpeningSubject implements WorkflowSubjectAdapter
 
     /**
      * Compliance answered: remember it reviewed (and whether it recommends a decline). Both are forgotten when the
-     * case leaves the desk manager with observations or goes to Compliance again.
+     * case leaves the Operations Manager with observations or goes to Compliance again.
      */
     private function trackComplianceFlags(WorkflowInstance $instance, ?string $from, ?string $lastAction): void
     {

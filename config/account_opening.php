@@ -16,6 +16,9 @@
 |                                      complete. Set false to let staff jump between steps freely.
 |   AOF_PAPER_UPLOADS_DISK=local      Disk for the signatures, thumb impressions and documents uploaded on an old
 |                                      (paper) form. Keep it private: they are opened only through the request page.
+|   AOF_FILES_DISK=local              Disk for the photograph, witness signature, specimen signatures, thumbs, stamps
+|                                      and documents of a new form. Keep it private: they open only through a route
+|                                      behind login. `php artisan aof:move-files-to-private` moves older ones there.
 |
 */
 
@@ -23,6 +26,8 @@ return [
     'minimum_initial_deposit' => (float) env('AOF_MINIMUM_INITIAL_DEPOSIT', 500),
 
     'paper_uploads_disk' => env('AOF_PAPER_UPLOADS_DISK', 'local'),
+
+    'files_disk' => env('AOF_FILES_DISK', 'local'),
 
     'strict_steps' => (bool) env('AOF_STRICT_STEPS', true),
 ];

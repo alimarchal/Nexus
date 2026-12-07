@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * An observation on a field (or on the case as a whole) raised at the Operations desk, by Compliance or by the desk
+ * An observation on a field (or on the case as a whole) raised by the Regional Officer, by Compliance or by the desk
  * manager. It travels down to the branch and comes back answered; the desk closes it.
  *
  *   draft -> open (sent with the next action) -> answered (branch reply) -> closed (desk)   closed/answered -> open (reopen)

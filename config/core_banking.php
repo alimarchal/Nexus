@@ -56,8 +56,7 @@ return [
 
     'attachment_max_kb' => (int) env('CBS_ATTACHMENT_MAX_KB', 10240),
 
-    /** Disk the account opening files (signatures, scans, photographs ...) are stored on. */
-    'disk' => env('CBS_ATTACHMENT_DISK', 'public'),
+    // The account opening files themselves live on account_opening.files_disk (AOF_FILES_DISK).
 
     'sandbox' => [
         'enabled' => (bool) env('CBS_SANDBOX', env('APP_ENV', 'production') !== 'production'),

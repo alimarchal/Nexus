@@ -499,6 +499,7 @@ function submitHolder(mixed $test, AccountOpeningRequest $request, array $holder
 
 test('a signatory cannot continue without a specimen signature and a thumb impression', function () {
     Storage::fake('public');
+    Storage::fake('local');
     $accountOpeningRequest = startAccountOpening($this);
     $customerId = accountReadyForHolders($this, $accountOpeningRequest);
 
@@ -544,7 +545,7 @@ test('signature and thumb photos are stored for the applicant', function () {
 
     $specimen = $accountOpeningRequest->fresh()->account->holders->first()->specimenSignatures->first();
 
-    Storage::disk('public')->assertExists([$specimen->signature_image_path, $specimen->thumb_left_image_path]);
+    Storage::disk('local')->assertExists([$specimen->signature_image_path, $specimen->thumb_left_image_path]);
 });
 
 test('an image the server rejects for size gets a plain message instead of "failed to upload"', function () {

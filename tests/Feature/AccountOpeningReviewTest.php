@@ -17,6 +17,7 @@ use Tests\Support\AofActors;
 beforeEach(function () {
     coreBankingAnswers();
     Storage::fake('public');
+    Storage::fake('local');
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(BajkAccountOpeningSeeder::class);
 

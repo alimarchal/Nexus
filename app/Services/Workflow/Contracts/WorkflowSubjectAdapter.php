@@ -39,9 +39,9 @@ interface WorkflowSubjectAdapter
     /** Why no one may act on the subject right now (e.g. a referral is pending), or null. */
     public function blockedReason(Model $subject): ?string;
 
-    /** The permission of the desk manager who sees every queue, reassigns and pushes. */
+    /** The permission of the Operations Manager who sees every queue, reassigns and pushes. */
     public function managerPermission(): string;
 
-    /** Whether the desk manager may take this human action while the case waits at a system stage. */
+    /** Whether the Operations Manager may take this human action while the case waits at a system stage. */
     public function allowsAtSystemStage(Model $subject, WorkflowInstance $instance, WorkflowTransition $transition): bool;
 }

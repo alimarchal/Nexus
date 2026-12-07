@@ -62,16 +62,19 @@
             $stepsDone = collect($progress)->filter(fn (array $row): bool => $row['complete'])->count();
             $lockedSteps = \App\Support\AccountOpeningSteps::locked($progress);
             $strictSteps = \App\Support\AccountOpeningSteps::strict();
+            // An empty field is shown as a visible "Not given" badge, so a reviewer sees the gap instead of a dash.
+            $orNotGiven = fn ($value) => filled($value) ? $value : new \Illuminate\Support\HtmlString('<span class="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200" data-empty>Not given</span>');
         @endphp
 
         {{-- KPI cards --}}
-        <section class="ak-kpis" aria-label="Request summary">
+        {{-- On a phone the summary cards are left out: the header already names the customer and the action bar comes first. --}}
+        <section class="ak-kpis max-sm:!hidden" aria-label="Request summary">
             <div class="ak-kpi">
                 <span class="ak-kpi-icon {{ $accountOpeningRequest->status === 'approved' ? 'ak-tone-green' : ($accountOpeningRequest->status === 'rejected' ? 'ak-tone-amber' : 'ak-tone-navy') }}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg></span>
                 <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Status</span>
-                    <span class="ak-kpi-value ak-kpi-value-sm">{{ \Illuminate\Support\Str::headline($accountOpeningRequest->status) }}{{ $accountOpeningRequest->isLocked() ? ' · locked' : '' }}</span>
-                    <span class="ak-kpi-hint">{{ $accountOpeningRequest->submitted_at ? 'submitted '.$accountOpeningRequest->submitted_at->format('d.m.Y') : 'not submitted yet' }}</span>
+                    <span class="ak-kpi-label">Submitted</span>
+                    <span class="ak-kpi-value ak-kpi-value-sm" data-kpi-submitted>{{ $accountOpeningRequest->submitted_at?->format('d-m-Y') ?? 'Not yet' }}</span>
+                    <span class="ak-kpi-hint">{{ $accountOpeningRequest->return_count > 0 ? 'Returned '.$accountOpeningRequest->return_count.' '.\Illuminate\Support\Str::plural('time', $accountOpeningRequest->return_count) : ($accountOpeningRequest->submitted_at ? 'at '.$accountOpeningRequest->submitted_at->format('H:i') : 'Draft with the inputter') }}</span>
                 </span>
             </div>
             <div class="ak-kpi">
@@ -79,7 +82,7 @@
                 <span class="ak-kpi-body">
                     <span class="ak-kpi-label">Steps complete</span>
                     <span class="ak-kpi-value">{{ $stepsDone }} / {{ count($progress) }}</span>
-                    <span class="ak-kpi-hint">{{ $allComplete ? 'Ready to submit' : 'Next: '.$steps[$nextStep] }}</span>
+                    <span class="ak-kpi-hint">{{ ! $accountOpeningRequest->isEditable() ? 'Form locked' : ($allComplete ? 'Ready to submit' : 'Next: '.$steps[$nextStep]) }}</span>
                 </span>
             </div>
             <div class="ak-kpi">
@@ -102,12 +105,14 @@
 
         <div class="aof-grid">
             <div class="space-y-4">
-                {{-- Step-wise progress --}}
-                <section class="uf-card" aria-label="Steps" id="steps" data-no-comment>
-                    <header class="uf-card-head">
-                        <h2 class="uf-card-title">Step-wise progress</h2>
+                @include('account-openings.partials.workflow')
+
+                {{-- Step-wise progress: open while the inputter fills the form, folded once it is submitted. --}}
+                <details class="uf-card" aria-label="Steps" id="steps" data-no-comment @if ($accountOpeningRequest->isEditable()) open @endif>
+                    <summary class="uf-card-head cursor-pointer">
+                        <h2 class="uf-card-title">Step-wise progress <span class="ak-sub" style="margin:0 0 0 6px">{{ $stepsDone }} / {{ count($progress) }} complete</span></h2>
                         <span class="ak-sub" style="margin:0">{{ $strictSteps ? 'Each step opens after the one before it is complete.' : 'Steps can be filled in any order.' }}</span>
-                    </header>
+                    </summary>
                     <div style="padding: 6px 20px 12px">
                         <ol class="aof-steps">
                             @foreach ($steps as $key => $label)
@@ -136,50 +141,49 @@
                             @endforeach
                         </ol>
                     </div>
-                </section>
+                </details>
 
-            @include('account-openings.partials.workflow')
             @include('account-openings.partials.observations')
             @include('account-openings.partials.core-banking')
             @include('account-openings.partials.review')
 
             {{-- Customer --}}
             <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg">
-                <h3 class="mb-4 text-base font-bold uppercase tracking-wide text-green-800">Customer Information (CIF)</h3>
+                <h3 class="mb-4 text-base font-bold text-green-800">Customer information (CIF)</h3>
                 <dl class="grid grid-cols-1 gap-4 text-sm md:grid-cols-4">
                     <div><dt class="text-gray-500">CIF Number</dt><dd class="font-semibold">{{ $customer->cif_number }}</dd></div>
-                    <div><dt class="text-gray-500">Name</dt><dd class="font-semibold">{{ $customer->displayName() ?? '-' }}</dd></div>
-                    <div><dt class="text-gray-500">Category</dt><dd>{{ $customer->customerCategory?->name ?? '-' }}</dd></div>
+                    <div><dt class="text-gray-500">Name</dt><dd class="font-semibold">{{ $orNotGiven($customer->displayName()) }}</dd></div>
+                    <div><dt class="text-gray-500">Category</dt><dd>{{ $orNotGiven($customer->customerCategory?->name) }}</dd></div>
                     <div><dt class="text-gray-500">Customer Type</dt><dd>{{ \Illuminate\Support\Str::headline($customer->customer_type) }}</dd></div>
                     <div><dt class="text-gray-500">Branch</dt><dd>{{ $accountOpeningRequest->branch?->code }} - {{ $accountOpeningRequest->branch?->name }}</dd></div>
-                    <div><dt class="text-gray-500">CIF Date</dt><dd>{{ $customer->cif_date?->format('d-m-Y') }}</dd></div>
+                    <div><dt class="text-gray-500">CIF Date</dt><dd>{{ $orNotGiven($customer->cif_date?->format('d-m-Y')) }}</dd></div>
                     <div><dt class="text-gray-500">Zakat Exempt</dt><dd>{{ $customer->is_zakat_exempt ? 'Yes - '.($customer->zakatExemptionReason?->name ?? '') : 'No' }}</dd></div>
                     <div><dt class="text-gray-500">PEP</dt><dd>{{ $customer->is_pep ? 'Yes' : 'No' }}</dd></div>
                 </dl>
 
                 @if ($customer->individual)
-                    <h4 class="mb-2 mt-6 text-sm font-bold uppercase text-gray-600">Individual Details</h4>
+                    <h4 class="mb-2 mt-6 text-sm font-bold text-gray-600">Individual details</h4>
                     <dl class="grid grid-cols-1 gap-4 text-sm md:grid-cols-4">
-                        <div><dt class="text-gray-500">Father / Husband</dt><dd>{{ $customer->individual->parent_or_spouse_name ?? '-' }}</dd></div>
-                        <div><dt class="text-gray-500">Mother's Maiden Name</dt><dd>{{ $customer->individual->mother_maiden_name ?? '-' }}</dd></div>
-                        <div><dt class="text-gray-500">Date of Birth</dt><dd>{{ $customer->individual->date_of_birth?->format('d-m-Y') }}</dd></div>
-                        <div><dt class="text-gray-500">Profession</dt><dd>{{ $customer->individual->profession?->name ?? '-' }}</dd></div>
-                        <div><dt class="text-gray-500">Nationalities</dt><dd>{{ $customer->nationalities->map(fn ($n) => $n->country?->name)->filter()->implode(', ') ?: '-' }}</dd></div>
+                        <div><dt class="text-gray-500">Father / Husband</dt><dd>{{ $orNotGiven($customer->individual->parent_or_spouse_name) }}</dd></div>
+                        <div><dt class="text-gray-500">Mother's Maiden Name</dt><dd>{{ $orNotGiven($customer->individual->mother_maiden_name) }}</dd></div>
+                        <div><dt class="text-gray-500">Date of Birth</dt><dd>{{ $orNotGiven($customer->individual->date_of_birth?->format('d-m-Y')) }}</dd></div>
+                        <div><dt class="text-gray-500">Profession</dt><dd>{{ $orNotGiven($customer->individual->profession?->name) }}</dd></div>
+                        <div><dt class="text-gray-500">Nationalities</dt><dd>{{ $orNotGiven($customer->nationalities->map(fn ($n) => $n->country?->name)->filter()->implode(', ')) }}</dd></div>
                         <div><dt class="text-gray-500">Minor</dt><dd>{{ $customer->individual->is_minor ? 'Yes - guardian: '.$customer->individual->guardian_name : 'No' }}</dd></div>
                     </dl>
                 @endif
 
                 @if ($customer->organization)
-                    <h4 class="mb-2 mt-6 text-sm font-bold uppercase text-gray-600">Business Details</h4>
+                    <h4 class="mb-2 mt-6 text-sm font-bold text-gray-600">Business details</h4>
                     <dl class="grid grid-cols-1 gap-4 text-sm md:grid-cols-4">
-                        <div><dt class="text-gray-500">Business Name</dt><dd>{{ $customer->organization->business_name }}</dd></div>
-                        <div><dt class="text-gray-500">Nature of Business</dt><dd>{{ $customer->organization->businessNature?->name ?? '-' }}</dd></div>
-                        <div><dt class="text-gray-500">Registration No.</dt><dd>{{ $customer->organization->business_registration_number ?? '-' }}</dd></div>
-                        <div><dt class="text-gray-500">NTN</dt><dd>{{ $customer->organization->ntn ?? '-' }}</dd></div>
+                        <div><dt class="text-gray-500">Business Name</dt><dd>{{ $orNotGiven($customer->organization->business_name) }}</dd></div>
+                        <div><dt class="text-gray-500">Nature of Business</dt><dd>{{ $orNotGiven($customer->organization->businessNature?->name) }}</dd></div>
+                        <div><dt class="text-gray-500">Registration No.</dt><dd>{{ $orNotGiven($customer->organization->business_registration_number) }}</dd></div>
+                        <div><dt class="text-gray-500">NTN</dt><dd>{{ $orNotGiven($customer->organization->ntn) }}</dd></div>
                     </dl>
                 @endif
 
-                <h4 class="mb-2 mt-6 text-sm font-bold uppercase text-gray-600">Identification &amp; Contact</h4>
+                <h4 class="mb-2 mt-6 text-sm font-bold text-gray-600">Identification &amp; contact</h4>
                 <div class="grid grid-cols-1 gap-4 text-sm md:grid-cols-2">
                     <ul class="space-y-1">
                         @forelse ($customer->identifications as $identification)
@@ -206,19 +210,19 @@
             {{-- Account --}}
             @if ($account)
                 <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg">
-                    <h3 class="mb-4 text-base font-bold uppercase tracking-wide text-green-800">Account</h3>
+                    <h3 class="mb-4 text-base font-bold text-green-800">Account</h3>
                     <dl class="grid grid-cols-1 gap-4 text-sm md:grid-cols-4">
                         <div><dt class="text-gray-500">Account Number</dt><dd class="font-semibold">{{ $account->account_number }}</dd></div>
-                        <div><dt class="text-gray-500">IBAN</dt><dd>{{ $account->iban }}</dd></div>
-                        <div><dt class="text-gray-500">Title of Account</dt><dd>{{ $account->title_of_account }}</dd></div>
-                        <div><dt class="text-gray-500">Product</dt><dd>{{ $account->product?->name }}</dd></div>
-                        <div><dt class="text-gray-500">Currency</dt><dd>{{ $account->currency?->code }}</dd></div>
-                        <div><dt class="text-gray-500">Operating Instruction</dt><dd>{{ $account->operatingInstruction?->name }}</dd></div>
-                        <div><dt class="text-gray-500">Initial Deposit</dt><dd>{{ $account->initial_deposit !== null ? number_format((float) $account->initial_deposit, 2) : '-' }}</dd></div>
+                        <div class="min-w-0"><dt class="text-gray-500">IBAN</dt><dd class="break-all font-mono">{{ $account->iban }}</dd></div>
+                        <div><dt class="text-gray-500">Title of Account</dt><dd>{{ $orNotGiven($account->title_of_account) }}</dd></div>
+                        <div><dt class="text-gray-500">Product</dt><dd>{{ $orNotGiven($account->product?->name) }}</dd></div>
+                        <div><dt class="text-gray-500">Currency</dt><dd>{{ $orNotGiven($account->currency?->code) }}</dd></div>
+                        <div><dt class="text-gray-500">Operating Instruction</dt><dd>{{ $orNotGiven($account->operatingInstruction?->name) }}</dd></div>
+                        <div><dt class="text-gray-500">Initial Deposit</dt><dd>{{ $orNotGiven($account->initial_deposit !== null ? number_format((float) $account->initial_deposit, 2) : null) }}</dd></div>
                         <div><dt class="text-gray-500">Status</dt><dd>{{ \Illuminate\Support\Str::headline($account->status) }}</dd></div>
                     </dl>
 
-                    <h4 class="mb-2 mt-6 text-sm font-bold uppercase text-gray-600">Applicants</h4>
+                    <h4 class="mb-2 mt-6 text-sm font-bold text-gray-600">Applicants</h4>
                     <table class="w-full text-sm">
                         <thead class="bg-green-800 text-xs uppercase text-white">
                             <tr>
@@ -249,17 +253,17 @@
             {{-- CDD --}}
             @if ($dueDiligence)
                 <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg">
-                    <h3 class="mb-4 text-base font-bold uppercase tracking-wide text-green-800">Customer Due Diligence</h3>
+                    <h3 class="mb-4 text-base font-bold text-green-800">Customer due diligence</h3>
                     <dl class="grid grid-cols-1 gap-4 text-sm md:grid-cols-4">
                         <div><dt class="text-gray-500">CDD Type</dt><dd>{{ \Illuminate\Support\Str::headline($dueDiligence->cdd_type) }}</dd></div>
-                        <div><dt class="text-gray-500">Customer Source</dt><dd>{{ $dueDiligence->customer_source ? \Illuminate\Support\Str::headline($dueDiligence->customer_source) : '-' }}</dd></div>
+                        <div><dt class="text-gray-500">Customer Source</dt><dd>{{ $orNotGiven($dueDiligence->customer_source ? \Illuminate\Support\Str::headline($dueDiligence->customer_source) : null) }}</dd></div>
                         <div><dt class="text-gray-500">Physical Verification</dt><dd>{{ $dueDiligence->physical_verification_conducted ? 'Conducted' : 'Not conducted' }}</dd></div>
                         <div><dt class="text-gray-500">Proscribed List</dt><dd>{{ $dueDiligence->proscribed_list_cleared ? 'Cleared' : 'Not cleared' }}</dd></div>
-                        <div class="md:col-span-2"><dt class="text-gray-500">Source of Income</dt><dd>{{ $dueDiligence->incomeSources->pluck('name')->implode(', ') ?: '-' }}</dd></div>
-                        <div class="md:col-span-2"><dt class="text-gray-500">Purpose of Account</dt><dd>{{ $dueDiligence->accountPurposes->pluck('name')->implode(', ') ?: '-' }}</dd></div>
-                        <div><dt class="text-gray-500">Expected Credit / month</dt><dd>{{ $dueDiligence->expected_monthly_credit_amount !== null ? number_format((float) $dueDiligence->expected_monthly_credit_amount, 2) : '-' }}</dd></div>
-                        <div><dt class="text-gray-500">Expected Debit / month</dt><dd>{{ $dueDiligence->expected_monthly_debit_amount !== null ? number_format((float) $dueDiligence->expected_monthly_debit_amount, 2) : '-' }}</dd></div>
-                        <div><dt class="text-gray-500">Monthly Income</dt><dd>{{ $dueDiligence->monthly_income !== null ? number_format((float) $dueDiligence->monthly_income, 2) : '-' }}</dd></div>
+                        <div class="md:col-span-2"><dt class="text-gray-500">Source of Income</dt><dd>{{ $orNotGiven($dueDiligence->incomeSources->pluck('name')->implode(', ')) }}</dd></div>
+                        <div class="md:col-span-2"><dt class="text-gray-500">Purpose of Account</dt><dd>{{ $orNotGiven($dueDiligence->accountPurposes->pluck('name')->implode(', ')) }}</dd></div>
+                        <div><dt class="text-gray-500">Expected Credit / month</dt><dd>{{ $orNotGiven($dueDiligence->expected_monthly_credit_amount !== null ? number_format((float) $dueDiligence->expected_monthly_credit_amount, 2) : null) }}</dd></div>
+                        <div><dt class="text-gray-500">Expected Debit / month</dt><dd>{{ $orNotGiven($dueDiligence->expected_monthly_debit_amount !== null ? number_format((float) $dueDiligence->expected_monthly_debit_amount, 2) : null) }}</dd></div>
+                        <div><dt class="text-gray-500">Monthly Income</dt><dd>{{ $orNotGiven($dueDiligence->monthly_income !== null ? number_format((float) $dueDiligence->monthly_income, 2) : null) }}</dd></div>
                         <div><dt class="text-gray-500">UBOs recorded</dt><dd>{{ $account->ultimateBeneficialOwners->count() }}</dd></div>
                     </dl>
                 </div>
@@ -267,7 +271,7 @@
 
             {{-- Documents --}}
             <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg">
-                <h3 class="mb-4 text-base font-bold uppercase tracking-wide text-green-800">Documentation</h3>
+                <h3 class="mb-4 text-base font-bold text-green-800">Documentation</h3>
                 <table class="w-full text-sm">
                     <thead class="bg-green-800 text-xs uppercase text-white">
                         <tr>
@@ -286,7 +290,7 @@
                                 <td class="px-2 py-1 text-center">
                                     @if ($document->file_path)
                                         <a class="text-blue-600 underline"
-                                            href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($document->file_path) }}" target="_blank">
+                                            href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $document->file_path) }}" target="_blank">
                                             View
                                         </a>
                                     @else

@@ -19,6 +19,8 @@ beforeEach(function () {
         'core_banking.editions.new.token' => null, 'core_banking.editions.old.token' => null, 'core_banking.sandbox.enabled' => true, 'core_banking.sandbox.token' => null]);
 
     Storage::fake('public');
+
+    Storage::fake('local');
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(BajkAccountOpeningSeeder::class);
 

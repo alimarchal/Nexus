@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Workflow;
 
+use App\Events\WorkflowEventRecorded;
 use App\Exceptions\WorkflowException;
 use App\Models\User;
 use App\Models\WorkflowDefinition;
@@ -230,14 +231,14 @@ final class WorkflowEngine
         });
     }
 
-    /** The desk manager moves a queued case to another eligible member, or back to the open queue ($to null). */
+    /** The Operations Manager moves a queued case to another eligible member, or back to the open queue ($to null). */
     public function reassign(WorkflowInstance $instance, User $by, ?User $to, string $reason): void
     {
         DB::transaction(function () use ($instance, $by, $to, $reason): void {
             $locked = $this->lock($instance);
             $stage = $locked->stage;
             if (! $by->can($this->adapter($locked)->managerPermission())) {
-                throw new WorkflowException('Only the desk manager can reassign cases.');
+                throw new WorkflowException('Only the Operations Manager can reassign cases.');
             }
 
             if (! $locked->isActive() || ! $stage?->needsPick()) {
@@ -248,7 +249,7 @@ final class WorkflowEngine
                 throw new WorkflowException('A reason is required to reassign a case.');
             }
 
-            if ($to !== null && ! $this->actors->canActInStage($locked, $to, $stage)) {
+            if ($to !== null && ! $this->actors->canTakeReassignment($locked, $to, $stage)) {
                 throw new WorkflowException("{$to->name} cannot work cases in \"{$stage->name}\".");
             }
 
@@ -285,7 +286,7 @@ final class WorkflowEngine
     {
         $request = app()->runningInConsole() && ! app()->runningUnitTests() ? null : request();
 
-        return WorkflowEvent::query()->create([
+        $recorded = WorkflowEvent::query()->create([
             ...array_intersect_key($data, array_flip(['action', 'transition_id', 'from_stage_key', 'to_stage_key', 'reason', 'note', 'step', 'changes', 'payload'])),
             ...ActorSnapshot::of($user),
             'instance_id' => $instance->id,
@@ -295,6 +296,11 @@ final class WorkflowEngine
             'user_agent' => $request?->userAgent() === null ? null : mb_substr((string) $request->userAgent(), 0, 255),
             'created_at' => now(),
         ]);
+
+        // Notifications (issue #287) go out once the action's transaction commits.
+        WorkflowEventRecorded::dispatch((int) $recorded->id);
+
+        return $recorded;
     }
 
     /** Adds a user to the case's participants (they keep read access to it and its history). */

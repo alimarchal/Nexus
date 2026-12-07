@@ -135,9 +135,12 @@ test('a reassignment needs a reason and a member who may work the case', functio
     $request = atDesk($this, $this->maker, $this->checker);
 
     actAs($this, $this->manager)->post(route('account-openings.desk.reassign'), ['ids' => [$request->id], 'user_id' => $this->officer->id])->assertSessionHasErrors('reason');
-    actAs($this, $this->manager)->post(route('account-openings.desk.reassign'), ['ids' => [$request->id], 'user_id' => $this->kotliOfficer->id, 'reason' => 'Try'])->assertSessionHas('error');
-
+    actAs($this, $this->manager)->post(route('account-openings.desk.reassign'), ['ids' => [$request->id], 'user_id' => $this->maker->id, 'reason' => 'Try'])->assertSessionHas('error');
     expect($this->workflow->instance($request->fresh())->assigned_user_id)->toBeNull();
+
+    // An officer of another region can cover for leave (#286).
+    actAs($this, $this->manager)->post(route('account-openings.desk.reassign'), ['ids' => [$request->id], 'user_id' => $this->kotliOfficer->id, 'reason' => 'Muzaffarabad desk on leave'])->assertSessionHas('success');
+    expect($this->workflow->instance($request->fresh())->assigned_user_id)->toBe($this->kotliOfficer->id);
 });
 
 test('desk members screen is forbidden without manage account opening desk', function (): void {

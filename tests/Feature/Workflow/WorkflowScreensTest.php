@@ -1,0 +1,82 @@
+<?php
+
+use App\Models\Branch;
+use App\Services\AccountOpeningWorkflow;
+use Database\Seeders\BajkAccountOpeningSeeder;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Support\Facades\Storage;
+use Tests\Support\AofActors;
+
+/*
+ * Issue #288: the case page puts one status line and the actions at the top, in the bank's words; My work shows a
+ * branch user only the filters they can use and how long each case has waited; the timeline is short to read.
+ */
+beforeEach(function (): void {
+    config(['core_banking.sandbox.enabled' => true]);
+    Storage::fake('public');
+    Storage::fake('local');
+    $this->seed(RolesAndPermissionsSeeder::class);
+    $this->seed(BajkAccountOpeningSeeder::class);
+    AofActors::create($this);
+    $this->workflow = app(AccountOpeningWorkflow::class);
+});
+
+test('the action bar comes before the form steps, with one status line in the bank\'s words', function (): void {
+    $request = completeAof($this, $this->maker);
+    $this->workflow->submit($request->fresh(), $this->maker);
+
+    $page = actAs($this, $this->checker)->get(route('account-openings.show', $request))->assertOk()
+        ->assertSee('Waiting for Branch checker')
+        ->assertSee('data-action="approve"', false);
+    $html = $page->getContent();
+
+    expect(strpos($html, 'id="workflow"'))->toBeLessThan(strpos($html, 'id="steps"'))
+        ->and(substr_count($html, 'data-status='))->toBe(1);
+});
+
+test('the form steps fold once the form is submitted', function (): void {
+    $request = completeAof($this, $this->maker);
+
+    expect(actAs($this, $this->maker)->get(route('account-openings.show', $request))->getContent())->toMatch('/<details[^>]*id="steps"[^>]*\sopen/');
+    $this->workflow->submit($request->fresh(), $this->maker);
+    expect(actAs($this, $this->maker)->get(route('account-openings.show', $request))->getContent())->not->toMatch('/<details[^>]*id="steps"[^>]*\sopen/');
+});
+
+test('a returned case says it is back with the inputter', function (): void {
+    $request = completeAof($this, $this->maker);
+    $this->workflow->submit($request->fresh(), $this->maker);
+    AofActors::act($request, $this->checker, 'return', ['reason' => 'CNIC copy is not clear']);
+
+    actAs($this, $this->maker)->get(route('account-openings.show', $request))->assertOk()->assertSee('Returned to the inputter');
+});
+
+test('My work hides region and branch filters from a branch user and shows how long a case has waited', function (): void {
+    $request = completeAof($this, $this->maker);
+    $this->workflow->submit($request->fresh(), $this->maker);
+    $this->travel(2)->days();
+
+    actAs($this, $this->checker)->get(route('account-openings.inbox', ['tab' => 'queue']))->assertOk()
+        ->assertDontSee('data-filter="region"', false)->assertDontSee('data-filter="branch"', false)
+        ->assertSee($request->request_number)->assertSee('2 days');
+    Branch::factory()->create(['region_id' => $this->region->id]);
+    actAs($this, $this->manager)->get(route('account-openings.inbox', ['tab' => 'participated']))->assertOk()
+        ->assertSee('data-filter="branch"', false);
+});
+
+test('the timeline shows the actor\'s name and designation, and no duplicate start entry', function (): void {
+    $request = completeAof($this, $this->maker);
+    $this->workflow->submit($request->fresh(), $this->maker);
+
+    $html = actAs($this, $this->checker)->get(route('account-openings.show', $request))->assertOk()
+        ->assertSee('data-timeline-filter', false)->getContent();
+
+    expect(substr_count($html, 'data-timeline-event="created"') + substr_count($html, 'data-timeline-event="started"'))->toBe(1);
+});
+
+test('the desk board explains test mode and needs a reason before reassigning', function (): void {
+    AofActors::toDesk($this, completeAof($this, $this->maker));
+
+    actAs($this, $this->manager)->get(route('account-openings.desk.board'))->assertOk()
+        ->assertSee('data-sandbox-note', false)
+        ->assertSee('! reason.trim()', false);
+});

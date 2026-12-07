@@ -15,7 +15,7 @@
         : collect();
     $auditObservations = $auditInstance ? \App\Models\WorkflowObservation::query()->where('instance_id', $auditInstance->id)->where('status', '!=', 'draft')->with('replies.media')->orderBy('id')->get() : collect();
     $at = fn ($value) => $value ? $value->format('d.m.Y H:i') : '—';
-    $labels = ['created' => 'Started', 'step_saved' => 'Saved', 'submitted' => 'Submitted', 'under_review' => 'Checker opened', 'verified' => 'Verified by checker', 'regional_review' => 'Region opened', 'approved' => 'Approved', 'rejected' => 'Returned to maker', 'unlocked' => 'Unlocked', 'printed' => 'Printed', 'cbs_sent' => 'Sent to core banking', 'cbs_failed' => 'Core banking hand-off failed', 'cbs_acknowledged' => 'Core banking acknowledged', 'referred' => 'Referred for comments', 'referral_forwarded' => 'Referral forwarded', 'referral_returned' => 'Referral returned', 'referral_recalled' => 'Referral recalled', 'comments_submitted' => 'Comments submitted', 'comment_resolved' => 'Comment resolved'];
+    $labels = ['created' => 'Started', 'step_saved' => 'Saved', 'submitted' => 'Submitted', 'under_review' => 'Checker opened', 'verified' => 'Verified by checker', 'regional_review' => 'Region opened', 'approved' => 'Approved', 'rejected' => 'Returned to inputter', 'unlocked' => 'Unlocked', 'printed' => 'Printed', 'cbs_sent' => 'Sent to core banking', 'cbs_failed' => 'Core banking hand-off failed', 'cbs_acknowledged' => 'Core banking acknowledged', 'referred' => 'Referred for comments', 'referral_forwarded' => 'Referral forwarded', 'referral_returned' => 'Referral returned', 'referral_recalled' => 'Referral recalled', 'comments_submitted' => 'Comments submitted', 'comment_resolved' => 'Comment resolved'];
     $system = app(\App\Services\CoreBanking\CoreBankingSettings::class);
 @endphp
 
@@ -72,7 +72,7 @@
     @endif
 
     @if ($auditObservations->isNotEmpty())
-        <h2>Observations (Operations desk, Compliance, desk manager)</h2>
+        <h2>Observations (Regional Officer, Compliance, Operations Manager)</h2>
         <table data-print-observations>
             <tr><th>Field</th><th>Observation</th><th>Raised by</th><th>Answers</th><th>Status</th></tr>
             @foreach ($auditObservations as $observation)

@@ -3,6 +3,7 @@
 namespace App\Services\CoreBanking;
 
 use App\Models\AccountOpeningRequest;
+use App\Support\AccountOpeningFiles;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -307,7 +308,6 @@ class AccountOpeningPayload
      */
     private function attachments(AccountOpeningRequest $request, array $records, bool $inline): array
     {
-        $disk = Storage::disk(config('core_banking.disk', 'public'));
         $settings = app(CoreBankingSettings::class);
         $inline = $inline && $settings->attachments(CoreBankingClient::editionOf($request)) === 'inline';
         $maxBytes = $settings->attachmentMaxKb() * 1024;
@@ -319,14 +319,15 @@ class AccountOpeningPayload
                     if (! str_ends_with($field, '_path') || ! is_string($path) || $path === '') {
                         continue;
                     }
-                    $exists = rescue(fn () => $disk->exists($path), false, false);
+                    $disk = AccountOpeningFiles::diskHolding($path);
+                    $exists = $disk !== null;
                     $attachments[] = $this->attachment(
                         id: substr(sha1($table.':'.$row['id'].':'.$field), 0, 20),
                         source: ['table' => $table, 'row_id' => (string) $row['id'], 'field' => $field],
                         fileName: basename($path),
-                        contents: $exists ? fn () => $disk->get($path) : null,
-                        size: $exists ? (int) $disk->size($path) : null,
-                        mime: $exists ? ($disk->mimeType($path) ?: null) : null,
+                        contents: $disk !== null ? fn () => $disk->get($path) : null,
+                        size: $disk !== null ? (int) $disk->size($path) : null,
+                        mime: $disk !== null ? ($disk->mimeType($path) ?: null) : null,
                         request: $request, inline: $inline, maxBytes: $maxBytes,
                     );
                 }
@@ -392,7 +393,7 @@ class AccountOpeningPayload
             $contents = $media ? Storage::disk($media->disk)->get($media->getPathRelativeToRoot()) : null;
         } else {
             $row = collect($document['records'][$attachment['table']] ?? [])->firstWhere('id', $attachment['row_id']);
-            $contents = $row ? Storage::disk(config('core_banking.disk', 'public'))->get($row[$attachment['field']]) : null;
+            $contents = $row ? AccountOpeningFiles::get($row[$attachment['field']]) : null;
         }
 
         return $contents === null ? null : ['file_name' => $attachment['file_name'], 'mime_type' => $attachment['mime_type'], 'contents' => $contents];

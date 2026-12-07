@@ -1,4 +1,4 @@
-            {{-- Field observations (workflow): raised at the desk, Compliance or the desk manager, answered by the branch with
+            {{-- Field observations (workflow): raised at the desk, Compliance or the Operations Manager, answered by the branch with
                  files, closed or reopened at the desk. A raised observation stays a private draft until its author acts. --}}
             @php
                 $observations = $observations ?? collect();
@@ -36,7 +36,7 @@
                                     @if ($observation->section)
                                         <span class="text-xs text-gray-500">{{ $observation->section }}</span>
                                     @endif
-                                    <span class="ms-auto text-xs text-gray-500">{{ $observation->raised_by_name }}{{ $observation->raised_by_designation ? ', '.$observation->raised_by_designation : '' }}{{ $observation->raised_by_office ? ' · '.$observation->raised_by_office : '' }} · {{ $observation->created_at?->format('d.m.Y H:i') }}</span>
+                                    <span class="ms-auto text-xs text-gray-500">{{ $observation->raised_by_name }}{{ $observation->raised_by_designation ? ', '.$observation->raised_by_designation : '' }}{{ $observation->raised_by_office ? ' · '.$observation->raised_by_office : '' }} · {{ $observation->created_at?->format('d-m-Y H:i') }}</span>
                                 </div>
                                 <p class="mt-1 whitespace-pre-line break-words text-sm text-gray-900">{{ $observation->body }}</p>
 
@@ -44,7 +44,7 @@
                                     <ul class="mt-2 space-y-2 border-s-2 border-blue-200 ps-3">
                                         @foreach ($observation->replies as $reply)
                                             <li class="text-sm" data-observation-reply>
-                                                <p class="text-xs text-gray-500">{{ $reply->user_name }}{{ $reply->user_designation ? ', '.$reply->user_designation : '' }}{{ $reply->user_office ? ' · '.$reply->user_office : '' }} · {{ $reply->created_at?->format('d.m.Y H:i') }}</p>
+                                                <p class="text-xs text-gray-500">{{ $reply->user_name }}{{ $reply->user_designation ? ', '.$reply->user_designation : '' }}{{ $reply->user_office ? ' · '.$reply->user_office : '' }} · {{ $reply->created_at?->format('d-m-Y H:i') }}</p>
                                                 <p class="whitespace-pre-line break-words">{{ $reply->body }}</p>
                                                 @foreach ($reply->getMedia(\App\Models\WorkflowObservationReply::COLLECTION) as $file)
                                                     <a href="{{ route('account-openings.observations.attachment', [$accountOpeningRequest, $file->id]) }}" target="_blank" rel="noopener" class="ak-primary-link me-3 inline-block text-xs" data-observation-file>{{ $file->getCustomProperty('original_filename', $file->file_name) }}</a>
@@ -55,7 +55,7 @@
                                 @endif
 
                                 @if ($observation->status === 'closed')
-                                    <p class="mt-2 text-xs text-green-800">Closed by {{ $observation->closed_by_name }}, {{ $observation->closed_at?->format('d.m.Y H:i') }}{{ $observation->close_note ? ': '.$observation->close_note : '' }}</p>
+                                    <p class="mt-2 text-xs text-green-800">Closed by {{ $observation->closed_by_name }}, {{ $observation->closed_at?->format('d-m-Y H:i') }}{{ $observation->close_note ? ': '.$observation->close_note : '' }}</p>
                                 @endif
 
                                 <div class="mt-2 flex flex-wrap items-start gap-2">

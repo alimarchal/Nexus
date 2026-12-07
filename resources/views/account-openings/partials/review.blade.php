@@ -158,9 +158,9 @@
 
         @if ($openReferral)
             <div class="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                <strong>{{ $openReferral->senderName() }}</strong> sent this to <strong>{{ $openReferral->recipientName() }}</strong> on {{ $openReferral->created_at?->format('d.m.Y H:i') }}
+                <strong>{{ $openReferral->senderName() }}</strong> sent this to <strong>{{ $openReferral->recipientName() }}</strong> on {{ $openReferral->created_at?->format('d-m-Y H:i') }}
                 @if ($openReferral->priority !== 'normal') · <strong>{{ ucfirst($openReferral->priority) }}</strong>@endif
-                @if ($openReferral->due_at) · due {{ $openReferral->due_at->format('d.m.Y') }}@endif
+                @if ($openReferral->due_at) · due {{ $openReferral->due_at->format('d-m-Y') }}@endif
                 <div class="mt-1 whitespace-pre-line">{{ $openReferral->purpose }}</div>
             </div>
         @endif
@@ -207,11 +207,11 @@
                                 <td class="py-2 pr-3"><button type="button" class="ak-primary-link text-left" @click="jump(@js($comment->field_key))">{{ $comment->field_label ?: $comment->field_key }}</button>@if ($comment->section)<div class="text-xs text-gray-500">{{ $comment->section }}</div>@endif</td>
                                 <td class="py-2 pr-3"><span class="ak-status {{ $comment->kind === 'objection' ? 'ak-status-red' : 'ak-status-blue' }}">{{ ucfirst($comment->kind) }}</span></td>
                                 <td class="py-2 pr-3 whitespace-pre-line max-w-md">{{ $comment->body }}</td>
-                                <td class="py-2 pr-3 whitespace-nowrap">{{ $comment->user?->name }}<div class="text-xs text-gray-500">{{ $comment->submitted_at?->format('d.m.Y H:i') }}</div></td>
+                                <td class="py-2 pr-3 whitespace-nowrap">{{ $comment->user?->name }}<div class="text-xs text-gray-500">{{ $comment->submitted_at?->format('d-m-Y H:i') }}</div></td>
                                 <td class="py-2">
                                     @if ($comment->status === 'resolved')
                                         <span class="ak-status ak-status-green">Resolved</span>
-                                        <div class="text-xs text-gray-600 mt-1">{{ $comment->resolver?->name }}, {{ $comment->resolved_at?->format('d.m.Y') }}: {{ $comment->resolution }}</div>
+                                        <div class="text-xs text-gray-600 mt-1">{{ $comment->resolver?->name }}, {{ $comment->resolved_at?->format('d-m-Y') }}: {{ $comment->resolution }}</div>
                                     @elseif (! $isReviewer)
                                         <form method="POST" action="{{ route('account-openings.comments.resolve', [$accountOpeningRequest, $comment]) }}" class="flex gap-1" data-comment-resolve>
                                             @csrf
@@ -238,10 +238,10 @@
                         <li>
                             <div class="font-semibold">{{ $referral->senderName() }} → {{ $referral->recipientName() }}
                                 <span class="ak-status {{ $referral->isOpen() ? 'ak-status-amber' : 'ak-status-slate' }} ms-1">{{ $referral->statusLabel() }}</span></div>
-                            <div class="text-xs text-gray-500">{{ $referral->created_at?->format('d.m.Y H:i') }} · stage {{ $referral->stage }} · {{ $referral->comments_count }} comment(s)</div>
+                            <div class="text-xs text-gray-500">{{ $referral->created_at?->format('d-m-Y H:i') }} · stage {{ $referral->stage }} · {{ $referral->comments_count }} comment(s)</div>
                             <div class="whitespace-pre-line">{{ $referral->purpose }}</div>
                             @if ($referral->responded_at)
-                                <div class="text-xs text-gray-600 mt-1">{{ $referral->responder?->name }}, {{ $referral->responded_at->format('d.m.Y H:i') }}{{ $referral->response ? ': '.$referral->response : '' }}</div>
+                                <div class="text-xs text-gray-600 mt-1">{{ $referral->responder?->name }}, {{ $referral->responded_at->format('d-m-Y H:i') }}{{ $referral->response ? ': '.$referral->response : '' }}</div>
                             @endif
                         </li>
                     @endforeach

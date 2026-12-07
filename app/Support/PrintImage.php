@@ -18,15 +18,16 @@ final class PrintImage
     /**
      * The data URI of the image stored at $path, or null when there is no such image.
      */
-    public static function dataUri(?string $path, string $disk = 'public'): ?string
+    public static function dataUri(?string $path, ?string $disk = null): ?string
     {
         if (blank($path)) {
             return null;
         }
 
-        $storage = Storage::disk($disk);
+        // An account opening file: the private files disk, or the public one for a file not moved yet.
+        $storage = $disk === null ? AccountOpeningFiles::diskHolding($path) : Storage::disk($disk);
 
-        if (! $storage->exists($path)) {
+        if ($storage === null || ! $storage->exists($path)) {
             return null;
         }
 

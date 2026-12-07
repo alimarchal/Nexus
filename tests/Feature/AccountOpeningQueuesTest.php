@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\AccountOpeningWorkflowException;
 use App\Models\AccountOpeningRequest;
 use App\Models\Branch;
 use App\Models\Region;
@@ -19,6 +20,7 @@ use Tests\Support\AofActors;
 beforeEach(function () {
     coreBankingAnswers();
     Storage::fake('public');
+    Storage::fake('local');
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(BajkAccountOpeningSeeder::class);
 
@@ -48,11 +50,11 @@ test('a regional office sees only its own branches and cannot act on a request',
     expect(actAs($this, $this->otherRegionUser)->get(route('account-openings.index'))->viewData('accountOpeningRequests')->total())->toBe(0);
 });
 
-test('a desk officer of another region sees the request but cannot pick or act on it', function () {
+test('a desk officer of another region cannot see, pick or act on the request (#286)', function () {
     $request = AofActors::toDesk($this, completeAof($this, $this->maker));
 
-    actAs($this, $this->otherDeskOfficer)->get(route('account-openings.show', $request))->assertSuccessful()->assertDontSee('data-action="pick"', false);
-    actAs($this, $this->otherDeskOfficer)->post(route('account-openings.workflow.pick', $request))->assertSessionHas('error');
+    actAs($this, $this->otherDeskOfficer)->get(route('account-openings.show', $request))->assertNotFound();
+    actAs($this, $this->otherDeskOfficer)->post(route('account-openings.workflow.pick', $request))->assertNotFound();
     actAs($this, $this->officer)->get(route('account-openings.show', $request))->assertSee('data-action="pick"', false);
 
     expect(app(AccountOpeningWorkflow::class)->instance($request->fresh())->assigned_user_id)->toBeNull();
@@ -84,7 +86,7 @@ test('a completed request cannot be edited, returned or approved again', functio
 
     actAs($this, $this->maker)->put(route('account-openings.steps.update', [$request, 'compliance']), ['is_pep' => 1])->assertSessionHas('error');
     foreach (['return', 'approve', 'decline', 'push_core_banking'] as $action) {
-        expect(fn () => AofActors::act($request, $this->manager, $action, ['reason' => 'Late change']))->toThrow(\App\Exceptions\AccountOpeningWorkflowException::class);
+        expect(fn () => AofActors::act($request, $this->manager, $action, ['reason' => 'Late change']))->toThrow(AccountOpeningWorkflowException::class);
     }
 
     expect($request->fresh()->status)->toBe('approved')->and($request->fresh()->isLocked())->toBeTrue();

@@ -397,6 +397,11 @@ class DashboardService
         if ($user->hasRole('branch') && $user->branch_id) {
             return ['branch', 'Branch: '.trim(($user->branch?->code ?? '').' - '.($user->branch?->name ?? ''), ' -')];
         }
+        // A Regional Officer: the region on their profile or the region desks they work at.
+        $regionIds = $user->branch_id ? [] : AccountOpeningRequest::regionIdsOf($user);
+        if ($regionIds !== []) {
+            return ['region', 'Region: '.Region::query()->whereIn('id', $regionIds)->orderBy('name')->pluck('name')->implode(', ')];
+        }
 
         return ['none', 'No office set'];
     }

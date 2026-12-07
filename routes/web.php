@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountOpeningAnalyticsController;
 use App\Http\Controllers\AccountOpeningController;
 use App\Http\Controllers\AccountOpeningCoreBankingController;
 use App\Http\Controllers\AccountOpeningDeskBoardController;
+use App\Http\Controllers\AccountOpeningFileController;
 use App\Http\Controllers\AccountOpeningInboxController;
 use App\Http\Controllers\AccountOpeningObservationController;
 use App\Http\Controllers\AccountOpeningReviewController;
@@ -32,6 +33,7 @@ use App\Http\Controllers\FileCategoryController;
 use App\Http\Controllers\FileManagementSystemController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\ManagerController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PaperAccountOpeningController;
 use App\Http\Controllers\PaperAccountOpeningUploadController;
 use App\Http\Controllers\PermissionController;
@@ -55,6 +57,11 @@ Route::get('/', function () {
 Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified'])->group(function () {
 
     Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
+    // Top bar bell (issue #287).
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/notifications/feed', [NotificationController::class, 'feed'])->name('notifications.feed');
+    Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+    Route::get('/notifications/{notification}', [NotificationController::class, 'open'])->whereUuid('notification')->name('notifications.open');
     Route::get('/dashboard/{section}', [DashboardController::class, 'section'])->whereIn('section', ['aksic', 'file-management', 'account-opening'])->name('dashboard.section');
     Route::get('product', [ProductController::class, 'product'])->name('product.index');
     Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
@@ -216,6 +223,8 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::get('/reviews', [AccountOpeningReviewController::class, 'inbox'])->name('reviews.inbox');
         Route::get('/{accountOpeningRequest}', [AccountOpeningController::class, 'show'])->name('show');
         Route::get('/{accountOpeningRequest}/print', [AccountOpeningController::class, 'print'])->name('print');
+        // Customer files of a new form (photograph, signatures, documents): behind login, for those who see the form.
+        Route::get('/{accountOpeningRequest}/files', [AccountOpeningFileController::class, 'show'])->name('files.show');
         Route::get('/{accountOpeningRequest}/paper', [PaperAccountOpeningController::class, 'edit'])->name('paper.edit');
         Route::put('/{accountOpeningRequest}/paper', [PaperAccountOpeningController::class, 'update'])->name('paper.update');
         Route::post('/{accountOpeningRequest}/paper/uploads', [PaperAccountOpeningUploadController::class, 'store'])->name('paper.uploads.store');

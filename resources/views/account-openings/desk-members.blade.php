@@ -1,6 +1,6 @@
 {{--
-    Desk members: who works each regional Operations desk queue and who sits on the Compliance desk. Taking a member
-    off a desk (leave) keeps the cases they hold with them until the desk manager reassigns them from the board.
+    Desk members: who works each Regional Officer desk queue and who sits on the Compliance desk. Taking a member
+    off a desk (leave) keeps the cases they hold with them until the Operations Manager reassigns them from the board.
 --}}
 <x-app-layout>
     <x-slot name="header">
@@ -12,7 +12,7 @@
                     <a href="{{ route('account-openings.desk.board') }}">Desk board</a><span aria-hidden="true">›</span><span>Desk members</span>
                 </nav>
                 <h1 class="ak-title">Desk members</h1>
-                <p class="ak-sub">Who works each regional Operations desk, and who sits on the Compliance desk.</p>
+                <p class="ak-sub">Who works each Regional Officer desk, and who sits on the Compliance desk.</p>
             </div>
             <div class="ak-head-actions">
                 <x-help.button topic="board" />
