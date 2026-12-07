@@ -37,10 +37,15 @@ return new class extends Migration
             $table->timestamps();
         });
 
+        // Where media.model_id is a native uuid column no file can point at an integer key, so there is nothing to move.
+        $mediaKeysAreText = Schema::hasTable('media') && strtolower(Schema::getColumnType('media', 'model_id')) !== 'uuid';
+
         foreach ($rows as $row) {
             $id = (string) Str::uuid7();
             DB::table(self::TABLE)->insert(['id' => $id] + collect((array) $row)->except('id')->all());
-            DB::table('media')->where('model_type', WorkflowObservationReply::class)->where('model_id', (string) $row->id)->update(['model_id' => $id]);
+            if ($mediaKeysAreText) {
+                DB::table('media')->where('model_type', WorkflowObservationReply::class)->where('model_id', (string) $row->id)->update(['model_id' => $id]);
+            }
         }
     }
 

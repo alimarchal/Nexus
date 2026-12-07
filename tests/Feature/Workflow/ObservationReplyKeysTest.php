@@ -46,19 +46,25 @@ test('an integer-keyed replies table is rebuilt with uuid keys, keeping its rows
         $table->timestamps();
     });
     DB::table('workflow_observation_replies')->insert(['id' => 7, 'observation_id' => $this->observationId, 'body' => 'Old reply', 'created_at' => now(), 'updated_at' => now()]);
-    DB::table('media')->insert([
-        'model_type' => WorkflowObservationReply::class, 'model_id' => '7', 'uuid' => (string) Str::uuid(),
-        'collection_name' => 'attachments', 'name' => 'a', 'file_name' => 'a.pdf', 'disk' => 'local', 'size' => 1,
-        'manipulations' => '[]', 'custom_properties' => '[]', 'generated_conversions' => '[]', 'responsive_images' => '[]',
-        'created_at' => now(), 'updated_at' => now(),
-    ]);
+    // A file on the old integer key can only exist where media.model_id is a text column (SQLite, MySQL).
+    $mediaKeysAreText = strtolower(Schema::getColumnType('media', 'model_id')) !== 'uuid';
+    if ($mediaKeysAreText) {
+        DB::table('media')->insert([
+            'model_type' => WorkflowObservationReply::class, 'model_id' => '7', 'uuid' => (string) Str::uuid(),
+            'collection_name' => 'attachments', 'name' => 'a', 'file_name' => 'a.pdf', 'disk' => 'local', 'size' => 1,
+            'manipulations' => '[]', 'custom_properties' => '[]', 'generated_conversions' => '[]', 'responsive_images' => '[]',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
 
     migrateReplyKeys();
 
     $row = DB::table('workflow_observation_replies')->first();
     expect(Str::isUuid($row->id))->toBeTrue()
-        ->and($row->body)->toBe('Old reply')
-        ->and(DB::table('media')->where('model_type', WorkflowObservationReply::class)->value('model_id'))->toBe($row->id);
+        ->and($row->body)->toBe('Old reply');
+    if ($mediaKeysAreText) {
+        expect(DB::table('media')->where('model_type', WorkflowObservationReply::class)->value('model_id'))->toBe($row->id);
+    }
 
     DB::table('workflow_observation_replies')->insert(['id' => (string) Str::uuid(), 'observation_id' => $this->observationId, 'body' => 'New reply', 'created_at' => now(), 'updated_at' => now()]);
     expect(DB::table('workflow_observation_replies')->count())->toBe(2);
