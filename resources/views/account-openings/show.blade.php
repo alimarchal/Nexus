@@ -286,7 +286,7 @@
                                 <td class="px-2 py-1 text-center">
                                     @if ($document->file_path)
                                         <a class="text-blue-600 underline"
-                                            href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($document->file_path) }}" target="_blank">
+                                            href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $document->file_path) }}" target="_blank">
                                             View
                                         </a>
                                     @else

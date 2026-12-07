@@ -2,12 +2,13 @@
     'name',
     'label',
     'currentPath' => null,
+    'request' => null,
     'maxKb' => 700,
 ])
 
 @php
     $inputId = 'aof-image-'.\Illuminate\Support\Str::slug($name);
-    $currentUrl = $currentPath ? \Illuminate\Support\Facades\Storage::disk('public')->url($currentPath) : null;
+    $currentUrl = $currentPath && $request ? \App\Support\AccountOpeningFiles::url($request, $currentPath) : null;
 @endphp
 
 {{--

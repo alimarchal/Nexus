@@ -19,6 +19,7 @@ use Tests\Support\AofActors;
 beforeEach(function (): void {
     config(['core_banking.sandbox.enabled' => true]);
     Storage::fake('public');
+    Storage::fake('local');
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(BajkAccountOpeningSeeder::class);
     AofActors::create($this);

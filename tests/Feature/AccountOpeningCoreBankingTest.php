@@ -21,6 +21,8 @@ beforeEach(function () {
     config(['core_banking.editions.new.endpoint' => null, 'core_banking.editions.old.endpoint' => null, 'core_banking.sandbox.enabled' => true, 'core_banking.sandbox.token' => null]);
 
     Storage::fake('public');
+
+    Storage::fake('local');
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(BajkAccountOpeningSeeder::class);
 
@@ -150,7 +152,7 @@ test('the sandbox endpoint checks the checksum and the attachments', function ()
     // A stored file that has gone missing is sent as missing=true without a hash: the sandbox refuses it.
     $signature = collect($document['attachments'])->firstWhere('field', 'signature_image_path');
     $row = collect($document['records'][$signature['table']])->firstWhere('id', $signature['row_id']);
-    Storage::disk('public')->delete($row['signature_image_path']);
+    Storage::disk('local')->delete($row['signature_image_path']);
     $broken = app(AccountOpeningPayload::class)->build($request->fresh());
     $index = collect($broken['attachments'])->search(fn (array $file) => $file['missing']);
     $this->postJson(route('api.core-banking.sandbox.receive', ['edition' => 'new']), $broken)->assertUnprocessable()->assertJsonValidationErrorFor("attachments.{$index}", 'errors');

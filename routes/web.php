@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountOpeningAnalyticsController;
 use App\Http\Controllers\AccountOpeningController;
 use App\Http\Controllers\AccountOpeningCoreBankingController;
 use App\Http\Controllers\AccountOpeningDeskBoardController;
+use App\Http\Controllers\AccountOpeningFileController;
 use App\Http\Controllers\AccountOpeningInboxController;
 use App\Http\Controllers\AccountOpeningObservationController;
 use App\Http\Controllers\AccountOpeningReviewController;
@@ -216,6 +217,8 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::get('/reviews', [AccountOpeningReviewController::class, 'inbox'])->name('reviews.inbox');
         Route::get('/{accountOpeningRequest}', [AccountOpeningController::class, 'show'])->name('show');
         Route::get('/{accountOpeningRequest}/print', [AccountOpeningController::class, 'print'])->name('print');
+        // Customer files of a new form (photograph, signatures, documents): behind login, for those who see the form.
+        Route::get('/{accountOpeningRequest}/files', [AccountOpeningFileController::class, 'show'])->name('files.show');
         Route::get('/{accountOpeningRequest}/paper', [PaperAccountOpeningController::class, 'edit'])->name('paper.edit');
         Route::put('/{accountOpeningRequest}/paper', [PaperAccountOpeningController::class, 'update'])->name('paper.update');
         Route::post('/{accountOpeningRequest}/paper/uploads', [PaperAccountOpeningUploadController::class, 'store'])->name('paper.uploads.store');

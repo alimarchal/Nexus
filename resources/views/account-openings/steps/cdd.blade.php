@@ -64,7 +64,7 @@
                             class="block w-full text-xs">
                         @if ($onFile?->file_path)
                             <a class="text-xs text-blue-600 underline"
-                                href="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($onFile->file_path) }}" target="_blank">
+                                href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $onFile->file_path) }}" target="_blank">
                                 {{ $onFile->file_name ?? 'View file' }}
                             </a>
                         @endif

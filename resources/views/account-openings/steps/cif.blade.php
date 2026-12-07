@@ -317,7 +317,7 @@
                         <x-input name="witness_cnic" type="text" inputmode="numeric" maxlength="15" placeholder="Witness CNIC 12345-1234567-1" data-mask="cnic" class="block w-full"
                             :value="old('witness_cnic', $individual?->witness_cnic)" />
                         <x-aof-image-upload class="md:col-span-3" name="witness_signature" label="Witness signature (image)"
-                            :currentPath="$individual?->witness_signature_path" />
+                            :currentPath="$individual?->witness_signature_path" :request="$accountOpeningRequest" />
                     </div>
                 </div>
             </div>
@@ -328,7 +328,7 @@
             reference="AOF Important Notes (c) and (e)">
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <x-aof-image-upload name="photograph" label="Passport sized photograph"
-                    :currentPath="$individual?->photograph_path" />
+                    :currentPath="$individual?->photograph_path" :request="$accountOpeningRequest" />
                 <div class="flex items-end">
                     <label class="inline-flex items-center text-sm">
                         <input type="hidden" name="thumb_impression_taken" value="0">

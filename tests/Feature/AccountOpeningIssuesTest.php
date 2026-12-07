@@ -26,6 +26,7 @@ use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     Storage::fake('public');
+    Storage::fake('local');
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->seed(BajkAccountOpeningSeeder::class);
 
@@ -298,7 +299,7 @@ test('signature images are saved against the holder of the same row even when ro
     $jointHolder = $account->holders()->where('customer_id', $joint->id)->firstOrFail();
     $primaryHolder = $account->holders()->where('customer_id', $primary->id)->firstOrFail();
 
-    $stored = fn ($holder, string $column): string => Storage::disk('public')->get($holder->specimenSignatures()->first()->{$column});
+    $stored = fn ($holder, string $column): string => Storage::disk('local')->get($holder->specimenSignatures()->first()->{$column});
 
     expect($stored($jointHolder, 'signature_image_path'))->toEndWith('joint-sign.png')
         ->and($stored($jointHolder, 'thumb_left_image_path'))->toEndWith('joint-thumb.png')
