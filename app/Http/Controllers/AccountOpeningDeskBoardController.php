@@ -25,7 +25,7 @@ use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /**
- * Desk manager board: open cases counted per region and stage, each officer's workload, bulk reassignment of desk
+ * Operations Manager board: open cases counted per region and stage, each officer's workload, bulk reassignment of desk
  * cases (with a reason), the core banking hand-off of cases waiting at the system stage, and the desk members screen
  * (who serves which region desk and who sits on the Compliance desk).
  */
@@ -156,7 +156,7 @@ class AccountOpeningDeskBoardController extends Controller implements HasMiddlew
     public function members(): View
     {
         $regions = Region::query()->whereIn('id', Branch::query()->select('region_id'))->orderBy('name')->get(['id', 'name']);
-        $queues = $regions->mapWithKeys(fn (Region $region) => [WorkflowQueueMember::regionQueue((int) $region->id) => 'Operations desk · '.$region->name])
+        $queues = $regions->mapWithKeys(fn (Region $region) => [WorkflowQueueMember::regionQueue((int) $region->id) => 'Regional Officer · '.$region->name])
             ->put(AofStandardRoute::COMPLIANCE_QUEUE, 'Compliance desk');
         $members = WorkflowQueueMember::query()->whereIn('queue_key', $queues->keys())->with('user:id,name,email,is_active,designation_id', 'user.designation')->get()->groupBy('queue_key');
         $held = WorkflowInstance::query()->where('status', WorkflowInstance::STATUS_ACTIVE)->whereNotNull('assigned_user_id')

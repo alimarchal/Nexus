@@ -36,7 +36,7 @@
         'draft' => 'slate', 'submitted' => 'blue', 'under_review' => 'amber',
         'approved' => 'green', 'rejected' => 'red', 'declined' => 'red',
     ];
-    $queueNames = ['maker' => 'With the maker (draft or returned)', 'checker' => 'With the branch checker', 'desk' => 'At the Operations desk', 'core_banking' => 'Waiting for core banking', 'locked' => 'Locked (approved or declined)'];
+    $queueNames = ['maker' => 'With the inputter (draft or returned)', 'checker' => 'With the branch checker', 'desk' => 'With the Regional Officer', 'core_banking' => 'Waiting for core banking', 'locked' => 'Locked (approved or declined)'];
     $cbsNames = ['pending' => 'Not yet sent', 'sent' => 'Sent', 'acknowledged' => 'Acknowledged', 'failed' => 'Failed'];
     $regionNames = ($regions ?? collect())->mapWithKeys(fn ($r) => [$r->id => $r->name]);
     $chipLabels = [
@@ -103,7 +103,7 @@
             <div class="ak-print-title">Account Opening Requests</div>
             <table class="ak-print-meta">
                 <tr><th>Filters</th><td>{{ $filters ? collect($filters)->map(fn ($v, $k) => $k === 'status' ? 'Status: '.($statusNames[$v] ?? $v) : ($chipLabels[$k] ?? \Illuminate\Support\Str::headline($k)).': '.$chipValue($k, $v))->values()->implode(' · ') : 'None (all requests)' }}</td>
-                    <th>Printed</th><td>{{ now()->format('d.m.Y H:i') }} by {{ $user?->name }}</td></tr>
+                    <th>Printed</th><td>{{ now()->format('d-m-Y H:i') }} by {{ $user?->name }}</td></tr>
             </table>
         </div>
 
@@ -145,9 +145,9 @@
             <a href="{{ $queueUrl('desk') }}" class="ak-kpi{{ $stats['awaiting_desk'] ? ' ak-kpi-action' : '' }}{{ $activeQueue === 'desk' ? ' is-active' : '' }}" data-kpi="desk">
                 <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" /></svg></span>
                 <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">At Operations desk</span>
+                    <span class="ak-kpi-label">With Regional Officer</span>
                     <span class="ak-kpi-value">{{ number_format($stats['awaiting_desk']) }}</span>
-                    <span class="ak-kpi-hint">{{ $stats['awaiting_desk'] ? 'Desk, Compliance or desk manager →' : 'Nothing waiting' }}</span>
+                    <span class="ak-kpi-hint">{{ $stats['awaiting_desk'] ? 'Desk, Compliance or Operations Manager →' : 'Nothing waiting' }}</span>
                 </span>
             </a>
             <a href="{{ $tabUrl('approved') }}" class="ak-kpi{{ $tab === 'approved' ? ' is-active' : '' }}">
@@ -340,7 +340,7 @@
                                                 <span class="ak-muted">—</span>
                                             @endif
                                         </td>
-                                        <td class="ak-c ak-mono" data-label="Dated">{{ $accountOpeningRequest->request_date?->format('d.m.Y') ?? '—' }}</td>
+                                        <td class="ak-c ak-mono" data-label="Dated">{{ $accountOpeningRequest->request_date?->format('d-m-Y') ?? '—' }}</td>
                                         <td data-label="Status">
                                             <span class="ak-status ak-status-{{ $statusTone[$accountOpeningRequest->status] ?? 'slate' }}"><i aria-hidden="true"></i>{{ $statusNames[$accountOpeningRequest->status] ?? \Illuminate\Support\Str::headline($accountOpeningRequest->status) }}</span>
                                         </td>

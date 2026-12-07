@@ -56,7 +56,7 @@ test('the list shows the status counts as cards and tabs', function () {
     expect($response->viewData('stats'))->toMatchArray(['total' => 5, 'awaiting' => 2])
         ->and($response->viewData('stats')['by_status'])->toBe(['draft' => 1, 'submitted' => 1, 'under_review' => 1, 'approved' => 2, 'rejected' => 0, 'declined' => 0]);
 
-    $response->assertSee('Waiting for checker')->assertSee('At Operations desk')->assertSee('With branch checker')->assertSee('Returned');
+    $response->assertSee('Waiting for checker')->assertSee('With Regional Officer')->assertSee('With branch checker')->assertSee('Returned');
 });
 
 test('a status tab lists only that status while the tab counts ignore the tab itself', function () {

@@ -41,7 +41,7 @@ final class ActorResolver
         return match (true) {
             $stage->scope === 'all' => true,
             $stage->scope === 'own_branch' => $branchId !== null && (int) $user->branch_id === $branchId,
-            // An officer of another region works the case only when the desk manager reassigned it to them.
+            // An officer of another region works the case only when the Operations Manager reassigned it to them.
             $stage->scope === 'region_desk' => (($queue = $this->regionQueueOf($branchId)) !== null && $this->isMember($user, $queue))
                 || ((int) $instance->assigned_user_id === (int) $user->id && $this->isRegionDeskMember($user)),
             $stage->namedQueue() !== null => $this->isMember($user, (string) $stage->namedQueue()),
@@ -50,7 +50,7 @@ final class ActorResolver
     }
 
     /**
-     * Whether the desk manager may hand this case to the user: anyone who can work the stage for the case, and at a
+     * Whether the Operations Manager may hand this case to the user: anyone who can work the stage for the case, and at a
      * region desk also an officer of another region (covering for leave); they then see and work that case only.
      */
     public function canTakeReassignment(WorkflowInstance $instance, User $user, WorkflowStage $stage): bool
@@ -64,7 +64,7 @@ final class ActorResolver
     }
 
     /**
-     * Who the desk manager can hand a case to: the stage's own eligible people, and at a region desk every active
+     * Who the Operations Manager can hand a case to: the stage's own eligible people, and at a region desk every active
      * member of any region desk who holds the stage's permission.
      *
      * @return Builder<User>
@@ -87,7 +87,7 @@ final class ActorResolver
         }
 
         if ($stage->isSystem()) {
-            // A waiting system stage (a failed core banking hand-off) can be retried by the desk manager.
+            // A waiting system stage (a failed core banking hand-off) can be retried by the Operations Manager.
             return ! $transition->isSystemAction() && $instance->isActive() && $user->is_active !== 'No'
                 && ($user->hasRole('super-admin') || $user->can($this->subjects->forInstance($instance)->managerPermission()))
                 && $instance->subject !== null && $this->subjects->forInstance($instance)->allowsAtSystemStage($instance->subject, $instance, $transition)

@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Customer risk category set by the Operations desk (Low, Medium, High ... editable in Settings, e.g. for SBP
+ * Customer risk category set by the Regional Officer (Low, Medium, High ... editable in Settings, e.g. for SBP
  * changes). "requires_compliance" only suggests sending the case to Compliance; the desk decides.
  */
 class RiskCategory extends Model

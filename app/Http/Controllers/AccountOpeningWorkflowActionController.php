@@ -20,7 +20,7 @@ use Illuminate\Routing\Controllers\Middleware;
 
 /**
  * The workflow actions on one account opening request: take an action (approve, return, decline, observe, send to
- * Compliance, push ...), pick a case from a desk queue, reassign it (desk manager), set the risk category (desk
+ * Compliance, push ...), pick a case from a desk queue, reassign it (Operations Manager), set the risk category (desk
  * officer) and reopen a declined request (super admin). The engine checks who may do what; every refusal comes back as
  * a message on the request page.
  */
@@ -102,7 +102,7 @@ class AccountOpeningWorkflowActionController extends Controller implements HasMi
             'reason.required' => 'Please give the reason for reopening this request.',
         ])['reason'];
 
-        return $this->run($accountOpeningRequest, 'Request reopened and sent back to the branch maker.', function () use ($request, $accountOpeningRequest, $reason): void {
+        return $this->run($accountOpeningRequest, 'Request reopened and sent back to the inputter.', function () use ($request, $accountOpeningRequest, $reason): void {
             $this->workflow->reopen($accountOpeningRequest, $request->user(), $reason);
         });
     }

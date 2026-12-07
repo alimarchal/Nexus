@@ -20,7 +20,7 @@ class WorkflowTransition extends Model
         'decline' => 'Decline',
         'observe' => 'Send observations',
         'answer_up' => 'Send answers back',
-        'send_to_maker' => 'Send to maker for changes',
+        'send_to_maker' => 'Send to inputter for changes',
         'resubmit' => 'Resubmit',
         'send_to_compliance' => 'Send to Compliance',
         'clear' => 'Clear',

@@ -18,12 +18,12 @@ use Illuminate\Support\Facades\Notification;
 /**
  * Decides who hears about a workflow event (issue #287) and sends them an in-app notification:
  *
- *   a case moves to a stage          -> whoever must act there now: the holder it went back to, the maker for a
+ *   a case moves to a stage          -> whoever must act there now: the holder it went back to, the inputter for a
  *                                       stage where the form is edited, otherwise everyone who may work the stage
- *   a case leaves Compliance          -> also the desk officer who handled it
- *   completed or declined             -> the maker and the branch people who acted on it, with the reason
+ *   a case leaves Compliance          -> also the Regional Officer who handled it
+ *   completed or declined             -> the inputter and the branch people who acted on it, with the reason
  *   reassigned                        -> the new holder and the previous one
- *   core banking refused the hand-off -> the desk managers
+ *   core banking refused the hand-off -> the Operations Managers
  *   picked from a shared queue        -> nobody; the others' notifications for it are marked read
  *
  * Never the person who acted, never an inactive user, never someone who cannot open the form.
@@ -78,7 +78,7 @@ final class WorkflowNotifier
 
         $people = $this->nextActors($instance, $to);
 
-        // Compliance answers whoever sent the case; the desk officer who handled it hears about it too.
+        // Compliance answers whoever sent the case; the Regional Officer who handled it hears about it too.
         $from = $instance->version?->stage((string) $event->from_stage_key);
         if ($from !== null && $from->namedQueue() !== null) {
             $people = $people->merge($this->users([$this->lastActorAt($instance, 'region_desk')]));
@@ -105,7 +105,7 @@ final class WorkflowNotifier
     }
 
     /**
-     * The maker and every branch person who acted on the case (the branch checker): told when it is completed or
+     * The inputter and every branch person who acted on the case (the branch checker): told when it is completed or
      * declined.
      *
      * @return Collection<int, User>

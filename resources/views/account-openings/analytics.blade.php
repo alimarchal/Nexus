@@ -237,7 +237,7 @@
                 </div>
                 <div class="aa-card">
                     <h3>Stage time by {{ $data['offices_by'] }}</h3>
-                    <p class="aa-sub">Average hours with the maker, the checker and the region</p>
+                    <p class="aa-sub">Average hours with the inputter, the branch checker and the Regional Officer</p>
                     <div id="aa-stage-time" class="aa-chart" role="img" aria-label="Stage time by {{ $data['offices_by'] }}"></div>
                 </div>
             </div>
@@ -399,7 +399,7 @@
                 hbar('aa-stage-time', data.stage_time.labels, [
                     { name: 'Maker', data: data.stage_time.maker },
                     { name: 'Checker', data: data.stage_time.checker },
-                    { name: 'Operations desk', data: data.stage_time.region },
+                    { name: 'Regional Officer', data: data.stage_time.region },
                 ], [c[5], c[0], c[4]], true);
                 const returns = Object.entries(data.returns.by_stage);
                 draw('aa-returns', {

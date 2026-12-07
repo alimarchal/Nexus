@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A user's membership of a desk queue: "desk:region:<id>" for a region's Operations desk, "desk:compliance".
+ * A user's membership of a desk queue: "desk:region:<id>" for a region's Regional Officer, "desk:compliance".
  */
 class WorkflowQueueMember extends Model
 {

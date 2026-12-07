@@ -29,7 +29,7 @@
         <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-sm">
             <div><dt class="text-gray-500">Reference</dt><dd class="font-semibold">{{ $accountOpeningRequest->cbs_reference ?? '–' }}</dd></div>
             <div><dt class="text-gray-500">Attempts</dt><dd class="font-semibold">{{ $accountOpeningRequest->cbs_attempts }}</dd></div>
-            <div><dt class="text-gray-500">Last sent</dt><dd class="font-semibold">{{ $accountOpeningRequest->cbs_pushed_at?->format('d.m.Y H:i') ?? '–' }}</dd></div>
+            <div><dt class="text-gray-500">Last sent</dt><dd class="font-semibold">{{ $accountOpeningRequest->cbs_pushed_at?->format('d-m-Y H:i') ?? '–' }}</dd></div>
             <div><dt class="text-gray-500">Last error</dt><dd class="font-semibold text-red-700 break-words">{{ \Illuminate\Support\Str::limit($accountOpeningRequest->cbs_last_error ?? '–', 120) }}</dd></div>
         </dl>
 
@@ -58,7 +58,7 @@
                     <tbody>
                         @foreach ($accountOpeningRequest->cbsTransmissions as $transmission)
                             <tr class="border-b border-gray-100 align-top">
-                                <td class="py-2 pr-3 whitespace-nowrap">{{ $transmission->created_at?->format('d.m.Y H:i:s') }}</td>
+                                <td class="py-2 pr-3 whitespace-nowrap">{{ $transmission->created_at?->format('d-m-Y H:i:s') }}</td>
                                 <td class="py-2 pr-3 whitespace-nowrap">{{ $transmission->edition ? ucfirst($transmission->edition).' CBS' : '–' }}</td>
                                 <td class="py-2 pr-3">{{ $transmission->user?->name ?? 'Core banking' }}</td>
                                 <td class="py-2 pr-3"><span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $cbsTone[$transmission->status] ?? 'bg-gray-100' }}">{{ ucfirst($transmission->status) }}</span>

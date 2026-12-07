@@ -122,7 +122,7 @@ test('turnaround, stage time, funnel and return figures are worked out from the 
         ->and($data['kpis']['approval_rate'])->toBe(67)
         ->and($data['kpis']['return_rate'])->toBe(33)
         ->and(array_column($data['funnel'], 'value'))->toBe([4, 3, 3, 2])
-        ->and($data['returns']['by_stage'])->toBe(['Branch checker' => 0, 'Operations desk' => 1])
+        ->and($data['returns']['by_stage'])->toBe(['Branch checker' => 0, 'Regional Officer' => 1])
         ->and(array_sum($data['monthly']['requests']))->toBe(4)
         ->and($data['turnaround']['values'][array_search('2-3 days', $data['turnaround']['labels'], true)])->toBe(2);
 });

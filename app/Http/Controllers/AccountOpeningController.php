@@ -527,7 +527,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
      */
     private function submittedMessage(AccountOpeningRequest $accountOpeningRequest): string
     {
-        $message = 'Submitted to the branch checker. The form is locked until it is sent back to the maker.';
+        $message = 'Submitted to the branch checker. The form is locked until it is sent back to the inputter.';
         $stage = $this->workflow->instance($accountOpeningRequest)?->version?->stage('branch_check');
         $checkers = $stage === null ? 0 : app(ActorResolver::class)->eligibleUsers($stage, (int) $accountOpeningRequest->branch_id)->whereKeyNot(auth()->id())->count();
 
@@ -579,7 +579,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
 
         if ($stage !== null && ! $this->workflow->canEdit($accountOpeningRequest, auth()->user())) {
             return redirect()->route('account-openings.show', $accountOpeningRequest)
-                ->with('error', 'Only a branch maker of this branch can delete this draft.');
+                ->with('error', 'Only an inputter of this branch can delete this draft.');
         }
 
         $number = $accountOpeningRequest->request_number;

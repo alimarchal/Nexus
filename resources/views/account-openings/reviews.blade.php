@@ -40,11 +40,11 @@
                         @php($aof = $referral->accountOpeningRequest)
                         <tr class="border-b border-gray-100 align-top">
                             <td class="py-2 px-3 whitespace-nowrap">@if ($aof)<a class="ak-primary-link font-semibold" href="{{ route('account-openings.show', $aof) }}">{{ $aof->request_number }}</a><div class="text-xs text-gray-500">{{ $aof->account?->title_of_account }} · {{ $aof->branch?->code }}</div>@endif</td>
-                            <td class="py-2 px-3">{{ $referral->senderName() }}<div class="text-xs text-gray-500">{{ $referral->created_at?->format('d.m.Y H:i') }}</div></td>
+                            <td class="py-2 px-3">{{ $referral->senderName() }}<div class="text-xs text-gray-500">{{ $referral->created_at?->format('d-m-Y H:i') }}</div></td>
                             <td class="py-2 px-3">{{ $referral->recipientName() }}</td>
                             <td class="py-2 px-3 max-w-xs">{{ \Illuminate\Support\Str::limit($referral->purpose, 140) }}
                                 @if ($referral->priority !== 'normal')<span class="ak-status {{ $referral->priority === 'urgent' ? 'ak-status-red' : 'ak-status-amber' }} ms-1">{{ ucfirst($referral->priority) }}</span>@endif
-                                @if ($referral->due_at)<div class="text-xs {{ $referral->isOpen() && $referral->due_at->isPast() ? 'text-red-700 font-semibold' : 'text-gray-500' }}">Due {{ $referral->due_at->format('d.m.Y') }}</div>@endif</td>
+                                @if ($referral->due_at)<div class="text-xs {{ $referral->isOpen() && $referral->due_at->isPast() ? 'text-red-700 font-semibold' : 'text-gray-500' }}">Due {{ $referral->due_at->format('d-m-Y') }}</div>@endif</td>
                             <td class="py-2 px-3">{{ ucfirst((string) $referral->stage) }}</td>
                             <td class="py-2 px-3"><span class="ak-status {{ $referral->isOpen() ? 'ak-status-amber' : 'ak-status-slate' }}">{{ $referral->statusLabel() }}</span>
                                 @if ($referral->response)<div class="text-xs text-gray-600 mt-1">{{ \Illuminate\Support\Str::limit($referral->response, 100) }}</div>@endif</td>

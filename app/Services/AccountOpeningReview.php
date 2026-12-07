@@ -44,8 +44,8 @@ final class AccountOpeningReview
             return false;
         }
 
-        // Referral to another division is a desk tool: only at the Operations desk, Compliance or the desk manager,
-        // by whoever holds the case there, or by the desk manager.
+        // Referral to another division is a desk tool: only while the case is with the Regional Officer, Compliance or the Operations Manager,
+        // by whoever holds the case there, or by the Operations Manager.
         $instance = $this->workflow->instance($request);
         $stage = $instance?->stage;
 
@@ -87,7 +87,7 @@ final class AccountOpeningReview
             throw new AccountOpeningWorkflowException('Core banking has already opened this account; it can no longer be sent for review.');
         }
         if (! $request->hasOpenReferral() && ! $this->canRefer($request, $user)) {
-            throw new AccountOpeningWorkflowException('A request can be sent for review only at the Operations desk, Compliance or the desk manager, by the person working on it.');
+            throw new AccountOpeningWorkflowException('A request can be sent for review only while the case is with the Regional Officer, Compliance or the Operations Manager, by the person working on it.');
         }
 
         return DB::transaction(function () use ($request, $user, $data): AccountOpeningReferral {

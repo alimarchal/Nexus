@@ -84,6 +84,9 @@ async function part(page, selector, name) {
 }
 
 async function login(context, page, who) {
+    // Leave the page first: a request still in flight (the notification bell's first fetch) would otherwise set the
+    // previous user's session cookie again after it is cleared.
+    await page.goto('about:blank');
     await context.clearCookies();
     await page.goto(`${BASE}/login`);
     await page.fill('#email', who);

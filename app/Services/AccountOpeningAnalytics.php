@@ -29,7 +29,7 @@ class AccountOpeningAnalytics
         'submitted' => 'With branch checker',
         'under_review' => 'Under review (desk, Compliance, branch answers)',
         'approved' => 'Approved',
-        'rejected' => 'Returned to maker',
+        'rejected' => 'Returned to inputter',
         'declined' => 'Declined',
     ];
 
@@ -132,7 +132,7 @@ class AccountOpeningAnalytics
                 ['label' => 'Started', 'value' => $rows->count()],
                 ['label' => 'Submitted by maker', 'value' => $rows->filter(fn ($r) => $r->submitted_at !== null || $r->status !== 'draft')->count()],
                 ['label' => 'Verified by checker', 'value' => $rows->filter(fn ($r) => $r->verified_at !== null || $r->status === 'approved')->count()],
-                ['label' => 'Approved by desk manager', 'value' => $approved->count()],
+                ['label' => 'Approved by Operations Manager', 'value' => $approved->count()],
             ],
             'monthly' => $this->monthly($rows, $now),
             'weekday' => $this->weekdayHeatmap($rows),
@@ -141,7 +141,7 @@ class AccountOpeningAnalytics
             'returns' => [
                 'by_stage' => [
                     'Branch checker' => $rows->whereIn('returned_stage', ['checker', 'branch_check', 'branch_observation'])->count(),
-                    'Operations desk' => $rows->whereIn('returned_stage', ['region', 'desk_review', 'compliance_review', 'manager_confirm'])->count(),
+                    'Regional Officer' => $rows->whereIn('returned_stage', ['region', 'desk_review', 'compliance_review', 'manager_confirm'])->count(),
                 ],
                 'by_count' => $rows->where('return_count', '>', 0)->groupBy(fn ($r) => $r->return_count >= 3 ? '3+ times' : $r->return_count.($r->return_count === 1 ? ' time' : ' times'))
                     ->map->count()->sortKeys()->all(),

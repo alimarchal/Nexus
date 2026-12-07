@@ -231,14 +231,14 @@ final class WorkflowEngine
         });
     }
 
-    /** The desk manager moves a queued case to another eligible member, or back to the open queue ($to null). */
+    /** The Operations Manager moves a queued case to another eligible member, or back to the open queue ($to null). */
     public function reassign(WorkflowInstance $instance, User $by, ?User $to, string $reason): void
     {
         DB::transaction(function () use ($instance, $by, $to, $reason): void {
             $locked = $this->lock($instance);
             $stage = $locked->stage;
             if (! $by->can($this->adapter($locked)->managerPermission())) {
-                throw new WorkflowException('Only the desk manager can reassign cases.');
+                throw new WorkflowException('Only the Operations Manager can reassign cases.');
             }
 
             if (! $locked->isActive() || ! $stage?->needsPick()) {
