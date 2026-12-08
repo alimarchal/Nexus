@@ -43,6 +43,7 @@ use App\Services\AccountOpeningWorkflow;
 use App\Services\Workflow\ActorResolver;
 use App\Services\Workflow\ObservationService;
 use App\Support\AccountOpeningFiles;
+use App\Support\AccountOpeningForms;
 use App\Support\AccountOpeningSteps;
 use App\Support\PaperForm\PaperFormSchema;
 use Illuminate\Http\JsonResponse;
@@ -209,12 +210,21 @@ class AccountOpeningController extends Controller implements HasMiddleware
         ];
     }
 
-    public function create(Request $request): View
+    public function create(Request $request): View|RedirectResponse
     {
+        $edition = $request->query('edition') === AccountOpeningRequest::EDITION_OLD ? AccountOpeningRequest::EDITION_OLD : AccountOpeningRequest::EDITION_NEW;
+
+        if (! AccountOpeningForms::isEnabled($edition)) {
+            $other = AccountOpeningForms::enabled()[0] ?? null;
+
+            return $other === null
+                ? to_route('account-openings.index')->with('error', 'Starting a new account opening is switched off in Settings > Account opening forms.')
+                : to_route('account-openings.create', $other === AccountOpeningRequest::EDITION_OLD ? ['edition' => 'old'] : [])
+                    ->with('error', 'The '.AccountOpeningForms::nameInSentence($edition).' is switched off. Use the '.AccountOpeningForms::nameInSentence($other).'.');
+        }
+
         return view('account-openings.create', [
-            'formEdition' => $request->query('edition') === AccountOpeningRequest::EDITION_OLD
-                ? AccountOpeningRequest::EDITION_OLD
-                : AccountOpeningRequest::EDITION_NEW,
+            'formEdition' => $edition,
             'branches' => Branch::orderBy('name')
                 ->when(AccountOpeningRequest::branchIdsStartableBy(auth()->user()) !== null, fn ($query) => $query->whereIn('id', AccountOpeningRequest::branchIdsStartableBy(auth()->user())))
                 ->get(),

@@ -41,12 +41,23 @@ class AccountOpeningPaperForm extends Model
     }
 
     /**
-     * Every field of the form in one array, the Key/Secret Word included.
+     * Every field of the form in one array, the Key/Secret Word included. The branch code and name are always those
+     * of the branch the request was started for (issue #293), whatever was saved before they became read-only.
      *
      * @return array<string, mixed>
      */
     public function values(): array
     {
-        return ($this->data ?? []) + ['key_word' => $this->key_word];
+        return array_merge($this->data ?? [], $this->branchValues()) + ['key_word' => $this->key_word];
+    }
+
+    /**
+     * @return array{branch_code?: string|null, branch_name?: string|null}
+     */
+    public function branchValues(): array
+    {
+        $branch = $this->accountOpeningRequest?->branch;
+
+        return $branch === null ? [] : ['branch_code' => $branch->code, 'branch_name' => $branch->name];
     }
 }

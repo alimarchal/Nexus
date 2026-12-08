@@ -311,7 +311,9 @@
                             <b>No account opening requests yet</b>
                             <span>Requests for {{ $accountOpenings['label'] }} will show here with monthly, status and product charts.</span>
                             @can('make account openings')
-                                <a href="{{ route('account-openings.create') }}" class="ak-btn ak-btn-primary mt-2">＋ Start the first request</a>
+                                @if (\App\Support\AccountOpeningForms::enabled() !== [])
+                                    <a href="{{ route('account-openings.create', \App\Support\AccountOpeningForms::isEnabled('new') ? [] : ['edition' => 'old']) }}" class="ak-btn ak-btn-primary mt-2">＋ Start the first request</a>
+                                @endif
                             @endcan
                         </div>
                     </div>

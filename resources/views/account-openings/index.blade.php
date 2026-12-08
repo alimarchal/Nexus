@@ -80,14 +80,29 @@
                 <a href="{{ route('product.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back</a>
                 <button type="button" class="ak-btn ak-btn-outline" onclick="window.print()">Print</button>
                 @can('make account openings')
-                    <a href="{{ route('account-openings.create') }}" class="ak-btn ak-btn-primary"><span aria-hidden="true">＋</span> New account opening</a>
-                    <a href="{{ route('account-openings.create', ['edition' => 'old']) }}" class="ak-btn ak-btn-primary"><span aria-hidden="true">＋</span> Old account opening</a>
+                    {{-- Only the forms switched on in Settings > Account opening forms can be started. --}}
+                    @if (\App\Support\AccountOpeningForms::isEnabled('new'))
+                        <a href="{{ route('account-openings.create') }}" class="ak-btn ak-btn-primary"><span aria-hidden="true">＋</span> New account opening</a>
+                    @endif
+                    @if (\App\Support\AccountOpeningForms::isEnabled('old'))
+                        <a href="{{ route('account-openings.create', ['edition' => 'old']) }}" class="ak-btn ak-btn-primary"><span aria-hidden="true">＋</span> Old account opening</a>
+                    @endif
                 @endcan
             </div>
         </div>
     </x-slot>
 
     <x-help.window :guide="($filters['form_edition'] ?? '') === 'old' ? 'account-opening-old' : 'account-opening-new'" :topic="'list'" />
+
+    @can('make account openings')
+        @if (\App\Support\AccountOpeningForms::enabled() === [])
+            <div class="mx-auto mt-4 max-w-7xl px-4 sm:px-6 lg:px-8" data-forms-off>
+                <div class="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900" role="status">
+                    Starting a new account opening is switched off: both the new and the old form are off in Settings &rsaquo; Account opening forms. Requests already started can still be worked on.
+                </div>
+            </div>
+        @endif
+    @endcan
 
     @include('settings.partials.ui-style')
     <style>
@@ -409,7 +424,10 @@
                     @else
                         <h2>No account opening requests yet</h2>
                         <p>Start the first one and the wizard will take you through every section.</p>
-                        @can('make account openings') <a href="{{ route('account-openings.create') }}" class="ak-btn ak-btn-primary">＋ New account opening</a> <a href="{{ route('account-openings.create', ['edition' => 'old']) }}" class="ak-btn ak-btn-primary">＋ Old account opening</a> @endcan
+                        @can('make account openings')
+                            @if (\App\Support\AccountOpeningForms::isEnabled('new')) <a href="{{ route('account-openings.create') }}" class="ak-btn ak-btn-primary">＋ New account opening</a> @endif
+                            @if (\App\Support\AccountOpeningForms::isEnabled('old')) <a href="{{ route('account-openings.create', ['edition' => 'old']) }}" class="ak-btn ak-btn-primary">＋ Old account opening</a> @endif
+                        @endcan
                     @endif
                 </div>
             @endif

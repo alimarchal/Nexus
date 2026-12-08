@@ -42,10 +42,12 @@ class PaperAccountOpeningController extends Controller implements HasMiddleware
 
         return view('account-openings.paper.edit', [
             'accountOpeningRequest' => $accountOpeningRequest,
-            'values' => old('data', ($accountOpeningRequest->paperForm?->values() ?? []) + [
+            'values' => array_merge(old('data', ($accountOpeningRequest->paperForm?->values() ?? []) + [
+                'form_date' => $accountOpeningRequest->request_date?->toDateString(),
+            ]), [
+                // Never what was typed: the branch of the request (issue #293).
                 'branch_code' => $accountOpeningRequest->branch?->code,
                 'branch_name' => $accountOpeningRequest->branch?->name,
-                'form_date' => $accountOpeningRequest->request_date?->toDateString(),
             ]),
         ]);
     }
@@ -58,7 +60,11 @@ class PaperAccountOpeningController extends Controller implements HasMiddleware
             return $blocked;
         }
 
-        $clean = PaperFormSchema::clean((array) $request->input('data', []));
+        $clean = array_merge(PaperFormSchema::clean((array) $request->input('data', [])), [
+            // The branch code and name cannot be typed over: they are the branch the request was started for (issue #293).
+            'branch_code' => $accountOpeningRequest->branch?->code,
+            'branch_name' => $accountOpeningRequest->branch?->name,
+        ]);
         $keyWord = $clean['key_word'] ?? null;
         unset($clean['key_word']);
 

@@ -49,8 +49,9 @@ final class PaperFormSections
         return [
             'key' => 'header', 'number' => 1, 'title' => 'Account Header',
             'fields' => [
-                ['name' => 'branch_code', 'type' => 'text', 'label' => 'Branch Code', 'max' => 20],
-                ['name' => 'branch_name', 'type' => 'text', 'label' => 'Branch Name'],
+                // Read-only: taken from the branch chosen when the request was started (issue #293).
+                ['name' => 'branch_code', 'type' => 'text', 'label' => 'Branch Code', 'max' => 20, 'readonly' => true],
+                ['name' => 'branch_name', 'type' => 'text', 'label' => 'Branch Name', 'readonly' => true],
                 ['name' => 'account_no', 'type' => 'text', 'label' => 'Account No', 'max' => 40],
                 ['name' => 'relationship_id', 'type' => 'text', 'label' => 'Relationship ID', 'max' => 40],
                 ['name' => 'form_date', 'type' => 'date', 'label' => 'Date'],
@@ -66,15 +67,18 @@ final class PaperFormSections
         return [
             'key' => 'currency_type', 'number' => 2, 'title' => 'Currency and Type of Account',
             'fields' => [
-                ['name' => 'pkr_account_types', 'type' => 'checks', 'label' => 'Pak Rupee A/c', 'other' => 'other', 'options' => [
+                // One account per form, so one account type in all: a Pak Rupee type or a Foreign Currency type (issue #294).
+                ['name' => 'pkr_account_types', 'type' => 'checks', 'label' => 'Pak Rupee A/c', 'other' => 'other', 'single' => 'account_type', 'options' => [
                     'current' => 'Current A/c', 'pls_saving' => 'PLS Saving A/c', 'sd' => 'SD A/c', 'bmba' => 'BMBA A/c', 'other' => 'Other (specify)',
                 ]],
-                ['name' => 'fcy_account_types', 'type' => 'checks', 'label' => 'Foreign Currency A/c', 'other' => 'other', 'options' => [
+                ['name' => 'fcy_account_types', 'type' => 'checks', 'label' => 'Foreign Currency A/c', 'other' => 'other', 'single' => 'account_type', 'options' => [
                     'current' => 'Current A/c', 'saving' => 'Saving A/c', 'term' => 'Term A/c', 'bmba' => 'BMBA A/c', 'other' => 'Other (specify)',
                 ]],
-                ['name' => 'currency', 'type' => 'radio', 'label' => 'Currency', 'other' => 'other', 'options' => [
-                    'usd' => 'US Dollar', 'gbp' => 'GBP', 'jpy' => 'JPY', 'eur' => 'Euro', 'other' => 'Other (specify)',
-                ]],
+                // The currency of a Foreign Currency account; a Pak Rupee account has none.
+                ['name' => 'currency', 'type' => 'radio', 'label' => 'Currency', 'other' => 'other', 'required' => true,
+                    'show' => ['fcy_account_types' => ['current', 'saving', 'term', 'bmba', 'other']], 'options' => [
+                        'usd' => 'US Dollar', 'gbp' => 'GBP', 'jpy' => 'JPY', 'eur' => 'Euro', 'other' => 'Other (specify)',
+                    ]],
             ],
         ];
     }

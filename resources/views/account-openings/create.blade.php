@@ -88,7 +88,7 @@
 
                             <div>
                                 <label for="request_date" class="{{ $ui::LABEL }}">Date <span class="text-red-600">*</span></label>
-                                <input id="request_date" name="request_date" type="date" required x-model="requestDate" class="{{ $ui::CONTROL }}">
+                                <input id="request_date" name="request_date" type="date" required max="{{ now()->toDateString() }}" x-model="requestDate" class="{{ $ui::CONTROL }}">
                                 <x-input-error for="request_date" class="mt-1" />
                             </div>
 

@@ -298,9 +298,8 @@ test('a complete individual form saves and then submits for approval', function 
     $request = startOldForm($this);
 
     saveOldForm($this, $request, completeIndividual([
-        'branch_code' => '0101', 'account_no' => '77-1', 'relationship_id' => 'R-9',
-        'pkr_account_types' => ['pls_saving', 'other'], 'pkr_account_types_other' => 'Roshan',
-        'fcy_account_types' => ['term'], 'currency' => 'jpy',
+        'account_no' => '77-1', 'relationship_id' => 'R-9',
+        'fcy_account_types' => ['other'], 'fcy_account_types_other' => 'Roshan', 'currency' => 'jpy',
         'email' => 'ali@example.com', 'mobile' => '0300-1234567', 'a1_dob' => '1990-05-01', 'a1_id_type' => 'cnic', 'a1_id_number' => '82101-1111111-1',
         'nok_name' => 'Sara Raza', 'nok_relationship' => 'Wife',
         'card_type' => 'gold', 'name_on_card' => 'ALI RAZA', 'zakat_deduction' => 'yes',
@@ -316,7 +315,7 @@ test('a complete individual form saves and then submits for approval', function 
     $data = $request->fresh()->paperForm->data;
 
     expect($data)->toMatchArray([
-        'currency' => 'jpy', 'fcy_account_types' => ['term'], 'pkr_account_types_other' => 'Roshan', 'signing_authority_other' => 'Wife on death',
+        'currency' => 'jpy', 'fcy_account_types' => ['other'], 'fcy_account_types_other' => 'Roshan', 'signing_authority_other' => 'Wife on death',
         'kyc_transaction_mode_other' => 'Hawala', 'docs_individual' => ['d1', 'd2'], 'terms_accepted' => true,
     ])->and($data['signatories'][0])->toMatchArray(['name' => 'Ali Raza', 'signed' => true, 'stamped' => false]);
 
@@ -407,7 +406,7 @@ test('the Type of ATM/Debit Card field is always shown in the BAJK Wallet sectio
 test('field formats are validated', function () {
     $request = startOldForm($this);
 
-    saveOldForm($this, $request, completeIndividual(['email' => 'not-an-email', 'a1_dob' => now()->addDay()->toDateString(), 'card_type' => 'platinum', 'currency' => 'yen']))
+    saveOldForm($this, $request, completeIndividual(['email' => 'not-an-email', 'a1_dob' => now()->addDay()->toDateString(), 'card_type' => 'platinum', 'fcy_account_types' => ['saving'], 'currency' => 'yen']))
         ->assertSessionHasErrors(['data.email', 'data.a1_dob', 'data.card_type', 'data.currency']);
 });
 
@@ -844,4 +843,74 @@ test('each box only takes its own kind of data: CNIC, phone, NTN, post code and 
         ->assertSessionHasNoErrors();
 
     expect($request->fresh()->paperForm->data)->toMatchArray(['nok_cnic' => '82101-1234567-1', 'a1_id_number' => 'AB1234567']);
+});
+
+test('no date on the old form may be in the future, today is accepted (issue #292)', function () {
+    $request = startOldForm($this);
+    $tomorrow = now()->addDay()->toDateString();
+
+    saveOldForm($this, $request, ['account_nature' => 'business', 'business_kind' => 'partnership', 'form_date' => $tomorrow, 'commencement_date' => $tomorrow])
+        ->assertSessionHasErrors(['data.form_date', 'data.commencement_date']);
+
+    saveOldForm($this, $request, ['account_nature' => 'business', 'business_kind' => 'partnership', 'form_date' => now()->toDateString(), 'commencement_date' => now()->toDateString()])
+        ->assertSessionHasNoErrors();
+});
+
+test('an old request cannot be started with a future date (issue #292)', function () {
+    $this->actingAs($this->admin)->post(route('account-openings.store'), [
+        'form_edition' => 'old',
+        'branch_id' => $this->branch->id,
+        'request_date' => now()->addDay()->toDateString(),
+    ])->assertSessionHasErrors('request_date');
+
+    expect(AccountOpeningRequest::count())->toBe(0);
+});
+
+test('the date boxes of the old form do not offer a future date', function () {
+    $request = startOldForm($this);
+
+    $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))
+        ->assertSee('id="paper_form_date" type="date" name="data[form_date]" max="'.now()->toDateString().'"', false)
+        ->assertSee('id="paper_commencement_date" type="date" name="data[commencement_date]" max="'.now()->toDateString().'"', false);
+});
+
+test('the branch code and name come from the branch of the request and cannot be changed (issue #293)', function () {
+    $request = startOldForm($this);
+
+    saveOldForm($this, $request, ['account_nature' => 'individual', 'branch_code' => '9999', 'branch_name' => 'Somewhere else'])
+        ->assertSessionHasNoErrors();
+
+    expect($request->fresh()->paperForm->data)->toMatchArray(['branch_code' => $this->branch->code, 'branch_name' => $this->branch->name]);
+
+    $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))
+        ->assertSee('id="paper_branch_code" name="data[branch_code]" type="text" value="'.$this->branch->code.'" readonly', false)
+        ->assertSee('id="paper_branch_name" name="data[branch_name]" type="text" value="'.e($this->branch->name).'" readonly', false);
+});
+
+test('only one account type can be chosen, Pak Rupee or Foreign Currency (issue #294)', function () {
+    $request = startOldForm($this);
+
+    saveOldForm($this, $request, ['account_nature' => 'individual', 'pkr_account_types' => ['current', 'pls_saving']])
+        ->assertSessionHasErrors('data.pkr_account_types');
+    saveOldForm($this, $request, ['account_nature' => 'individual', 'pkr_account_types' => ['current'], 'fcy_account_types' => ['saving'], 'currency' => 'usd'])
+        ->assertSessionHasErrors('data.fcy_account_types');
+
+    saveOldForm($this, $request, ['account_nature' => 'individual', 'fcy_account_types' => ['saving'], 'currency' => 'usd'])->assertSessionHasNoErrors();
+    expect($request->fresh()->paperForm->data)->toMatchArray(['pkr_account_types' => [], 'fcy_account_types' => ['saving'], 'currency' => 'usd']);
+});
+
+test('the currency belongs to a foreign currency account and is dropped for a Pak Rupee account (issue #294)', function () {
+    $request = startOldForm($this);
+
+    saveOldForm($this, $request, ['account_nature' => 'individual', 'pkr_account_types' => ['current'], 'currency' => 'usd'])->assertSessionHasNoErrors();
+
+    expect($request->fresh()->paperForm->data)->toMatchArray(['pkr_account_types' => ['current']])->not->toHaveKey('currency');
+});
+
+test('the account type boxes tick one at a time on the screen (issue #294)', function () {
+    $request = startOldForm($this);
+
+    $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))
+        ->assertSee('data-single-choice="account_type"', false)
+        ->assertSee('Tick one account type only', false);
 });

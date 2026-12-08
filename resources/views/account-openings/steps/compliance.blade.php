@@ -238,7 +238,7 @@
 
             <div class="mt-3 md:w-1/3">
                 <x-label value="Self-certification date" />
-                <x-input name="self_certification_date" type="date" class="mt-1 block w-full"
+                <x-input name="self_certification_date" type="date" max="{{ now()->toDateString() }}" class="mt-1 block w-full"
                     x-bind:disabled="!other" x-bind:class="!other && '{{ $fieldOff }}'"
                     :value="old('self_certification_date', $fatca?->self_certification_date?->toDateString())" />
             </div>

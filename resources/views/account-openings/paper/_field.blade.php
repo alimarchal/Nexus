@@ -33,7 +33,11 @@
 
         @switch($field['type'])
             @case('text')
-                @if ($byAnswer)
+                @if ($field['readonly'] ?? false)
+                    <input id="{{ $id }}" name="data[{{ $name }}]" type="text" value="{{ $current }}" readonly aria-readonly="true" tabindex="-1"
+                        class="mt-1 block w-full cursor-not-allowed rounded-md border-gray-200 bg-gray-100 text-gray-700 shadow-sm" aria-describedby="{{ $id }}_hint">
+                    <p id="{{ $id }}_hint" class="mt-1 text-xs text-gray-500">Taken from the branch chosen when the request was started. It cannot be changed here.</p>
+                @elseif ($byAnswer)
                     {{-- The identification number follows the identification type: CNIC, passport or registration card. --}}
                     @php($specs = collect($byAnswer['map'])->map(fn ($f) => ['mask' => $f] + \Illuminate\Support\Arr::only($formats[$f], ['pattern', 'inputmode', 'max', 'placeholder']))->all())
                     <input id="{{ $id }}" name="data[{{ $name }}]" type="text" autocomplete="off" value="{{ $current }}" class="{{ $control }} border-gray-300 focus:border-indigo-500 focus:ring-indigo-500"
@@ -64,7 +68,7 @@
                 @break
 
             @case('date')
-                <input id="{{ $id }}" type="date" name="data[{{ $name }}]" value="{{ $current }}" class="{{ $control }}" x-model="d.{{ $name }}">
+                <input id="{{ $id }}" type="date" name="data[{{ $name }}]" max="{{ \App\Support\PaperForm\PaperFormSchema::latestDate($field) }}" value="{{ $current }}" class="{{ $control }}" x-model="d.{{ $name }}">
                 @break
 
             @case('number')
@@ -92,14 +96,23 @@
                 @break
 
             @case('checks')
-                <div @class(['mt-1 flex flex-wrap gap-x-6 gap-y-2', $group])>
+                @php($single = isset($field['single']) ? \App\Support\PaperForm\PaperFormSchema::singleChoiceFields($field['single']) : null)
+                <div @class(['mt-1 flex flex-wrap gap-x-6 gap-y-2', $group]) @if ($single) data-single-choice="{{ $field['single'] }}" @endif>
                     @foreach ($field['options'] as $value => $label)
                         <label class="inline-flex items-center text-sm">
-                            <input type="checkbox" name="data[{{ $name }}][]" value="{{ $value }}" @checked(in_array((string) $value, array_map('strval', (array) $current), true)) x-model="d.{{ $name }}" class="rounded border-gray-300">
+                            <input type="checkbox" name="data[{{ $name }}][]" value="{{ $value }}" @checked(in_array((string) $value, array_map('strval', (array) $current), true)) x-model="d.{{ $name }}"
+                                @if ($single)
+                                    {{-- One account type in all: ticking one clears every other tick in the group (issue #294). --}}
+                                    x-on:change="if ($event.target.checked) { @foreach ($single as $member) d.{{ $member }} = []; @endforeach d.{{ $name }} = [@js((string) $value)]; }"
+                                @endif
+                                @class(['border-gray-300', 'rounded-full' => $single, 'rounded' => ! $single])>
                             <span class="ml-2">{{ $label }}</span>
                         </label>
                     @endforeach
                 </div>
+                @if ($single)
+                    <p class="mt-1 text-xs text-gray-500">Tick one account type only: a Pak Rupee account or a Foreign Currency account.</p>
+                @endif
                 @break
 
             @case('repeater')
