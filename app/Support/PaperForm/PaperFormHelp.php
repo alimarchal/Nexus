@@ -5,36 +5,36 @@ declare(strict_types=1);
 namespace App\Support\PaperForm;
 
 /**
- * Short Urdu help for each section of the old paper form, shown in the small "?" window next to the section title,
+ * Short help for each section of the old paper form, shown in the small "?" window next to the section title,
  * and the one-line hint under a box that has a format (CNIC, phone …).
  */
 final class PaperFormHelp
 {
     /** @var array<string, string> */
     public const SECTIONS = [
-        'header' => 'برانچ کوڈ اور برانچ کا نام وہی ہیں جو درخواست شروع کرتے وقت چنی گئی برانچ کے ہیں؛ یہ یہاں بدلے نہیں جا سکتے۔ اکاؤنٹ نمبر اور ریلیشن شپ آئی ڈی کاغذی فارم کے اوپر والے خانوں سے لکھیں؛ اکاؤنٹ نمبر میں ہندسے، حروف، - اور / آ سکتے ہیں۔ تاریخ آج کی یا اس سے پہلے کی ہو، آنے والی نہیں۔',
-        'currency_type' => 'ایک فارم پر ایک ہی اکاؤنٹ کھلتا ہے، اس لیے اکاؤنٹ کی صرف ایک قسم چنیں: یا تو روپیہ اکاؤنٹ کی کوئی قسم یا فارن کرنسی اکاؤنٹ کی۔ فارن کرنسی اکاؤنٹ ہو تو اس کی کرنسی بھی چنیں۔',
-        'nature' => 'اکاؤنٹ انفرادی (سنگل / جوائنٹ) ہے یا کاروباری۔ اسی جواب سے آگے کے سیکشن بدلتے ہیں؛ اسے بدلیں تو پرانے جواب والے خانے چھپ جاتے ہیں اور محفوظ نہیں ہوتے۔',
-        'particulars' => 'اکاؤنٹ کا عنوان شناختی کارڈ کے نام کے مطابق۔ موبائل نمبر موبائل بینکنگ کے لیے ضروری ہے: صرف ہندسے، شروع میں + اور درمیان میں - یا خالی جگہ۔',
-        'personal' => 'ہر درخواست گزار کی ذاتی معلومات۔ شناخت میں CNIC چنیں تو نمبر 13 ہندسوں کا ہو گا اور ڈیش خود لگ جائیں گے (12345-1234567-1)؛ پاسپورٹ 6 سے 15 حروف اور ہندسے۔ تاریخ پیدائش آج سے پہلے کی ہو۔',
-        'next_of_kin' => 'قریبی رشتہ دار کا نام، رشتہ، CNIC (13 ہندسے) اور فون نمبر۔',
-        'business' => 'کاروبار کا نام، نوعیت، پتے، دفتر کی ای میل اور فیکس، NTN (1234567-8) اور اکیلے مالک کی صورت میں CNIC۔ رابطہ افراد کے فون نمبر صرف ہندسے۔',
-        'bajk_relationships' => 'BAJK میں پہلے سے موجود اکاؤنٹ، قرض یا کارڈ: برانچ کوڈ (ہندسے) اور نمبر۔',
-        'other_banks' => 'دوسرے بینکوں میں تعلقات (زیادہ سے زیادہ دو)۔',
-        'wallet' => 'BAJK والیٹ کی درخواست اور اس کی تفصیل۔',
-        'zakat' => 'زکوٰۃ کٹوتی یا استثنیٰ؛ استثنیٰ ہو تو وجہ اور حلف نامہ۔',
-        'products' => 'دیگر بینک مصنوعات: ڈیبٹ کارڈ (کارڈ پر نام زیادہ سے زیادہ 19 حروف)، ایس ایم ایس، انٹرنیٹ بینکنگ وغیرہ۔',
-        'operating' => 'اکاؤنٹ کون چلائے گا: اکیلا، مشترکہ یا کوئی بھی ایک۔',
-        'special_instructions' => 'خصوصی ہدایات جو کاغذ پر لکھی ہوں۔',
-        'introducer' => 'تعارف کنندہ کا نام، CNIC، فون، بینک / برانچ اور اکاؤنٹ نمبر۔',
-        'terms' => 'شرائط و ضوابط پڑھ کر قبول کریں؛ جمع کرانے سے پہلے لازمی ہے۔',
-        'signatures' => 'دستخط کرنے والے درخواست گزار اور کیا دستخط اور مہر لے لی گئی۔ دستخط کی تصویر نیچے اپ لوڈ میں لگائیں۔',
-        'bank_use' => 'صرف بینک کے استعمال کے لیے۔',
-        'kyc_individual' => 'KYC: کسٹمر کی قسم، آمدنی کا ذریعہ، متوقع لین دین اور حتمی فائدہ اٹھانے والا۔',
-        'kyc_business' => 'KYC: کاروبار کی قسم، گروپ کمپنیاں، علاقہ اور حتمی فائدہ اٹھانے والا۔',
-        'recommendation' => 'سیلز سٹاف / ریلیشن شپ منیجر کا نام اور ایمپلائی نمبر (حروف، ہندسے، - اور /)۔',
-        'authorization' => 'منظوری دینے والے اور چیکر کے نام اور ایمپلائی / P.A نمبر۔',
-        'documents' => 'کون سے کاغذات لیے گئے؛ سکین صفحات نیچے اپ لوڈ میں لگائیں۔',
+        'header' => 'The branch code and branch name come from the branch chosen when the request was started and cannot be changed here. Copy the account number and relationship ID from the top of the paper form. The date is today or an earlier date.',
+        'currency_type' => 'One form opens one account, so choose one account type only: either a Pak Rupee account or a Foreign Currency account. For a Foreign Currency account, also choose its currency.',
+        'nature' => 'Whether the account is for an individual (single or joint) or a business. The sections that follow change with this answer; boxes that no longer apply are cleared and not saved.',
+        'particulars' => 'The account title as the name on the CNIC, the key word, the mailing and permanent addresses and the contact numbers. The mobile number is needed for Mobile Banking.',
+        'personal' => 'The personal details of each applicant. The identification type decides the format of the number: a CNIC has 13 digits and the dashes are added for you; a passport has 6 to 15 letters and digits.',
+        'next_of_kin' => 'The name, relationship, CNIC and telephone number of the next of kin.',
+        'business' => 'The business name and nature, the office and registered addresses, the office e-mail and fax, the NTN, and the owner\'s CNIC for a sole proprietorship.',
+        'bajk_relationships' => 'Accounts, loans or cards the business already has with BAJK: the branch code and the number.',
+        'other_banks' => 'Relationships with other banks, up to two.',
+        'wallet' => 'The ATM/Debit card requested with the account and the name to print on it.',
+        'zakat' => 'Whether Zakat is deducted. An exemption needs the CZ-50 declaration.',
+        'products' => 'Other BAJK products the customer is interested in.',
+        'operating' => 'Who operates the account: singly, jointly, or either or survivor.',
+        'special_instructions' => 'Any special instruction written on the paper form.',
+        'introducer' => 'The introducer\'s name, CNIC, telephone, bank and branch, and account number.',
+        'terms' => 'The customer reads and accepts the Terms & Conditions. This is needed before the form can be submitted.',
+        'signatures' => 'The applicants who sign, and whether their signature and stamp were taken. Upload the signature images below the form.',
+        'bank_use' => 'For bank use only.',
+        'kyc_individual' => 'KYC: the type of customer, source of funds, usual mode of transaction, purpose and ultimate beneficiary.',
+        'kyc_business' => 'KYC: the type of customer, the group companies, the area of activity and the ultimate beneficiary.',
+        'recommendation' => 'The sales staff or relationship manager who recommends the account: name and employee number.',
+        'authorization' => 'The names and employee or P.A numbers of the authorizing officer and the checker.',
+        'documents' => 'The documents obtained from the customer. Upload their scanned pages below the form.',
     ];
 
     /** @var array<string, string> */
