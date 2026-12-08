@@ -21,7 +21,7 @@
 
             <div>
                 <x-label for="opening_date" value="Date" />
-                <x-input id="opening_date" name="opening_date" type="date" class="mt-1 block w-full"
+                <x-input id="opening_date" name="opening_date" type="date" max="{{ now()->toDateString() }}" class="mt-1 block w-full"
                     :value="old('opening_date', $account?->opening_date?->toDateString() ?? now()->toDateString())" required />
             </div>
 

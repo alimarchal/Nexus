@@ -68,6 +68,8 @@ class UpdatePaperAccountOpeningRequest extends FormRequest
         return [
             'data.*.in' => ':attribute: the selected option is not valid.',
             'data.*.*.in' => ':attribute: the selected option is not valid.',
+            'data.*.before_or_equal' => ':attribute cannot be a future date.',
+            'data.*.before' => ':attribute must be a date before today.',
         ];
     }
 }

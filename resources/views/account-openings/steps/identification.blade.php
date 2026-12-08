@@ -91,7 +91,7 @@
 
                     <div>
                         <x-label value="Issued Date" />
-                        <x-input name="identifications[{{ $index }}][issue_date]" type="date" class="mt-1 block w-full"
+                        <x-input name="identifications[{{ $index }}][issue_date]" type="date" max="{{ now()->toDateString() }}" class="mt-1 block w-full"
                             :value="$row['issue_date'] ?? null" />
                     </div>
 
@@ -160,7 +160,7 @@
                     </div>
                     <div>
                         <x-label value="Issued Date" />
-                        <x-input name="identifications[{{ $extra }}][issue_date]" type="date" class="mt-1 block w-full" />
+                        <x-input name="identifications[{{ $extra }}][issue_date]" type="date" max="{{ now()->toDateString() }}" class="mt-1 block w-full" />
                     </div>
                     <div>
                         <x-label value="Expiry Date" />
@@ -318,7 +318,7 @@
                 </div>
                 <div>
                     <x-label value="CZ-50 Declaration Submitted On" />
-                    <x-input name="cz50_submitted_on" type="date" class="mt-1 block w-full"
+                    <x-input name="cz50_submitted_on" type="date" max="{{ now()->toDateString() }}" class="mt-1 block w-full"
                         :value="old('cz50_submitted_on', $customer->cz50_submitted_on?->toDateString())" />
                 </div>
             </div>

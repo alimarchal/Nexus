@@ -6,9 +6,11 @@ namespace App\Http\Requests;
 
 use App\Models\AccountOpeningRequest;
 use App\Models\CustomerCategory;
+use App\Support\AccountOpeningForms;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * Starts a new Account Opening Form: picks the branch, the printed form
@@ -31,7 +33,7 @@ class StoreAccountOpeningRequest extends FormRequest
             return [
                 'form_edition' => ['required', Rule::in([AccountOpeningRequest::EDITION_OLD])],
                 'branch_id' => $this->branchRules(),
-                'request_date' => ['required', 'date'],
+                'request_date' => ['required', 'date', 'before_or_equal:today'],
             ];
         }
 
@@ -47,8 +49,22 @@ class StoreAccountOpeningRequest extends FormRequest
                 Rule::requiredIf(fn (): bool => $this->input('aof_form_type') === AccountOpeningRequest::FORM_ENTITY),
                 'nullable', 'string', 'max:10', 'regex:/^[A-Za-z0-9.\-]+$/',
             ],
-            'request_date' => ['required', 'date'],
+            'request_date' => ['required', 'date', 'before_or_equal:today'],
         ];
+    }
+
+    /**
+     * A form switched off in Settings > Account opening forms cannot be started.
+     */
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $edition = $this->input('form_edition') ?: AccountOpeningRequest::EDITION_NEW;
+
+            if (in_array($edition, AccountOpeningForms::EDITIONS, true) && ! AccountOpeningForms::isEnabled($edition)) {
+                $validator->errors()->add('form_edition', 'The '.AccountOpeningForms::nameInSentence($edition).' is switched off, so a new request cannot be started on it.');
+            }
+        });
     }
 
     /**
@@ -91,6 +107,7 @@ class StoreAccountOpeningRequest extends FormRequest
         return [
             'economic_sector_code.required' => 'Please enter the Economic Sector Code for a Government / organisation account.',
             'economic_sector_code.regex' => 'The Economic Sector Code may contain only letters, numbers, dots and dashes.',
+            'request_date.before_or_equal' => 'The date cannot be in the future.',
         ];
     }
 

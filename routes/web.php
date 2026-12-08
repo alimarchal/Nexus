@@ -5,6 +5,7 @@ use App\Http\Controllers\AccountOpeningController;
 use App\Http\Controllers\AccountOpeningCoreBankingController;
 use App\Http\Controllers\AccountOpeningDeskBoardController;
 use App\Http\Controllers\AccountOpeningFileController;
+use App\Http\Controllers\AccountOpeningFormSettingsController;
 use App\Http\Controllers\AccountOpeningInboxController;
 use App\Http\Controllers\AccountOpeningObservationController;
 use App\Http\Controllers\AccountOpeningReviewController;
@@ -76,6 +77,9 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::post('/tokens', [CoreBankingSettingsController::class, 'issueToken'])->name('tokens.store');
         Route::delete('/tokens/{token}', [CoreBankingSettingsController::class, 'revokeToken'])->whereNumber('token')->name('tokens.destroy');
     });
+    // Which account opening forms (new / old) may be started.
+    Route::get('/settings/account-opening-forms', [AccountOpeningFormSettingsController::class, 'show'])->name('settings.account-opening-forms.show');
+    Route::put('/settings/account-opening-forms', [AccountOpeningFormSettingsController::class, 'update'])->name('settings.account-opening-forms.update');
     // Workflows (draft, edit, check, publish), risk categories and designations.
     Route::prefix('settings/workflows')->name('settings.workflows.')->group(function () {
         Route::get('/', [WorkflowSettingsController::class, 'index'])->name('index');

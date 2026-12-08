@@ -134,6 +134,10 @@ final class PaperFormSchema
                     $rules[$name.'.*'] = [Rule::in(self::checksOptions()[$field['name']])];
                 }
 
+                if (isset($field['single'])) {
+                    $rules[$name][] = self::singleChoiceRule($field, $clean);
+                }
+
                 if (isset($field['other'])) {
                     $rules[$name.'_other'] = ['nullable', 'string', 'max:150'];
                 }
@@ -141,6 +145,50 @@ final class PaperFormSchema
         }
 
         return $rules;
+    }
+
+    /**
+     * The tick-box fields that together allow one tick only, in the order of the form, such as the Pak Rupee and
+     * the Foreign Currency account types (issue #294).
+     *
+     * @return list<string>
+     */
+    public static function singleChoiceFields(string $group): array
+    {
+        $names = [];
+
+        foreach (self::sections() as $section) {
+            foreach ($section['fields'] as $field) {
+                if (($field['single'] ?? null) === $group) {
+                    $names[] = $field['name'];
+                }
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * One tick in the field, and none in a field of the same group that comes before it on the form.
+     *
+     * @param  array<string, mixed>  $field
+     * @param  array<string, mixed>  $clean
+     */
+    private static function singleChoiceRule(array $field, array $clean): \Closure
+    {
+        $before = array_slice(self::singleChoiceFields($field['single']), 0, (int) array_search($field['name'], self::singleChoiceFields($field['single']), true));
+
+        return function (string $attribute, mixed $value, \Closure $fail) use ($before, $clean): void {
+            if (count((array) $value) > 1) {
+                $fail('Tick only one account type.');
+
+                return;
+            }
+
+            if ((array) $value !== [] && array_filter($before, fn (string $name): bool => ! empty($clean[$name])) !== []) {
+                $fail('Tick only one account type: either a Pak Rupee account or a Foreign Currency account, not both.');
+            }
+        };
     }
 
     /**
@@ -156,12 +204,23 @@ final class PaperFormSchema
             'email' => ['nullable', 'email', 'max:'.$max],
             'secret' => ['nullable', 'string', 'min:'.($field['min'] ?? 6), 'max:'.$max],
             'textarea' => ['nullable', 'string', 'max:'.($field['max'] ?? 2000)],
-            'date' => ['nullable', 'date', ...(($field['past'] ?? false) ? ['before:today'] : [])],
+            // Every date on the paper form is one that has already happened (issue #292): "past" means before today.
+            'date' => ['nullable', 'date', ($field['past'] ?? false) ? 'before:today' : 'before_or_equal:today'],
             'number' => ['nullable', ($field['integer'] ?? false) ? 'integer' : 'numeric', 'min:0', ...(isset($field['max']) ? ['max:'.$field['max']] : [])],
             'select', 'radio' => ['nullable', Rule::in(array_keys($field['options']))],
             'checkbox' => ['nullable', 'boolean'],
             'checks' => ['nullable', 'array'],
         };
+    }
+
+    /**
+     * The latest date a date box may take: yesterday for a "past" date such as the date of birth, otherwise today.
+     *
+     * @param  array<string, mixed>  $field
+     */
+    public static function latestDate(array $field): string
+    {
+        return (($field['past'] ?? false) ? now()->subDay() : now())->toDateString();
     }
 
     /**

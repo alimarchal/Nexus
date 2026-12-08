@@ -147,7 +147,7 @@
 
                 <div>
                     <x-label for="date_of_birth" value="*Date of Birth" />
-                    <x-input id="date_of_birth" name="date_of_birth" type="date" class="mt-1 block w-full"
+                    <x-input id="date_of_birth" name="date_of_birth" type="date" max="{{ now()->subDay()->toDateString() }}" class="mt-1 block w-full"
                         :value="old('date_of_birth', $individual?->date_of_birth?->toDateString())" />
                     <x-input-error for="date_of_birth" class="mt-1" />
                 </div>
@@ -375,7 +375,7 @@
 
                 <div>
                     <x-label for="issued_date" value="Issued Date" />
-                    <x-input id="issued_date" name="issued_date" type="date" class="mt-1 block w-full"
+                    <x-input id="issued_date" name="issued_date" type="date" max="{{ now()->toDateString() }}" class="mt-1 block w-full"
                         :value="old('issued_date', $organization?->issued_date?->toDateString())" />
                 </div>
 
@@ -387,13 +387,13 @@
 
                 <div>
                     <x-label for="business_commencement_date" value="Business Commencement Date" />
-                    <x-input id="business_commencement_date" name="business_commencement_date" type="date"
+                    <x-input id="business_commencement_date" name="business_commencement_date" type="date" max="{{ now()->toDateString() }}"
                         class="mt-1 block w-full" :value="old('business_commencement_date', $organization?->business_commencement_date?->toDateString())" />
                 </div>
 
                 <div>
                     <x-label for="business_incorporation_date" value="Business Incorporation Date" />
-                    <x-input id="business_incorporation_date" name="business_incorporation_date" type="date"
+                    <x-input id="business_incorporation_date" name="business_incorporation_date" type="date" max="{{ now()->toDateString() }}"
                         class="mt-1 block w-full" :value="old('business_incorporation_date', $organization?->business_incorporation_date?->toDateString())" />
                 </div>
 

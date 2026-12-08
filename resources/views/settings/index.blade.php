@@ -137,6 +137,16 @@
                     </a>
                 @endcan
                 @can('manage account opening workflows')
+                    <a href="{{ route('settings.account-opening-forms.show') }}"
+                        class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block" data-forms-card>
+                        <div class="p-5 flex justify-between">
+                            <div>
+                                <div class="text-3xl font-bold leading-8">Account opening forms</div>
+                                <div class="mt-1 text-base font-extrabold text-black">New &amp; old form on / off</div>
+                            </div>
+                            <img src="{{ url('icons-images/manual.png') }}" alt="Account opening forms" class="h-16 w-16">
+                        </div>
+                    </a>
                     <a href="{{ route('settings.workflows.index') }}"
                         class="nexus-module-card col-span-12 sm:col-span-6 lg:col-span-4 bg-white block">
                         <div class="p-5 flex justify-between">

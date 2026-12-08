@@ -11,6 +11,10 @@
 |   The route a request takes (branch maker, branch checker, Operations desk, Compliance, desk manager,
 |   core banking) and who may act at each stage are set in Settings > Workflows, not here.
 |
+|   AOF_NEW_FORM_ENABLED=true         Whether the new / the old Account Opening Form can be started. Settings >
+|   AOF_OLD_FORM_ENABLED=true         Account opening forms overrides these once saved there. Switching a form off
+|                                      stops new requests only; one already started carries on.
+|
 |   AOF_STRICT_STEPS=true             Step-wise wizard: a step opens only when the steps before it are
 |                                      complete, and Save & Continue moves on only when the step is
 |                                      complete. Set false to let staff jump between steps freely.
@@ -30,4 +34,9 @@ return [
     'files_disk' => env('AOF_FILES_DISK', 'local'),
 
     'strict_steps' => (bool) env('AOF_STRICT_STEPS', true),
+
+    'forms' => [
+        'new' => (bool) env('AOF_NEW_FORM_ENABLED', true),
+        'old' => (bool) env('AOF_OLD_FORM_ENABLED', true),
+    ],
 ];
