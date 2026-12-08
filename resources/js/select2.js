@@ -18,7 +18,7 @@ function startSelect2() {
 
             $select.select2({
                 width: '100%',
-                minimumResultsForSearch: 8,
+                minimumResultsForSearch: select.dataset.search === 'always' ? 0 : 8,
                 ...(placeholder && { placeholder, allowClear: $select.data('allow-clear') ?? true }),
                 ...(dialog && { dropdownParent: $(dialog) }),
                 ...(customerSearch && {

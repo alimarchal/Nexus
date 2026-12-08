@@ -1,6 +1,9 @@
-{{-- One field of the old paper form, drawn from PaperFormSchema. Needs $field. --}}
+{{-- One field of the old paper form, drawn from PaperFormSchema. Needs $field; $label (shorter, inside a group) and $number are optional. --}}
 @php
     $name = $field['name'];
+    $shown = rtrim(rtrim($label ?? $field['label'], '*'));
+    $number ??= null;
+    $isRequired = (bool) ($field['required'] ?? false);
     $current = $values[$name] ?? null;
     $id = 'paper_'.$name;
     // The error of the field itself, or of one of its ticked boxes or repeater cells (data.x.0, data.x.0.name).
@@ -23,13 +26,23 @@
     @elseif ($field['type'] === 'terms')
         @include('account-openings.paper._terms')
     @elseif ($field['type'] === 'checkbox')
-        <label @class(['inline-flex items-center text-sm', $group])>
-            <input type="hidden" name="data[{{ $name }}]" value="0">
-            <input type="checkbox" name="data[{{ $name }}]" value="1" @checked((bool) $current) x-model="d.{{ $name }}" class="rounded border-gray-300">
-            <span class="ml-2">{{ $field['label'] }}@if ($field['required'] ?? false) <span class="font-bold text-red-600" title="Required">*</span>@endif</span>
-        </label>
+        <div class="flex items-center justify-between gap-3">
+            <label @class(['inline-flex items-center gap-2 text-sm', $group])>
+                @if ($number) <span class="paper-num" aria-hidden="true">{{ $number }}</span> @endif
+                <input type="hidden" name="data[{{ $name }}]" value="0">
+                <input type="checkbox" name="data[{{ $name }}]" value="1" @checked((bool) $current) x-model="d.{{ $name }}" class="mt-0.5 h-5 w-5 rounded border-gray-300">
+                <span>{{ $shown }}@if ($isRequired) <span class="font-bold text-red-600" title="Mandatory">*</span>@endif</span>
+            </label>
+            @include('account-openings.paper._help_button')
+        </div>
     @else
-        <x-label :for="$id" :value="$field['label'].(($field['required'] ?? false) ? ' *' : '')" />
+        <div class="flex items-center justify-between gap-3">
+            <label for="{{ $id }}" class="flex items-center gap-2 text-sm font-semibold text-gray-800">
+                @if ($number) <span class="paper-num" aria-hidden="true">{{ $number }}</span> @endif
+                <span>{{ $shown }}@if ($isRequired) <span class="font-bold text-red-600" title="Mandatory">*</span>@endif</span>
+            </label>
+            @include('account-openings.paper._help_button')
+        </div>
 
         @switch($field['type'])
             @case('text')
@@ -76,20 +89,25 @@
                 @break
 
             @case('select')
-                <select id="{{ $id }}" name="data[{{ $name }}]" class="{{ $control }}" x-model="d.{{ $name }}">
-                    <option value="">-</option>
-                    @foreach ($field['options'] as $value => $label)
-                        <option value="{{ $value }}" @selected((string) $current === (string) $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
-                @break
-
             @case('radio')
-                <div @class(['mt-1 flex flex-wrap gap-x-6 gap-y-2', $group]) role="radiogroup" aria-label="{{ $field['label'] }}">
-                    @foreach ($field['options'] as $value => $label)
-                        <label class="inline-flex items-center text-sm">
+                @if (\App\Support\PaperForm\PaperFormLayout::isDropdown($field))
+                    {{-- One answer from a long list: a searchable drop-down (Select2). --}}
+                    <div class="mt-1">
+                        <select id="{{ $id }}" name="data[{{ $name }}]" class="{{ $control }}" x-model="d.{{ $name }}" data-search="always" data-placeholder="Select…" data-paper-dropdown>
+                            <option value="">Select…</option>
+                            @foreach ($field['options'] as $value => $optionLabel)
+                                <option value="{{ $value }}" @selected((string) $current === (string) $value)>{{ $optionLabel }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    @break
+                @endif
+                {{-- One answer from a short list: radio buttons, every choice in view. --}}
+                <div @class(['mt-2 flex flex-wrap gap-2', $group]) role="radiogroup" aria-label="{{ $field['label'] }}">
+                    @foreach ($field['options'] as $value => $optionLabel)
+                        <label class="inline-flex cursor-pointer items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-blue-50 has-[:checked]:border-blue-900 has-[:checked]:bg-blue-50 has-[:checked]:font-semibold">
                             <input type="radio" name="data[{{ $name }}]" value="{{ $value }}" @checked((string) $current === (string) $value) x-model="d.{{ $name }}" class="border-gray-300">
-                            <span class="ml-2">{{ $label }}</span>
+                            <span>{{ $optionLabel }}</span>
                         </label>
                     @endforeach
                 </div>
@@ -97,20 +115,21 @@
 
             @case('checks')
                 @php($single = isset($field['single']) ? \App\Support\PaperForm\PaperFormSchema::singleChoiceFields($field['single']) : null)
-                <div @class(['mt-1 flex flex-wrap gap-x-6 gap-y-2', $group]) @if ($single) data-single-choice="{{ $field['single'] }}" @endif>
-                    @foreach ($field['options'] as $value => $label)
-                        <label class="inline-flex items-center text-sm">
+                <div @class(['mt-2 flex flex-wrap gap-2', $group]) @if ($single) data-single-choice="{{ $field['single'] }}" @endif>
+                    @foreach ($field['options'] as $value => $optionLabel)
+                        <label class="inline-flex cursor-pointer items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-blue-50 has-[:checked]:border-blue-900 has-[:checked]:bg-blue-50 has-[:checked]:font-semibold">
                             <input type="checkbox" name="data[{{ $name }}][]" value="{{ $value }}" @checked(in_array((string) $value, array_map('strval', (array) $current), true)) x-model="d.{{ $name }}"
                                 @if ($single)
                                     {{-- One account type in all: ticking one clears every other tick in the group (issue #294). --}}
                                     x-on:change="if ($event.target.checked) { @foreach ($single as $member) d.{{ $member }} = []; @endforeach d.{{ $name }} = [@js((string) $value)]; }"
                                 @endif
                                 @class(['border-gray-300', 'rounded-full' => $single, 'rounded' => ! $single])>
-                            <span class="ml-2">{{ $label }}</span>
+                            <span>{{ $optionLabel }}</span>
                         </label>
                     @endforeach
                 </div>
-                @if ($single)
+                @if ($single && $name === $single[0])
+                    {{-- Said once, under the first box of the group. --}}
                     <p class="mt-1 text-xs text-gray-500">Tick one account type only: a Pak Rupee account or a Foreign Currency account.</p>
                 @endif
                 @break

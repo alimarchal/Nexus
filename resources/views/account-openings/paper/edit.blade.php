@@ -21,6 +21,13 @@
     $sections = \App\Support\PaperForm\PaperFormSchema::sections();
     $stepList = collect($sections)->map(fn (array $section): array => ['key' => $section['key'], 'number' => $section['number'], 'title' => $section['title'], 'show' => (object) ($section['show'] ?? [])])->values()->all();
     $help = \App\Support\PaperForm\PaperFormHelp::SECTIONS;
+    $fieldHelp = \App\Support\PaperForm\PaperFieldHelp::all();
+    $requiredBySection = \App\Support\PaperForm\PaperFormLayout::requiredBySection();
+    $conditions = \App\Support\PaperForm\PaperFormLayout::conditions();
+    // A number whose format follows an earlier answer (the identification number after its type) => that answer.
+    $followers = collect(array_keys($conditions))
+        ->mapWithKeys(fn (string $name): array => [$name => \App\Support\PaperForm\PaperFieldFormats::byAnswer($name)['field'] ?? null])
+        ->filter()->all();
 @endphp
 
 <x-app-layout>
@@ -55,6 +62,27 @@
                 x-data="{
                     d: @js($state),
                     sections: @js($stepList),
+                    fieldHelp: @js($fieldHelp),
+                    required: @js((object) $requiredBySection),
+                    conditions: @js((object) $conditions),
+                    // A box that an earlier answer now hides is emptied at once (Joint back to Single, another nature of
+                    // account, a Pak Rupee type after a Foreign Currency one …), and so is an Other (specify) text once
+                    // Other is no longer chosen, so nothing hidden is kept or checked.
+                    prune() {
+                        let cleared = false;
+                        for (const [name, rule] of Object.entries(this.conditions)) {
+                            const applies = rule.when.some((all) => all.every((show) => this.holds(show)));
+                            if (! applies && ! this.blank(this.d[name])) { this.d[name] = Array.isArray(rule.empty) ? [] : rule.empty; cleared = true; }
+                            if (rule.other && (! applies || ! this.picked(name, rule.other)) && this.d[name + '_other']) { this.d[name + '_other'] = ''; cleared = true; }
+                        }
+                        if (cleared && window.jQuery) { this.$nextTick(() => window.jQuery(this.$root).find('select.select2-hidden-accessible').trigger('change.select2')); }
+                    },
+                    helpName: null,
+                    openHelp(name) { this.helpName = name; this.$nextTick(() => this.$refs.fieldHelp.showModal()); },
+                    help() { return this.fieldHelp[this.helpName] || { title: '', note: null, rules: [] }; },
+                    blank(value) { return value === null || value === undefined || value === '' || value === false || (Array.isArray(value) && value.length === 0); },
+                    left(key) { return (this.required[key] || []).filter((field) => this.holds(field.show) && this.blank(this.d[field.name])).length; },
+                    hasRequired(key) { return (this.required[key] || []).some((field) => this.holds(field.show)); },
                     current: null,
                     showAll: false,
                     storeKey: 'aof-paper-step-{{ $accountOpeningRequest->id }}',
@@ -77,7 +105,10 @@
                         let saved = null;
                         try { saved = localStorage.getItem(this.storeKey); } catch (e) {}
                         this.go(bad ? bad.closest('[data-section]').dataset.section : (location.hash.slice(1) || saved), false);
-                        this.$watch('d', () => { if (! this.visible().some((section) => section.key === this.current)) { this.go(this.current, false); } });
+                        this.prune();
+                        // Another identification type means another number format: the old number is cleared.
+                        for (const [name, answer] of Object.entries(@js((object) $followers))) { this.$watch('d.' + answer, () => { this.d[name] = ''; }); }
+                        this.$watch('d', () => { this.prune(); if (! this.visible().some((section) => section.key === this.current)) { this.go(this.current, false); } });
                     },
                     // Browser checks (CNIC, phone …) only on boxes that apply: a stale value in a hidden box is not sent anyway.
                     check(event) {
@@ -115,8 +146,15 @@
                                             :aria-current="current === section.key ? 'step' : null" :data-paper-step="section.key">
                                             <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
                                                 :class="hasError(section.key) ? 'bg-red-600 text-white' : (current === section.key && ! showAll ? 'bg-white text-blue-950' : 'bg-gray-200 text-gray-800')" x-text="section.number"></span>
-                                            <span x-text="section.title"></span>
+                                            <span class="min-w-0 flex-1" x-text="section.title"></span>
                                             <span x-show="hasError(section.key)" class="sr-only">(has errors)</span>
+                                            {{-- Mandatory boxes still empty in the section, or a tick once they are all filled. --}}
+                                            <template x-if="hasRequired(section.key)">
+                                                <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" data-paper-left
+                                                    :class="left(section.key) === 0 ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'"
+                                                    :title="left(section.key) === 0 ? 'All mandatory boxes filled' : left(section.key) + ' mandatory left'"
+                                                    x-text="left(section.key) === 0 ? '✓' : left(section.key) + ' left'"></span>
+                                            </template>
                                         </button>
                                     </li>
                                 </template>
@@ -134,19 +172,40 @@
                                         <div class="float-right ms-2" x-data="{ open: false }">
                                             <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-gray-300 text-sm font-bold text-blue-900 hover:bg-blue-50"
                                                 @click="open = true; $nextTick(() => $refs.dialog.showModal())" aria-label="Help: {{ $section['title'] }}" data-section-help="{{ $section['key'] }}">?</button>
-                                            <dialog x-ref="dialog" class="w-[min(92vw,32rem)] rounded-lg p-0 shadow-xl backdrop:bg-black/40" @close="open = false" aria-labelledby="help-{{ $section['key'] }}">
-                                                <div class="flex items-start justify-between gap-3 border-b px-4 py-3">
-                                                    <h4 id="help-{{ $section['key'] }}" class="font-bold">{{ $section['number'] }}. {{ $section['title'] }}</h4>
-                                                    <button type="button" class="text-gray-500 hover:text-black" @click="$refs.dialog.close()" aria-label="Close">✕</button>
+                                            <dialog x-ref="dialog" class="paper-dialog" @close="open = false" aria-labelledby="help-{{ $section['key'] }}">
+                                                <div class="flex items-start justify-between gap-4 border-b border-gray-200 bg-gray-50 px-6 py-4">
+                                                    <div>
+                                                        <p class="text-xs font-semibold uppercase tracking-wider text-gray-500">Section help</p>
+                                                        <h4 id="help-{{ $section['key'] }}" class="mt-1 text-base font-bold text-gray-900">{{ $section['number'] }}. {{ $section['title'] }}</h4>
+                                                    </div>
+                                                    <button type="button" class="rounded-md p-1 text-gray-500 hover:bg-gray-200 hover:text-gray-900" @click="$refs.dialog.close()" aria-label="Close">✕</button>
                                                 </div>
-                                                <p class="px-4 py-4 text-base leading-8" lang="ur" dir="rtl">{{ $help[$section['key']] }}</p>
+                                                <p class="px-6 py-5 text-sm leading-7 text-gray-800">{{ $help[$section['key']] }}</p>
+                                                <div class="flex justify-end border-t border-gray-200 px-6 py-4">
+                                                    <button type="button" class="inline-flex items-center rounded-md bg-blue-950 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white hover:bg-green-800" @click="$refs.dialog.close()">Got it</button>
+                                                </div>
                                             </dialog>
                                         </div>
                                     @endif
                                     <x-aof-section :title="$section['number'].'. '.$section['title']" :subtitle="$section['subtitle'] ?? null">
-                                        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                                            @foreach ($section['fields'] as $field)
-                                                @include('account-openings.paper._field', ['field' => $field, 'values' => $values])
+                                        <div class="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
+                                            @foreach (\App\Support\PaperForm\PaperFormLayout::groups($section) as $layoutGroup)
+                                                @if ($layoutGroup['legend'] !== null)
+                                                    {{-- Boxes that belong together (Applicant 1, Mailing Address …) in one frame, in the paper's order. --}}
+                                                    <fieldset class="paper-group md:col-span-2" data-group="{{ \Illuminate\Support\Str::slug($layoutGroup['legend']) }}"
+                                                        @if ($layoutGroup['show'] !== []) x-show="holds(@js($layoutGroup['show']))" x-cloak @endif>
+                                                        <legend class="paper-legend">{{ $layoutGroup['legend'] }}@if ($layoutGroup['required']) <span class="text-red-600">*</span>@endif</legend>
+                                                        <div class="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
+                                                            @foreach ($layoutGroup['items'] as $item)
+                                                                @include('account-openings.paper._field', ['field' => $item['field'], 'values' => $values, 'label' => $item['label'], 'number' => $item['number']])
+                                                            @endforeach
+                                                        </div>
+                                                    </fieldset>
+                                                @else
+                                                    @foreach ($layoutGroup['items'] as $item)
+                                                        @include('account-openings.paper._field', ['field' => $item['field'], 'values' => $values, 'label' => $item['label'], 'number' => $item['number']])
+                                                    @endforeach
+                                                @endif
                                             @endforeach
                                         </div>
                                     </x-aof-section>
@@ -167,7 +226,47 @@
                         </div>
                     </div>
                 </div>
+                {{-- The help of the one box whose "?" was pressed: its own note and rules only. --}}
+                <dialog x-ref="fieldHelp" class="paper-dialog" @close="helpName = null" aria-labelledby="field-help-title" data-field-help-window>
+                    <div class="flex items-start justify-between gap-4 border-b border-gray-200 bg-gray-50 px-6 py-4">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-gray-500">Field help</p>
+                            <h4 id="field-help-title" class="mt-1 text-base font-bold text-gray-900" x-text="help().title"></h4>
+                        </div>
+                        <button type="button" class="rounded-md p-1 text-gray-500 hover:bg-gray-200 hover:text-gray-900" @click="$refs.fieldHelp.close()" aria-label="Close">✕</button>
+                    </div>
+                    <div class="space-y-5 px-6 py-5">
+                        <section x-show="help().note">
+                            <h5 class="text-xs font-semibold uppercase tracking-wider text-blue-900">What to write</h5>
+                            <p class="mt-2 text-sm leading-7 text-gray-800" x-text="help().note" data-field-help-note></p>
+                        </section>
+                        <section>
+                            <h5 class="text-xs font-semibold uppercase tracking-wider text-blue-900">Rules</h5>
+                            <ul class="mt-2 space-y-2 text-sm leading-6 text-gray-700" data-field-help-rules>
+                                <template x-for="rule in help().rules" :key="rule">
+                                    <li class="flex gap-2"><span class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-900" aria-hidden="true"></span><span x-text="rule"></span></li>
+                                </template>
+                            </ul>
+                        </section>
+                    </div>
+                    <div class="flex justify-end border-t border-gray-200 px-6 py-4">
+                        <button type="button" class="inline-flex items-center rounded-md bg-blue-950 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white hover:bg-green-800" @click="$refs.fieldHelp.close()">Got it</button>
+                    </div>
+                </dialog>
             </form>
+
+            <style>
+                .paper-num { display: inline-flex; min-width: 1.5rem; height: 1.5rem; align-items: center; justify-content: center; border-radius: 9999px; background: #e0e7ff; color: #1e3a8a; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+                .paper-help-btn { display: inline-flex; width: 1.6rem; height: 1.6rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; border: 1px solid #cbd5e1; color: #1e3a8a; font-size: 13px; font-weight: 700; background: #fff; }
+                .paper-help-btn:hover, .paper-help-btn:focus-visible { background: #eff6ff; border-color: #1e3a8a; outline: none; }
+                .paper-group { border: 1px solid #e5e7eb; border-radius: 0.6rem; padding: 0.75rem 1rem 1rem; background: #fafafa; }
+                /* The drop-downs of this form look like its other boxes: white, the same border, corners and height. */
+                #paper-form .select2-container .select2-selection { background: #fff; border-color: #d1d5db; border-radius: .375rem; min-height: 2.625rem; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+                #paper-form .select2-container .select2-selection__placeholder { color: #6b7280; }
+                .paper-dialog { width: min(94vw, 34rem); max-height: 85vh; border-radius: 0.75rem; padding: 0; box-shadow: 0 20px 45px rgba(15, 23, 42, .25); }
+                .paper-dialog::backdrop { background: rgba(15, 23, 42, .45); }
+                .paper-legend { padding: 0 0.4rem; font-size: 0.85rem; font-weight: 700; color: #14532d; text-transform: uppercase; letter-spacing: .03em; }
+            </style>
 
             @include('account-openings.partials.input-masks')
 
