@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\PaperForm\PaperFormSchema;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -48,7 +49,7 @@ class AccountOpeningPaperForm extends Model
      */
     public function values(): array
     {
-        return array_merge($this->data ?? [], $this->branchValues()) + ['key_word' => $this->key_word];
+        return PaperFormSchema::withAccountCurrency(array_merge($this->data ?? [], $this->branchValues()) + ['key_word' => $this->key_word]);
     }
 
     /**

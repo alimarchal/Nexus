@@ -91,6 +91,35 @@ final class PaperFormSchema
     }
 
     /**
+     * Currency of Account => the field that holds the account types of that currency.
+     *
+     * @var array<string, string>
+     */
+    public const ACCOUNT_TYPE_FIELDS = ['pkr' => 'pkr_account_types', 'fcy' => 'fcy_account_types'];
+
+    /**
+     * The values with the Currency of Account filled in when it is missing: a form saved before that question was added
+     * (issue #306) holds only the account type, and its currency is the one of that type (Pak Rupee when both are ticked).
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    public static function withAccountCurrency(array $values): array
+    {
+        if (! self::isBlank($values['account_currency'] ?? null)) {
+            return $values;
+        }
+
+        foreach (self::ACCOUNT_TYPE_FIELDS as $currency => $typeField) {
+            if (array_filter((array) ($values[$typeField] ?? []), fn (mixed $type): bool => $type !== null && $type !== '') !== []) {
+                return ['account_currency' => $currency] + $values;
+            }
+        }
+
+        return $values;
+    }
+
+    /**
      * Validation rules for the submitted values; only the fields that apply are checked.
      *
      * @param  array<string, mixed>  $values
@@ -100,6 +129,17 @@ final class PaperFormSchema
     {
         $rules = ['data' => ['required', 'array']];
         $clean = self::clean($values);
+
+        // An account type of the other currency is refused, not quietly dropped (issue #306).
+        foreach (self::ACCOUNT_TYPE_FIELDS as $currency => $typeField) {
+            if (($clean['account_currency'] ?? null) !== null && $clean['account_currency'] !== $currency) {
+                $rules['data.'.$typeField] = [function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (array_filter((array) $value, fn (mixed $type): bool => $type !== null && $type !== '') !== []) {
+                        $fail('Choose an account type of the chosen Currency of Account.');
+                    }
+                }];
+            }
+        }
 
         foreach (self::visibleSections($clean) as $section) {
             foreach ($section['fields'] as $field) {
@@ -235,6 +275,7 @@ final class PaperFormSchema
      */
     public static function clean(array $input): array
     {
+        $input = self::withAccountCurrency($input);
         $clean = [];
 
         // A field applies only if the answers kept before it say so, so a stale answer in a hidden field

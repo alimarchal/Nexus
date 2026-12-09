@@ -67,16 +67,23 @@ final class PaperFormSections
         return [
             'key' => 'currency_type', 'number' => 2, 'title' => 'Currency and Type of Account',
             'fields' => [
-                // One account per form, so one account type in all: a Pak Rupee type or a Foreign Currency type (issue #294).
-                ['name' => 'pkr_account_types', 'type' => 'checks', 'label' => 'Pak Rupee A/c', 'other' => 'other', 'single' => 'account_type', 'options' => [
-                    'current' => 'Current A/c', 'pls_saving' => 'PLS Saving A/c', 'sd' => 'SD A/c', 'bmba' => 'BMBA A/c', 'other' => 'Other (specify)',
+                // The currency first, then the account types of that currency only (issue #306). A form saved before this
+                // question existed gets it from the account type it holds (PaperFormSchema::withAccountCurrency()).
+                ['name' => 'account_currency', 'type' => 'select', 'label' => 'Currency of Account', 'required' => true, 'options' => [
+                    'pkr' => 'Pak Rupee A/c', 'fcy' => 'Foreign Currency A/c',
                 ]],
-                ['name' => 'fcy_account_types', 'type' => 'checks', 'label' => 'Foreign Currency A/c', 'other' => 'other', 'single' => 'account_type', 'options' => [
-                    'current' => 'Current A/c', 'saving' => 'Saving A/c', 'term' => 'Term A/c', 'bmba' => 'BMBA A/c', 'other' => 'Other (specify)',
-                ]],
+                // One account per form, so one account type in all (issue #294). Kept as a list, as saved forms hold it.
+                ['name' => 'pkr_account_types', 'type' => 'checks', 'label' => 'Type of Account (Pak Rupee A/c)', 'other' => 'other', 'single' => 'account_type', 'required' => true,
+                    'show' => ['account_currency' => 'pkr'], 'options' => [
+                        'current' => 'Current A/c', 'pls_saving' => 'PLS Saving A/c', 'sd' => 'SD A/c', 'bmba' => 'BMBA A/c', 'other' => 'Other (specify)',
+                    ]],
+                ['name' => 'fcy_account_types', 'type' => 'checks', 'label' => 'Type of Account (Foreign Currency A/c)', 'other' => 'other', 'single' => 'account_type', 'required' => true,
+                    'show' => ['account_currency' => 'fcy'], 'options' => [
+                        'current' => 'Current A/c', 'saving' => 'Saving A/c', 'term' => 'Term A/c', 'bmba' => 'BMBA A/c', 'other' => 'Other (specify)',
+                    ]],
                 // The currency of a Foreign Currency account; a Pak Rupee account has none.
                 ['name' => 'currency', 'type' => 'radio', 'label' => 'Currency', 'other' => 'other', 'required' => true,
-                    'show' => ['fcy_account_types' => ['current', 'saving', 'term', 'bmba', 'other']], 'options' => [
+                    'show' => ['account_currency' => 'fcy'], 'options' => [
                         'usd' => 'US Dollar', 'gbp' => 'GBP', 'jpy' => 'JPY', 'eur' => 'Euro', 'other' => 'Other (specify)',
                     ]],
             ],

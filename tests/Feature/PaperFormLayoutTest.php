@@ -51,26 +51,35 @@ test('every box of the form has its own help in English: a note on what to write
     expect($help['form_date']['rules'])->toContain('Today or an earlier date; never a future date.')
         ->and($help['title_of_account']['rules'][0])->toStartWith('Mandatory')
         ->and($help['branch_code']['rules'])->toContain('Filled in for you and cannot be changed.')
-        ->and(implode(' ', $help['pkr_account_types']['rules']))->toContain('Tick one only')
+        ->and(implode(' ', $help['pkr_account_types']['rules']))->toContain('Choose one only')
         ->and($help['a1_name']['note'])->toBe($help['a2_name']['note'])
         ->and(implode(' ', $help['a1_id_number']['rules']))->toContain('CNIC, 13 digits', 'passport, 6 to 15');
 });
 
-test('a single-choice question with a long list is a drop-down and a short one stays as radio buttons', function () {
+test('every choice question is a drop-down, several-choice ones a multi-select, and the document checklist stays as ticks', function () {
     $fields = collect(PaperFormSchema::sections())->flatMap(fn ($section) => $section['fields'])->keyBy('name');
 
-    expect(PaperFormLayout::isDropdown($fields['a1_occupation']))->toBeTrue()
-        ->and(PaperFormLayout::isDropdown($fields['a1_title']))->toBeTrue()
-        ->and(PaperFormLayout::isDropdown($fields['a1_gender']))->toBeFalse()
-        ->and(PaperFormLayout::isDropdown($fields['individual_kind']))->toBeFalse()
-        ->and(PaperFormLayout::isDropdown($fields['pkr_account_types']))->toBeFalse();
+    foreach (['account_currency', 'currency', 'account_nature', 'individual_kind', 'hold_mail', 'a1_gender', 'a1_marital_status', 'card_type', 'supplementary_card', 'zakat_deduction', 'signing_authority', 'kyc_customer_type', 'kyc_public_figure', 'pkr_account_types', 'fcy_account_types', 'special_category'] as $name) {
+        expect(PaperFormLayout::isDropdown($fields[$name]))->toBeTrue("{$name} should be a drop-down")
+            ->and(PaperFormLayout::isMultiDropdown($fields[$name]))->toBeFalse();
+    }
+
+    foreach (['other_products', 'kyc_source_of_funds', 'kyc_transaction_mode', 'kyc_purpose'] as $name) {
+        expect(PaperFormLayout::isMultiDropdown($fields[$name]))->toBeTrue("{$name} should be a multi-select")
+            ->and(PaperFormLayout::isDropdown($fields[$name]))->toBeFalse();
+    }
+
+    foreach (['docs_individual', 'terms_accepted', 'introducer_signed'] as $name) {
+        expect(PaperFormLayout::isDropdown($fields[$name]) || PaperFormLayout::isMultiDropdown($fields[$name]))->toBeFalse();
+    }
 });
 
 test('each box knows when it applies, so the screen can clear an answer that an earlier answer hides', function () {
     $conditions = PaperFormLayout::conditions();
 
     expect($conditions['a2_name']['when'])->toContain([['account_nature' => 'individual'], ['individual_kind' => 'joint']])
-        ->and($conditions['currency']['when'][0])->toBe([['fcy_account_types' => ['current', 'saving', 'term', 'bmba', 'other']]])
+        ->and($conditions['currency']['when'][0])->toBe([['account_currency' => 'fcy']])
+        ->and($conditions['pkr_account_types']['when'][0])->toBe([['account_currency' => 'pkr']])
         ->and($conditions['pkr_account_types']['empty'])->toBe([])
         ->and($conditions['introducer_signed']['empty'])->toBeFalse()
         ->and($conditions)->not->toHaveKeys(['branch_code', 'branch_name', 'contact_persons']);

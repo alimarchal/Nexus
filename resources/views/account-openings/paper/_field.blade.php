@@ -90,26 +90,14 @@
 
             @case('select')
             @case('radio')
-                @if (\App\Support\PaperForm\PaperFormLayout::isDropdown($field))
-                    {{-- One answer from a long list: a searchable drop-down (Select2). --}}
-                    <div class="mt-1">
-                        <select id="{{ $id }}" name="data[{{ $name }}]" class="{{ $control }}" x-model="d.{{ $name }}" data-search="always" data-placeholder="Select…" data-paper-dropdown>
-                            <option value="">Select…</option>
-                            @foreach ($field['options'] as $value => $optionLabel)
-                                <option value="{{ $value }}" @selected((string) $current === (string) $value)>{{ $optionLabel }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    @break
-                @endif
-                {{-- One answer from a short list: radio buttons, every choice in view. --}}
-                <div @class(['mt-2 flex flex-wrap gap-2', $group]) role="radiogroup" aria-label="{{ $field['label'] }}">
-                    @foreach ($field['options'] as $value => $optionLabel)
-                        <label class="inline-flex cursor-pointer items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-blue-50 has-[:checked]:border-blue-900 has-[:checked]:bg-blue-50 has-[:checked]:font-semibold">
-                            <input type="radio" name="data[{{ $name }}]" value="{{ $value }}" @checked((string) $current === (string) $value) x-model="d.{{ $name }}" class="border-gray-300">
-                            <span>{{ $optionLabel }}</span>
-                        </label>
-                    @endforeach
+                {{-- One answer: a drop-down with a blank first option, so an optional question can be cleared (issue #306). --}}
+                <div class="mt-1">
+                    <select id="{{ $id }}" name="data[{{ $name }}]" class="{{ $control }}" x-model="d.{{ $name }}" data-search="always" data-placeholder="Select…" data-paper-dropdown>
+                        <option value="">Select…</option>
+                        @foreach ($field['options'] as $value => $optionLabel)
+                            <option value="{{ $value }}" @selected((string) $current === (string) $value)>{{ $optionLabel }}</option>
+                        @endforeach
+                    </select>
                 </div>
                 @break
 
@@ -118,30 +106,37 @@
                     @include('account-openings.paper._document_checklist')
                     @break
                 @endif
-                @php($single = isset($field['single']) ? \App\Support\PaperForm\PaperFormSchema::singleChoiceFields($field['single']) : null)
-                <div @class(['mt-2 flex flex-wrap gap-2', $group]) @if ($single) data-single-choice="{{ $field['single'] }}" @endif>
-                    @foreach ($field['options'] as $value => $optionLabel)
-                        <label class="inline-flex cursor-pointer items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-blue-50 has-[:checked]:border-blue-900 has-[:checked]:bg-blue-50 has-[:checked]:font-semibold">
-                            <input type="checkbox" name="data[{{ $name }}][]" value="{{ $value }}" @checked(in_array((string) $value, array_map('strval', (array) $current), true)) x-model="d.{{ $name }}"
-                                @if ($single)
-                                    {{-- One tick in the whole group: ticking one clears every other tick in it (issues #294, #299). --}}
-                                    x-on:change="if ($event.target.checked) { @foreach ($single as $member) d.{{ $member }} = []; @endforeach d.{{ $name }} = [@js((string) $value)]; }"
-                                @endif
-                                @class(['border-gray-300', 'rounded-full' => $single, 'rounded' => ! $single])>
-                            <span>{{ $optionLabel }}</span>
-                        </label>
-                    @endforeach
-                </div>
-                @if ($single && $name === $single[0])
-                    {{-- Said once, under the first box of the group. --}}
-                    <p class="mt-1 text-xs text-gray-500">
-                        @if ($field['single'] === 'account_type')
-                            Tick one account type only: a Pak Rupee account or a Foreign Currency account.
-                        @else
-                            Tick one only. Untick it to clear the choice.
-                        @endif
-                    </p>
+                @php($chosen = array_map('strval', (array) $current))
+                @if (\App\Support\PaperForm\PaperFormLayout::isDropdown($field))
+                    {{--
+                        One tick in the group (issues #294, #299), picked from a drop-down. The answer is still saved as a list,
+                        as before, so the select only drives the hidden input that is posted.
+                    --}}
+                    @php($single = \App\Support\PaperForm\PaperFormSchema::singleChoiceFields($field['single']))
+                    <div class="mt-1">
+                        <select id="{{ $id }}" class="{{ $control }}" data-search="always" data-placeholder="Select…" data-paper-dropdown data-single-choice="{{ $field['single'] }}"
+                            x-bind:value="[].concat(d.{{ $name }} ?? [])[0] ?? ''"
+                            x-on:change="@foreach ($single as $member) @if ($member !== $name) d.{{ $member }} = []; @endif @endforeach d.{{ $name }} = $event.target.value ? [$event.target.value] : [];">
+                            <option value="">Select…</option>
+                            @foreach ($field['options'] as $value => $optionLabel)
+                                <option value="{{ $value }}" @selected(in_array((string) $value, $chosen, true))>{{ $optionLabel }}</option>
+                            @endforeach
+                        </select>
+                        <template x-for="choice in [].concat(d.{{ $name }} ?? [])">
+                            <input type="hidden" name="data[{{ $name }}][]" x-bind:value="choice">
+                        </template>
+                    </div>
+                    @break
                 @endif
+                {{-- Several answers: a multi-select drop-down showing each choice as a tag (issue #306). --}}
+                <div class="mt-1">
+                    <select id="{{ $id }}" name="data[{{ $name }}][]" multiple class="{{ $control }}" x-model="d.{{ $name }}" data-search="always" data-placeholder="Select…" data-paper-dropdown>
+                        @foreach ($field['options'] as $value => $optionLabel)
+                            <option value="{{ $value }}" @selected(in_array((string) $value, $chosen, true))>{{ $optionLabel }}</option>
+                        @endforeach
+                    </select>
+                    <p class="mt-1 text-xs text-gray-500">Choose all that apply.</p>
+                </div>
                 @break
 
             @case('repeater')
