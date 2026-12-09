@@ -26,6 +26,12 @@
                     @if ($canReplyObservation && $openCount > 0)
                         <p class="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">Answer each observation below (PDF, JPG or PNG files, at most 5 of 5 MB each), then send the case back up with the action above.</p>
                     @endif
+                    @if (($canEdit ?? false) && $openCount > 0)
+                        <div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900" data-observations-edit>
+                            <p>Correct the form for the open observations: use <b>Edit</b> next to each one to open the step it is about.</p>
+                            <a href="{{ \App\Support\AccountOpeningEditTarget::form($accountOpeningRequest)['url'] }}" class="ak-btn ak-btn-primary" data-edit-returned-form>Edit form</a>
+                        </div>
+                    @endif
 
                     <ol class="space-y-3">
                         @forelse ($observations as $observation)
@@ -35,6 +41,10 @@
                                     <span class="font-semibold">{{ $observation->field_label ?: 'Whole form' }}</span>
                                     @if ($observation->section)
                                         <span class="text-xs text-gray-500">{{ $observation->section }}</span>
+                                    @endif
+                                    @if (($canEdit ?? false) && in_array($observation->status, ['open', 'answered'], true))
+                                        @php $editTarget = \App\Support\AccountOpeningEditTarget::forField($accountOpeningRequest, $observation->field_key); @endphp
+                                        <a href="{{ $editTarget['url'] }}" class="ak-btn ak-btn-sm ak-btn-outline" data-edit-observation="{{ $observation->id }}" title="Edit {{ $editTarget['label'] }}">Edit: {{ $editTarget['label'] }}</a>
                                     @endif
                                     <span class="ms-auto text-xs text-gray-500">{{ $observation->raised_by_name }}{{ $observation->raised_by_designation ? ', '.$observation->raised_by_designation : '' }}{{ $observation->raised_by_office ? ' · '.$observation->raised_by_office : '' }} · {{ $observation->created_at?->format('d-m-Y H:i') }}</span>
                                 </div>
