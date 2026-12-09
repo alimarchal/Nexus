@@ -114,7 +114,7 @@ final class PaperFieldHelp
         'checker_name' => 'The name of the branch supervisor or data entry checker.',
         'checker_employee_no' => 'The employee or P.A number of the checker.',
         'checker_signed' => 'Tick once the checker has signed.',
-        'docs' => 'The documents obtained from the customer. Upload their scanned pages under "Scanned pages" below the form.',
+        'docs' => 'The documents obtained from the customer. Tick each one collected, then upload its scan on the same row.',
     ];
 
     /**

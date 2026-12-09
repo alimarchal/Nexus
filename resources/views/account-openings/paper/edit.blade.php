@@ -28,6 +28,11 @@
     $followers = collect(array_keys($conditions))
         ->mapWithKeys(fn (string $name): array => [$name => \App\Support\PaperForm\PaperFieldFormats::byAnswer($name)['field'] ?? null])
         ->filter()->all();
+    // Section 19 (issue #300): its checklists with the answers that switch them on, and the documents already uploaded.
+    $documentFields = collect(collect($sections)->firstWhere('key', 'documents')['fields'] ?? [])
+        ->mapWithKeys(fn (array $field): array => [$field['name'] => (object) ($field['show'] ?? [])])->all();
+    $uploadedSlots = $accountOpeningRequest->getMedia(\App\Support\PaperForm\PaperUploads::COLLECTION)
+        ->map(fn ($media) => $media->getCustomProperty('slot'))->filter()->values()->all();
 @endphp
 
 <x-app-layout>
@@ -77,6 +82,20 @@
                         }
                         if (cleared && window.jQuery) { this.$nextTick(() => window.jQuery(this.$root).find('select.select2-hidden-accessible').trigger('change.select2')); }
                     },
+                    documentFields: @js((object) $documentFields),
+                    uploaded: @js($uploadedSlots),
+                    // Whether the nature of account switches on any checklist of section 19.
+                    hasDocuments() { return Object.values(this.documentFields).some((show) => this.holds(show)); },
+                    // The ticked documents of section 19, and how many of them have a file.
+                    documentCount() {
+                        let ticked = 0, done = 0;
+                        for (const [name, show] of Object.entries(this.documentFields)) {
+                            if (! this.holds(show)) { continue; }
+                            for (const key of [].concat(this.d[name] ?? [])) { ticked++; if (this.uploaded.includes('document:' + name + '.' + key)) { done++; } }
+                        }
+                        return { ticked, done };
+                    },
+                    noteUpload(detail) { this.uploaded = this.uploaded.filter((slot) => slot !== detail.slot).concat(detail.uploaded ? [detail.slot] : []); },
                     helpName: null,
                     openHelp(name) { this.helpName = name; this.$nextTick(() => this.$refs.fieldHelp.showModal()); },
                     help() { return this.fieldHelp[this.helpName] || { title: '', note: null, rules: [] }; },
@@ -125,7 +144,7 @@
                             this.$nextTick(() => { bad.focus(); bad.reportValidity(); });
                         }
                     },
-                }" @submit="check($event)">
+                }" @submit="check($event)" @paper-upload.window="noteUpload($event.detail)" @paper-go.window="showAll = false; go($event.detail)">
                 @csrf
                 @method('PUT')
 
@@ -154,6 +173,12 @@
                                                     :class="left(section.key) === 0 ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'"
                                                     :title="left(section.key) === 0 ? 'All mandatory boxes filled' : left(section.key) + ' mandatory left'"
                                                     x-text="left(section.key) === 0 ? '✓' : left(section.key) + ' left'"></span>
+                                            </template>
+                                            {{-- Section 19: how many of the ticked documents have their file uploaded. --}}
+                                            <template x-if="section.key === 'documents' && documentCount().ticked > 0">
+                                                <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" data-paper-documents-count
+                                                    :class="documentCount().done === documentCount().ticked ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'"
+                                                    x-text="documentCount().done + ' of ' + documentCount().ticked + ' uploaded'"></span>
                                             </template>
                                         </button>
                                     </li>
@@ -188,6 +213,13 @@
                                         </div>
                                     @endif
                                     <x-aof-section :title="$section['number'].'. '.$section['title']" :subtitle="$section['subtitle'] ?? null">
+                                        @if ($section['key'] === 'documents')
+                                            {{-- Every checklist follows the nature of account: say so rather than show an empty section (issue #300). --}}
+                                            <div x-show="! hasDocuments()" x-cloak class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-documents-empty>
+                                                <p>Choose the <b>Nature of Account</b> in section 3 first. The documents to collect, and their uploads, depend on it.</p>
+                                                <button type="button" @click="showAll = false; go('nature')" class="rounded-md bg-blue-950 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-white hover:bg-green-800">Go to section 3</button>
+                                            </div>
+                                        @endif
                                         <div class="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
                                             @foreach (\App\Support\PaperForm\PaperFormLayout::groups($section) as $layoutGroup)
                                                 @if ($layoutGroup['legend'] !== null)

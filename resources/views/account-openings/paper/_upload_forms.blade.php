@@ -1,17 +1,18 @@
-{{-- Upload and remove the signatures, thumb impressions and documents of the old form (each is its own small form). --}}
+{{-- Upload and remove the signatures and thumb impressions of the old form (each is its own small form). The documents
+     are uploaded next to each document in section 19 (issue #300); this box only points there. --}}
 @php
     $uploads = $accountOpeningRequest->getMedia(\App\Support\PaperForm\PaperUploads::COLLECTION)
         ->keyBy(fn ($media) => $media->getCustomProperty('slot'));
     $groups = [
         'Specimen signatures & thumb impressions' => \App\Support\PaperForm\PaperUploads::signatureSlots($values),
-        'Documents/Papers to be Obtained' => \App\Support\PaperForm\PaperUploads::documentSlots($values),
     ];
+    $documentSlotCount = count(\App\Support\PaperForm\PaperUploads::documentSlots($values));
 @endphp
 
 <div class="mt-6 space-y-6 overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg" id="paper-uploads" data-uploads>
     <div>
         <h3 class="text-base font-bold uppercase tracking-wide text-green-800">Uploads</h3>
-        <p class="text-xs text-gray-600">Upload a JPG, PNG or PDF (up to {{ \App\Support\PaperForm\PaperUploads::MAX_KILOBYTES / 1024 }} MB) for each signature, thumb impression and document. A new upload replaces the old one in the same place. The list follows the form above: save the applicant names and the nature of account first.</p>
+        <p class="text-xs text-gray-600">Upload a JPG, PNG or PDF (up to {{ \App\Support\PaperForm\PaperUploads::MAX_KILOBYTES / 1024 }} MB) for each signature and thumb impression. A new upload replaces the old one in the same place. The list follows the form above: save the applicant names first.</p>
     </div>
 
     @foreach ($groups as $heading => $slots)
@@ -52,10 +53,27 @@
             </ul>
         </div>
     @endforeach
+
+    <div data-uploads-documents>
+        <h4 class="mb-2 text-sm font-semibold text-gray-700">Documents/Papers to be Obtained</h4>
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm {{ $documentSlotCount === 0 ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-gray-200 bg-gray-50 text-gray-700' }}">
+            @if ($documentSlotCount === 0)
+                <p>Choose the <b>Nature of Account</b> in section 3 first and save. The documents to collect depend on it.</p>
+                <button type="button" @click="$dispatch('paper-go', 'nature'); document.getElementById('paper-form').scrollIntoView({ behavior: 'smooth' })" x-data
+                    class="rounded-md bg-blue-950 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-white hover:bg-green-800">Go to section 3</button>
+            @else
+                <p>Each document is uploaded on its own row in section 19, next to its tick box.</p>
+                <button type="button" @click="$dispatch('paper-go', 'documents')" x-data
+                    class="rounded-md bg-blue-950 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-white hover:bg-green-800">Upload documents in section 19</button>
+            @endif
+        </div>
+    </div>
 </div>
 
 <script>
     function paperUpload(config) {
+        const token = () => document.querySelector('meta[name=csrf-token]')?.content ?? '';
+
         return {
             upload: config.upload,
             busy: false,
@@ -80,11 +98,48 @@
                     this.busy = false;
                 }
             },
+            // Tells the form which slots hold a file, for the "uploaded" count of section 19.
+            announce() {
+                if (config.slot) {
+                    window.dispatchEvent(new CustomEvent('paper-upload', { detail: { slot: config.slot, uploaded: !! this.upload } }));
+                }
+            },
             async send(form) {
                 const payload = await this.call(form.action, new FormData(form));
                 if (payload) {
                     this.upload = payload.upload;
                     form.reset();
+                }
+            },
+            // An upload from a row inside the main form (section 19), which cannot hold a form of its own.
+            async sendFile(input) {
+                if (! input.files.length) {
+                    this.failed = true;
+                    this.message = 'Choose a file first.';
+
+                    return;
+                }
+                const body = new FormData();
+                body.append('_token', token());
+                body.append('slot', config.slot);
+                body.append('file', input.files[0]);
+                const payload = await this.call(config.storeUrl, body);
+                if (payload) {
+                    this.upload = payload.upload;
+                    input.value = '';
+                    this.announce();
+                }
+            },
+            async removeUpload() {
+                if (! confirm('Remove this upload?')) {
+                    return;
+                }
+                const body = new FormData();
+                body.append('_token', token());
+                body.append('_method', 'DELETE');
+                if (await this.call(this.upload.destroy_url, body)) {
+                    this.upload = null;
+                    this.announce();
                 }
             },
             async remove(form) {
