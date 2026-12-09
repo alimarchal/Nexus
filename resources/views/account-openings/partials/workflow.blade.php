@@ -164,7 +164,13 @@
                 @endif
 
                 @if ($accountOpeningRequest->rejection_reason && in_array($stageKey, ['maker', 'maker_correction'], true))
-                    <div class="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"><b>Sent back to the inputter:</b> {{ rtrim($accountOpeningRequest->rejection_reason, '. ') }}. Correct the form and submit it again.</div>
+                    <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900" data-returned-box>
+                        <p class="min-w-0 flex-1"><b>Sent back to the inputter:</b> {{ rtrim($accountOpeningRequest->rejection_reason, '. ') }}. Correct the form and submit it again.</p>
+                        {{-- Only the inputter who may edit it now gets the way to fix it (issue #298); the server still refuses anyone else. --}}
+                        @if ($canEdit ?? false)
+                            <a href="{{ \App\Support\AccountOpeningEditTarget::form($accountOpeningRequest)['url'] }}" class="ak-btn ak-btn-primary shrink-0" data-edit-returned-form>Edit form</a>
+                        @endif
+                    </div>
                 @endif
                 @if ($instance?->status === 'declined')
                     <div class="mb-4 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900" data-declined><b>Declined:</b> {{ $accountOpeningRequest->rejection_reason }}. The case is closed.</div>

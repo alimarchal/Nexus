@@ -122,9 +122,10 @@
                     </div>
 
                     <div class="flex space-x-3">
-                        <button type="submit" name="save_and_exit" value="1"
+                        {{-- Opened from "Edit" on a returned form (issue #298): saving goes back to the form and its observations. --}}
+                        <button type="submit" name="save_and_exit" value="1" data-save-and-exit
                             class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-widest text-gray-700 hover:bg-gray-50">
-                            Save &amp; Exit
+                            {!! request('return') === 'form' ? 'Save &amp; back to the form' : 'Save &amp; Exit' !!}
                         </button>
                         <button type="submit"
                             class="inline-flex items-center rounded-md border border-transparent bg-blue-950 px-6 py-2 text-xs font-semibold uppercase tracking-widest text-white transition duration-150 ease-in-out hover:bg-green-800">
