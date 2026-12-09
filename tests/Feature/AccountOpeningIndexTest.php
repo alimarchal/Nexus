@@ -44,7 +44,7 @@ function makeAof(mixed $test, Branch $branch, string $status = 'draft', string $
     return $request;
 }
 
-test('the list shows the status counts as cards and tabs', function () {
+test('the list shows the status counts as tabs and hides queue links while nothing waits', function () {
     makeAof($this, $this->branchA, 'draft');
     makeAof($this, $this->branchA, 'submitted');
     makeAof($this, $this->branchA, 'under_review');
@@ -56,7 +56,11 @@ test('the list shows the status counts as cards and tabs', function () {
     expect($response->viewData('stats'))->toMatchArray(['total' => 5, 'awaiting' => 2])
         ->and($response->viewData('stats')['by_status'])->toBe(['draft' => 1, 'submitted' => 1, 'under_review' => 1, 'approved' => 2, 'rejected' => 0, 'declined' => 0]);
 
-    $response->assertSee('Waiting for checker')->assertSee('With Regional Officer')->assertSee('With branch checker')->assertSee('Returned');
+    // Statuses set directly start no workflow stage, so the checker and Regional Officer queues are empty.
+    expect($response->viewData('stats'))->toMatchArray(['awaiting_checker' => 0, 'awaiting_desk' => 0]);
+
+    $response->assertSee('With branch checker')->assertSee('Under review')->assertSee('Returned')
+        ->assertDontSee('data-kpi="checker"', false)->assertDontSee('data-kpi="desk"', false);
 });
 
 test('a status tab lists only that status while the tab counts ignore the tab itself', function () {

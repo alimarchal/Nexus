@@ -20,6 +20,8 @@
     <php>
         <env name="APP_ENV" value="testing"/>
         <env name="AOF_STRICT_STEPS" value="false"/>
+        <env name="AOF_NEW_FORM_ENABLED" value="true"/>
+        <env name="AOF_OLD_FORM_ENABLED" value="true"/>
         <env name="AKSIC_ALLOW_OVER_QUOTA" value="false"/>
         <env name="AKSIC_COUNT_CONSENT_AWAITED" value="false"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
