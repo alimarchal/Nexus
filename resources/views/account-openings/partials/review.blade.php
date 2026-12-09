@@ -142,7 +142,7 @@
         x-data="aofReview(@js([
             'listUrl' => route('account-openings.comments.index', $accountOpeningRequest),
             'saveUrl' => route('account-openings.comments.save', $accountOpeningRequest),
-            'deleteUrl' => url('product/account-openings/'.$accountOpeningRequest->id.'/comments'),
+            'deleteUrl' => url('workspace/account-openings/'.$accountOpeningRequest->id.'/comments'),
             'submitUrl' => route('account-openings.comments.submit', $accountOpeningRequest),
             'canComment' => $canComment,
         ]))" x-init="boot()">

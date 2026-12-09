@@ -66,7 +66,7 @@ class FileManagementSystemController extends Controller implements HasMiddleware
     public const PER_PAGE = [10, 25, 50, 100, 300];
 
     /**
-     * File list: /product/file-management-systems -- same layout as the AKSIC
+     * File list: /workspace/file-management-systems -- same layout as the AKSIC
      * case list (KPI cards, status tabs, filters with chips, sortable table).
      * Only the user's own office's files are listed (visibleTo).
      */

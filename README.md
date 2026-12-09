@@ -24,11 +24,11 @@ Nexus is the Bank of Azad Jammu & Kashmir's internal Laravel application: accoun
 
 | Module | What it does | Where |
 |---|---|---|
-| **Account Opening (AOF)** | Opens customer accounts on the new BAJK form (6-step wizard) or the old BAJK paper form (one 19-section page), with maker-checker approval and a full history | Product → Account openings |
-| **File management** | Digital file records with scanned pages, archive boxes, transfers between offices, and the 20 ORU record categories | Product → File management, Settings → File categories |
-| **AKSIC** | Loan cases, amortization, claims, budget and rules, plus the AKSIC 2025 applications synced from the government API (own view / sync / status permissions) | Product → AKSIC, Products → AKSIC 2025 |
-| **Complaints** | Complaints with categories, assignments, escalation, comments, witnesses and metrics | Products → Complaints |
-| **Employee resources** | Records for employees | Products → Employee resources |
+| **Account Opening (AOF)** | Opens customer accounts on the new BAJK form (6-step wizard) or the old BAJK paper form (one 19-section page), with maker-checker approval and a full history | Workspace → Account openings |
+| **File management** | Digital file records with scanned pages, archive boxes, transfers between offices, and the 20 ORU record categories | Workspace → File management, Settings → File categories |
+| **AKSIC** | Loan cases, amortization, claims, budget and rules, plus the AKSIC 2025 applications synced from the government API (own view / sync / status permissions) | Workspace → AKSIC, Workspace → AKSIC 2025 |
+| **Complaints** | Complaints with categories, assignments, escalation, comments, witnesses and metrics | Workspace → Complaints |
+| **Employee resources** | Records for employees | Workspace → Employee resources |
 | **Settings** | Branches, regions, districts, branch targets, managers, categories, users, roles, permissions | Settings |
 
 Access to every module is permission-driven (see [Roles and permissions](#roles-and-permissions)) and every list is limited to the user's own office: branch users see their branch, region users their region's branches, head office and super admin see everything.

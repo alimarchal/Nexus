@@ -26,11 +26,11 @@
                     </div>
                 @endif
 
-                @canany(['view aksics', 'view aksic claims', 'view file management systems', 'view account openings'])
+                @canany(\App\Support\WorkspaceMenu::permissions())
                     <div class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex">
-                        <x-nav-link href="{{ route('product.index') }}" :active="request()->is('product*')">
+                        <x-nav-link href="{{ route('workspace.index') }}" :active="request()->is('workspace*')">
 
-                            {{ __('Product') }}
+                            {{ __('Workspace') }}
                         </x-nav-link>
                     </div>
                 @endcanany
@@ -200,9 +200,9 @@
                     {{ __('Dashboard') }}
                 </x-responsive-nav-link>
             @endif
-            @canany(['view aksics', 'view aksic claims', 'view file management systems', 'view account openings'])
-                <x-responsive-nav-link href="{{ route('product.index') }}" :active="request()->is('product*')">
-                    {{ __('Product') }}
+            @canany(\App\Support\WorkspaceMenu::permissions())
+                <x-responsive-nav-link href="{{ route('workspace.index') }}" :active="request()->is('workspace*')">
+                    {{ __('Workspace') }}
                 </x-responsive-nav-link>
             @endcanany
 

@@ -12,7 +12,7 @@ use Database\Seeders\AksicDemoCasesSeeder;
 use Spatie\Permission\Models\Permission;
 
 /*
- * Markup budget page (/product/aksic-budgets/{id}) and the AKSIC rules report:
+ * Markup budget page (/workspace/aksic-budgets/{id}) and the AKSIC rules report:
  * position figures, the three views and the print layout.
  */
 beforeEach(function (): void {

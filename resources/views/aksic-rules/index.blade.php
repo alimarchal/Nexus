@@ -1,7 +1,7 @@
 <x-app-layout>
     <x-slot name="header">
-        <x-page-header title="Product AKSIC Rules" :createRoute="route('aksic-rules.create')" createLabel="Add Rule"
-            createPermission="create aksic rules" :showSearch="true" :showRefresh="true" backRoute="product.index" />
+        <x-page-header title="AKSIC Rules" :createRoute="route('aksic-rules.create')" createLabel="Add Rule"
+            createPermission="create aksic rules" :showSearch="true" :showRefresh="true" backRoute="workspace.index" />
     </x-slot>
 
     <x-filter-section :action="route('aksic-rules.index')">

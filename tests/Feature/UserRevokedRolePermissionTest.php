@@ -35,13 +35,13 @@ test('a role permission revoked for one user is denied to them only', function (
 test('the product page hides the card and the module returns 403 for the user it is revoked for', function (): void {
     $this->adal->deniedPermissions()->attach($this->fileManagement->id);
 
-    $this->actingAs($this->adal->fresh())->get(route('product.index'))
+    $this->actingAs($this->adal->fresh())->get(route('workspace.index'))
         ->assertOk()
         ->assertDontSee('href="'.route('file-management-systems.index').'"', false)
         ->assertSee('href="'.route('aksic.index').'"', false);
 
     $this->actingAs($this->adal->fresh())->get(route('file-management-systems.index'))->assertForbidden();
-    $this->actingAs($this->colleague->fresh())->get(route('product.index'))
+    $this->actingAs($this->colleague->fresh())->get(route('workspace.index'))
         ->assertSee('href="'.route('file-management-systems.index').'"', false);
 });
 

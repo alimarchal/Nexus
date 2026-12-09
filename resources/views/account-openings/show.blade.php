@@ -11,7 +11,7 @@
         <div class="ak-head">
             <div>
                 <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('product.index') }}">Product</a><span aria-hidden="true">›</span>
+                    <a href="{{ route('workspace.index') }}">Workspace</a><span aria-hidden="true">›</span>
                     <a href="{{ route('account-openings.index') }}">Account opening</a><span aria-hidden="true">›</span>
                     <span>{{ $accountOpeningRequest->request_number }}</span>
                 </nav>

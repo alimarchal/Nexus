@@ -13,7 +13,7 @@ use Spatie\Permission\Models\Role;
 
 /*
  * Demo seeder, large per-page sizes, CSV export and print header on the
- * AKSIC list (/product/aksic).
+ * AKSIC list (/workspace/aksic).
  */
 beforeEach(function (): void {
     // Excel import / export are off unless .env switches them on (config/aksic.php).
