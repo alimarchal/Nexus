@@ -16,7 +16,8 @@ use Illuminate\Validation\Rule;
  * A condition may also be ['any' => [condition, condition]]: it holds when one of them does.
  * A field (or section) with a "show" condition applies only while every condition holds, for example
  * ['account_nature' => 'individual'] or ['individual_kind' => ['joint']]. A value that is not shown is ignored.
- * An option listed in a field's "other" gets an "Other (specify)" text box, saved as "{name}_other".
+ * An option listed in a field's "other" gets an "Other (specify)" text box, saved as "{name}_other". While that option is
+ * chosen the text is mandatory, the same as a field marked "required": a draft saves without it, submitting does not.
  */
 final class PaperFormSchema
 {
@@ -295,6 +296,10 @@ final class PaperFormSchema
             foreach ($section['fields'] as $field) {
                 if (($field['required'] ?? false) && ! self::carriesNoValue($field) && self::isBlank($values[$field['name']] ?? null)) {
                     $missing[] = $field['label'];
+                }
+
+                if (isset($field['other']) && self::holds([$field['name'] => (array) $field['other']], $values) && self::isBlank($values[$field['name'].'_other'] ?? null)) {
+                    $missing[] = $field['label'].' (Other, specify)';
                 }
             }
         }

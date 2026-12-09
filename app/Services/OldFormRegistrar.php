@@ -113,7 +113,8 @@ final class OldFormRegistrar
                 'full_name' => $name,
                 'parent_or_spouse_name' => $values["a{$n}_parent_name"] ?? null,
                 'gender_id' => Gender::query()->where('code', strtoupper((string) ($values["a{$n}_gender"] ?? '')))->value('id'),
-                'marital_status_id' => MaritalStatus::query()->where('code', strtoupper((string) ($values["a{$n}_marital_status"] ?? '')))->value('id'),
+                'marital_status_id' => $this->maritalStatusId($values["a{$n}_marital_status"] ?? null),
+                'marital_status_other' => ($values["a{$n}_marital_status"] ?? null) === 'other' ? ($values["a{$n}_marital_status_other"] ?? null) : null,
                 'date_of_birth' => $values["a{$n}_dob"] ?? null,
                 'residence_country_id' => $this->countryId($values["a{$n}_country_of_residence"] ?? null),
                 'employer_institution_name' => $values["a{$n}_employer"] ?? null,
@@ -339,6 +340,21 @@ final class OldFormRegistrar
             $index === 0 => 'primary',
             default => 'joint',
         };
+    }
+
+    /**
+     * The marital status picked on the paper form: its value is the reference code in lower case, and "other" is
+     * the Others row (MS_OTHERS).
+     */
+    private function maritalStatusId(?string $value): ?string
+    {
+        if (blank($value)) {
+            return null;
+        }
+
+        $code = $value === 'other' ? 'MS_OTHERS' : strtoupper($value);
+
+        return MaritalStatus::query()->where('code', $code)->value('id');
     }
 
     private function countryId(?string $name): ?string

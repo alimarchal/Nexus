@@ -157,8 +157,9 @@ final class PaperFormSections
             $fields[] = ['name' => 'a'.$n.'_parent_name', 'type' => 'text', 'label' => $applicant.': Father\'s / Husband\'s name', 'required' => $required, 'show' => $show];
             $fields[] = ['name' => 'a'.$n.'_gender', 'type' => 'radio', 'label' => $applicant.': Gender', 'required' => $required, 'show' => $show,
                 'options' => ['male' => 'Male', 'female' => 'Female']];
-            $fields[] = ['name' => 'a'.$n.'_marital_status', 'type' => 'radio', 'label' => $applicant.': Marital Status', 'required' => $required, 'show' => $show,
-                'options' => ['married' => 'Married', 'single' => 'Single']];
+            // A drop-down (issue #307): the stored values married and single are kept, so saved forms still open.
+            $fields[] = ['name' => 'a'.$n.'_marital_status', 'type' => 'select', 'label' => $applicant.': Marital Status', 'required' => $required, 'show' => $show, 'other' => 'other',
+                'options' => ['single' => 'Single', 'married' => 'Married', 'widowed' => 'Widowed', 'divorced' => 'Divorced', 'separated' => 'Separated', 'other' => 'Other (specify)']];
             $fields[] = ['name' => 'a'.$n.'_dob', 'type' => 'date', 'label' => $applicant.': Date of Birth', 'past' => true, 'show' => $show];
             $fields[] = ['name' => 'preferred_language_'.$n, 'type' => 'text', 'label' => 'Preferred Language (Applicant '.$n.')', 'max' => 60, 'show' => $show];
             $fields[] = ['name' => 'a'.$n.'_nationality', 'type' => 'text', 'label' => $applicant.': Nationality', 'required' => $required, 'show' => $show, 'max' => 60];

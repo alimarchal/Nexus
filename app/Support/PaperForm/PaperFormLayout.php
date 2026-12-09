@@ -65,7 +65,7 @@ final class PaperFormLayout
 
     /**
      * Section key => the mandatory boxes of the section with their own condition, for the progress shown beside
-     * each section in the list.
+     * each section in the list. An "Other (specify)" box is mandatory while Other is chosen.
      *
      * @return array<string, list<array{name: string, show: array<string, mixed>}>>
      */
@@ -77,6 +77,11 @@ final class PaperFormLayout
             foreach ($section['fields'] as $field) {
                 if (($field['required'] ?? false) && ! in_array($field['type'], ['heading', 'terms'], true)) {
                     $required[$section['key']][] = ['name' => $field['name'], 'show' => $field['show'] ?? []];
+                }
+
+                // The "Other (specify)" text is mandatory while Other is chosen.
+                if (isset($field['other'])) {
+                    $required[$section['key']][] = ['name' => $field['name'].'_other', 'show' => [...($field['show'] ?? []), $field['name'] => array_values((array) $field['other'])]];
                 }
             }
         }

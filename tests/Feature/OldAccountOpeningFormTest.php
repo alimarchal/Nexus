@@ -5,11 +5,13 @@ use App\Models\AccountOpeningRequest;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\CustomerCategory;
+use App\Models\MaritalStatus;
 use App\Models\RiskCategory;
 use App\Models\User;
 use App\Models\WorkflowEvent;
 use App\Services\AccountOpeningWorkflow;
 use App\Services\Workflow\Subjects\AccountOpeningSubject;
+use App\Support\PaperForm\PaperFormLayout;
 use App\Support\PaperForm\PaperFormSchema;
 use App\Support\PaperForm\PaperUploads;
 use Database\Seeders\BajkAccountOpeningSeeder;
@@ -560,6 +562,58 @@ test('approving an old request creates the customer and the account from the pap
         ->and($account->holders)->toHaveCount(1)
         ->and($account->holders->first()->customer_id)->toBe($customer->id)
         ->and($account->holders->first()->holder_role)->toBe('primary');
+});
+
+test('the marital status is a drop-down of every status, with Other (specify)', function () {
+    $field = collect(PaperFormSchema::sections())->pluck('fields')->flatten(1)->firstWhere('name', 'a1_marital_status');
+
+    expect($field['type'])->toBe('select')
+        ->and($field['options'])->toBe(['single' => 'Single', 'married' => 'Married', 'widowed' => 'Widowed', 'divorced' => 'Divorced', 'separated' => 'Separated', 'other' => 'Other (specify)'])
+        ->and($field['other'])->toBe('other');
+
+    $request = startOldForm($this);
+    saveOldForm($this, $request, completeIndividual(['a1_marital_status' => 'engaged']))->assertSessionHasErrors('data.a1_marital_status');
+});
+
+test('Other marital status needs the typed status, which is cleared once another status is chosen', function () {
+    $request = startOldForm($this);
+
+    // A draft saves without it, but the form cannot be submitted until the other status is typed.
+    saveOldForm($this, $request, completeIndividual(['a1_marital_status' => 'other']))->assertSessionHasNoErrors();
+    expect(PaperFormSchema::missingRequired($request->fresh()->paperForm->values()))->toBe(['Applicant 1: Marital Status (Other, specify)']);
+    $this->actingAs($this->admin)->post(route('account-openings.submit', $request))
+        ->assertSessionHas('error', 'Fill in the mandatory fields before submitting: Applicant 1: Marital Status (Other, specify)');
+    expect(collect(PaperFormLayout::requiredBySection()['personal'] ?? [])->firstWhere('name', 'a1_marital_status_other')['show'])
+        ->toMatchArray(['a1_marital_status' => ['other']]);
+
+    saveOldForm($this, $request, completeIndividual(['a1_marital_status' => 'other', 'a1_marital_status_other' => 'Engaged']))->assertSessionHasNoErrors();
+    expect($request->fresh()->paperForm->data['a1_marital_status_other'])->toBe('Engaged');
+
+    saveOldForm($this, $request, completeIndividual(['a1_marital_status' => 'widowed', 'a1_marital_status_other' => 'Engaged']))->assertSessionHasNoErrors();
+    expect($request->fresh()->paperForm->data['a1_marital_status_other'])->toBeNull();
+});
+
+test('registering an old form links each new marital status, and Others keeps the typed text', function (string $picked, string $code, ?string $other) {
+    $request = approveOldIndividual($this, ['a1_marital_status' => $picked, 'a1_marital_status_other' => $other]);
+
+    expect($request->customer->individual->maritalStatus->code)->toBe($code)
+        ->and($request->customer->individual->marital_status_other)->toBe($other);
+})->with([
+    'widowed' => ['widowed', 'WIDOWED', null],
+    'divorced' => ['divorced', 'DIVORCED', null],
+    'separated' => ['separated', 'SEPARATED', null],
+    'other' => ['other', 'MS_OTHERS', 'Engaged'],
+    'married (saved before)' => ['married', 'MARRIED', null],
+]);
+
+test('the migration adds the new marital statuses to a database seeded before, once', function () {
+    MaritalStatus::query()->whereIn('code', ['WIDOWED', 'DIVORCED', 'SEPARATED'])->delete();
+    $migration = require database_path('migrations/2026_12_09_111055_add_widowed_divorced_separated_marital_statuses.php');
+
+    $migration->up();
+    $migration->up();
+
+    expect(MaritalStatus::query()->orderBy('sort_order')->pluck('code')->all())->toBe(['MARRIED', 'SINGLE', 'WIDOWED', 'DIVORCED', 'SEPARATED', 'MS_OTHERS']);
 });
 
 test('a customer with the same CNIC is linked, not duplicated', function () {
