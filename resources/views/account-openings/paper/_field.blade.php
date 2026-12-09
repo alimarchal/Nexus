@@ -19,7 +19,7 @@
     $maxLength = $spec ? min($spec['max'], $field['max'] ?? 150) : ($field['max'] ?? 150);
 @endphp
 
-<div @class(['md:col-span-2' => in_array($field['type'], ['textarea', 'repeater', 'heading', 'terms'], true)]) data-field="{{ $name }}" @if ($error) data-invalid @endif
+<div @class(['md:col-span-2' => in_array($field['type'], ['textarea', 'repeater', 'heading', 'terms'], true) || str_starts_with($name, 'docs_')]) data-field="{{ $name }}" @if ($error) data-invalid @endif
     @if ($show !== []) x-show="holds(@js($show))" x-cloak @endif>
     @if ($field['type'] === 'heading')
         <h4 class="mt-2 border-b border-gray-200 pb-1 text-sm font-bold text-gray-800">{{ rtrim(rtrim($field['label'], '*')) }}@if (str_ends_with($field['label'], '*')) <span class="font-bold text-red-600">*</span>@endif</h4>
@@ -114,6 +114,10 @@
                 @break
 
             @case('checks')
+                @if (str_starts_with($name, 'docs_'))
+                    @include('account-openings.paper._document_checklist')
+                    @break
+                @endif
                 @php($single = isset($field['single']) ? \App\Support\PaperForm\PaperFormSchema::singleChoiceFields($field['single']) : null)
                 <div @class(['mt-2 flex flex-wrap gap-2', $group]) @if ($single) data-single-choice="{{ $field['single'] }}" @endif>
                     @foreach ($field['options'] as $value => $optionLabel)

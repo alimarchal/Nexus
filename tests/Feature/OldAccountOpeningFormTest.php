@@ -931,3 +931,40 @@ test('only one special category of account can be chosen, and it can be cleared 
         ->assertSee('data-single-choice="special_category"', false)
         ->assertSee('Tick one only. Untick it to clear the choice.', false);
 });
+
+test('without a nature of account, section 19 and the uploads box say to choose it in section 3 (issue #300)', function () {
+    $request = startOldForm($this);
+
+    $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))
+        ->assertSuccessful()
+        ->assertSee('data-documents-empty', false)
+        ->assertSee('Choose the <b>Nature of Account</b> in section 3 first', false)
+        ->assertSee('go(\'nature\')', false)
+        ->assertSee('$dispatch(\'paper-go\', \'nature\')', false)
+        ->assertDontSee('@click="sendFile($refs.file)"', false);
+});
+
+test('each document of section 19 is uploaded on its own row next to its tick box (issue #300)', function () {
+    $request = oldFormForUploads($this);
+    uploadToOldForm($this, $request, 'document:docs_individual.d1')->assertSessionHasNoErrors();
+
+    $response = $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))->assertSuccessful();
+
+    foreach (range(1, 6) as $n) {
+        $response->assertSee('data-document-slot="document:docs_individual.d'.$n.'"', false);
+    }
+    $response->assertSee('@click="sendFile($refs.file)"', false)
+        ->assertSee('signature.png')
+        ->assertSee('Upload documents in section 19')
+        ->assertDontSee('data-slot="document:', false);
+});
+
+test('a checklist that is not saved yet asks to save before uploading (issue #300)', function () {
+    $request = oldFormForUploads($this);
+
+    // The business checklists are on the page for when the nature of account changes, but have no upload slots yet.
+    $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))
+        ->assertSee('data-document-checklist="docs_partnership"', false)
+        ->assertSee('data-document-save-first', false)
+        ->assertDontSee('data-document-slot="document:docs_partnership.d1" x-data', false);
+});

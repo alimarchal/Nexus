@@ -34,7 +34,7 @@ final class PaperFormHelp
         'kyc_business' => 'KYC: the type of customer, the group companies, the area of activity and the ultimate beneficiary.',
         'recommendation' => 'The sales staff or relationship manager who recommends the account: name and employee number.',
         'authorization' => 'The names and employee or P.A numbers of the authorizing officer and the checker.',
-        'documents' => 'The documents obtained from the customer. Upload their scanned pages below the form.',
+        'documents' => 'The documents obtained from the customer. The list follows the Nature of Account in section 3. Tick each document collected and upload its scan on the same row.',
     ];
 
     /** @var array<string, string> */
