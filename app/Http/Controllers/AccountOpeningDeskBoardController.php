@@ -70,7 +70,7 @@ class AccountOpeningDeskBoardController extends Controller implements HasMiddlew
                 ->whereIn('current_stage_id', WorkflowStage::query()->whereIn('key', $deskStage && in_array($deskStage, self::DESK_STAGES, true) ? [$deskStage] : self::DESK_STAGES)->select('id'))
                 ->select('id'))
             ->when($filters['region_id'] ?? null, fn ($q, $v) => $q->whereIn('branch_id', Branch::query()->where('region_id', $v)->select('id')))
-            ->with(['branch.region', 'riskCategory', 'account:id,account_number,title_of_account', 'paperForm:id,account_opening_request_id,display_name', 'workflowInstance.stage', 'workflowInstance.assignee:id,name', 'referrals' => fn ($q) => $q->where('status', 'open')->with(['toUser:id,name', 'toDivision:id,name,short_name'])])
+            ->with(['branch.region', 'riskCategory', 'account:id,account_number,title_of_account', 'paperForm:id,account_opening_request_id,display_name', 'workflowInstance.stage', 'workflowInstance.assignee:id,name', 'lastReturnEvent', 'rejecter:id,name', 'referrals' => fn ($q) => $q->where('status', 'open')->with(['toUser:id,name', 'toDivision:id,name,short_name'])])
             ->oldest('updated_at')
             ->limit(200)
             ->get();

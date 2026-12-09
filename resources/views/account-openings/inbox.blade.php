@@ -63,6 +63,8 @@
             @endif
             <label class="text-xs"><span class="mb-0.5 block font-semibold">Stage</span>
                 <select name="stage" class="max-w-[11rem] rounded-md border-gray-300 bg-white py-1.5 text-sm"><option value="">All</option>@foreach ($stages as $stage)<option value="{{ $stage->key }}" @selected(($filters['stage'] ?? '') === $stage->key)>{{ $stage->name }}</option>@endforeach</select></label>
+            <label class="inline-flex items-center gap-1.5 self-center pt-4 text-xs font-semibold" data-filter="resubmitted">
+                <input type="checkbox" name="resubmitted" value="1" @checked($filters['resubmitted'] ?? false) class="rounded border-gray-300"> Resubmitted only</label>
             <label class="text-xs"><span class="mb-0.5 block font-semibold">Risk</span>
                 <select name="risk_category_id" class="rounded-md border-gray-300 bg-white py-1.5 text-sm"><option value="">All</option>@foreach ($riskCategories as $category)<option value="{{ $category->id }}" @selected(($filters['risk_category_id'] ?? '') == $category->id)>{{ $category->name }}</option>@endforeach</select></label>
             <label class="text-xs"><span class="mb-0.5 block font-semibold">Started from</span><input type="date" name="from" value="{{ $filters['from'] ?? '' }}" class="rounded-md border-gray-300 bg-white py-1.5 text-sm"></label>
@@ -86,6 +88,7 @@
                             <td class="py-2 px-3">
                                 @if ($case?->isActive())
                                     <span class="ak-status ak-status-blue">{{ $case->stage?->name }}</span>
+                                    <x-aof-resubmitted-tag :request="$row" />
                                     @if ($hold = $row->referrals->first())<div class="mt-1"><span class="ak-status ak-status-amber" data-on-hold>On hold: with {{ $hold->recipientName() }}</span></div>@endif
                                 @else
                                     <span class="ak-status {{ $case?->status === 'declined' ? 'ak-status-red' : 'ak-status-green' }}">{{ ucfirst((string) ($case?->status ?? $row->status)) }}</span>

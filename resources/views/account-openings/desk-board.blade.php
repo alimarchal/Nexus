@@ -117,7 +117,7 @@
                                     <td class="py-2 px-3"><input type="checkbox" name="ids[]" value="{{ $row->id }}" x-model="picked" aria-label="Select {{ $row->request_number }}"></td>
                                     <td class="py-2 px-3 whitespace-nowrap"><a class="ak-primary-link font-semibold" href="{{ route('account-openings.show', $row) }}">{{ $row->request_number }}</a><div class="text-xs text-gray-500">{{ $row->account?->title_of_account ?? $row->paperForm?->display_name }}</div></td>
                                     <td class="py-2 px-3">{{ $row->branch?->code }} {{ $row->branch?->name }}<div class="text-xs text-gray-500">{{ $row->branch?->region?->name }}</div></td>
-                                    <td class="py-2 px-3">{{ $case?->stage?->name }}@if ($hold = $row->referrals->first())<div class="mt-1"><span class="ak-status ak-status-amber" data-on-hold>On hold: with {{ $hold->recipientName() }}</span></div>@endif</td>
+                                    <td class="py-2 px-3">{{ $case?->stage?->name }}<x-aof-resubmitted-tag :request="$row" />@if ($hold = $row->referrals->first())<div class="mt-1"><span class="ak-status ak-status-amber" data-on-hold>On hold: with {{ $hold->recipientName() }}</span></div>@endif</td>
                                     <td class="py-2 px-3">{{ $case?->assignee?->name ?? 'Open queue' }}</td>
                                     <td class="py-2 px-3">{{ $row->riskCategory?->name ?? '—' }}</td>
                                     <td class="py-2 px-3 whitespace-nowrap">{{ $case?->updated_at?->format('d-m-Y H:i') }}</td>

@@ -43,12 +43,13 @@ class AccountOpeningInboxController extends Controller implements HasMiddleware
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
             'search' => ['nullable', 'string', 'max:100'],
+            'resubmitted' => ['nullable', 'boolean'],
         ]);
 
         $requests = $this->filtered($this->inbox->tab($tab, $user), $filters)
             ->with([
                 'branch.region', 'riskCategory', 'account:id,account_number,title_of_account', 'customer:id,cif_number',
-                'paperForm:id,account_opening_request_id,display_name', 'workflowInstance.stage', 'workflowInstance.assignee:id,name', 'referrals' => fn ($q) => $q->where('status', 'open')->with(['toUser:id,name', 'toDivision:id,name,short_name']),
+                'paperForm:id,account_opening_request_id,display_name', 'workflowInstance.stage', 'workflowInstance.assignee:id,name', 'lastReturnEvent', 'rejecter:id,name', 'referrals' => fn ($q) => $q->where('status', 'open')->with(['toUser:id,name', 'toDivision:id,name,short_name']),
             ])
             ->latest('updated_at')
             ->paginate(25)
@@ -82,6 +83,7 @@ class AccountOpeningInboxController extends Controller implements HasMiddleware
             ->when($filters['branch_id'] ?? null, fn ($q, $v) => $q->where('branch_id', $v))
             ->when($filters['region_id'] ?? null, fn ($q, $v) => $q->whereIn('branch_id', Branch::query()->where('region_id', $v)->select('id')))
             ->when($filters['risk_category_id'] ?? null, fn ($q, $v) => $q->where('risk_category_id', $v))
+            ->when($filters['resubmitted'] ?? false, fn ($q) => $q->resubmitted())
             ->when($filters['stage'] ?? null, fn ($q, $v) => $q->whereIn('workflow_instance_id', WorkflowInstance::query()
                 ->whereIn('current_stage_id', WorkflowStage::query()->where('key', $v)->select('id'))->select('id')))
             ->when($filters['from'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '>=', $v))

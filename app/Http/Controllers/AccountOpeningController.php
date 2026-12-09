@@ -105,7 +105,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
         $perPage = in_array((int) $request->query('per_page'), self::PER_PAGE, true) ? (int) $request->query('per_page') : 25;
 
         $accountOpeningRequests = $this->listQuery($request, $request->user())
-            ->with(['branch', 'paperForm', 'customer.individual', 'customer.organization', 'customer.customerCategory', 'customer.identifications', 'account.product', 'account.holders.customer.identifications'])
+            ->with(['workflowInstance.stage', 'lastReturnEvent', 'rejecter:id,name', 'branch', 'paperForm', 'customer.individual', 'customer.organization', 'customer.customerCategory', 'customer.identifications', 'account.product', 'account.holders.customer.identifications'])
             ->paginate($perPage)
             ->withQueryString();
 
@@ -158,7 +158,8 @@ class AccountOpeningController extends Controller implements HasMiddleware
                 }),
                 AllowedFilter::callback('region_id', fn ($query, $value) => $query->whereIn('branch_id', Branch::query()->where('region_id', $value)->select('id'))),
                 AllowedFilter::callback('cbs_status', fn ($query, $value) => $value === 'none' ? $query->whereNull('cbs_status') : $query->where('cbs_status', $value)),
-                AllowedFilter::callback('returned', fn ($query, $value) => $query->where('return_count', '>', 0)),
+                // "resubmitted" is the rule of the Resubmitted tag (issue #309); any other value: returned at least once.
+                AllowedFilter::callback('returned', fn ($query, $value) => $value === 'resubmitted' ? $query->resubmitted() : $query->where('return_count', '>', 0)),
                 AllowedFilter::scope('branch_id'),
                 AllowedFilter::scope('request_date_from', 'requestDateFrom'),
                 AllowedFilter::scope('request_date_to', 'requestDateTo'),
