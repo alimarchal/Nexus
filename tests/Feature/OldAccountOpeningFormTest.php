@@ -914,3 +914,20 @@ test('the account type boxes tick one at a time on the screen (issue #294)', fun
         ->assertSee('data-single-choice="account_type"', false)
         ->assertSee('Tick one account type only', false);
 });
+
+test('only one special category of account can be chosen, and it can be cleared (issue #299)', function () {
+    $request = startOldForm($this);
+
+    saveOldForm($this, $request, ['account_nature' => 'individual', 'special_category' => ['bajk_staff', 'minor']])
+        ->assertSessionHasErrors(['data.special_category' => 'Tick only one: Special Category of Account.']);
+
+    saveOldForm($this, $request, ['account_nature' => 'individual', 'special_category' => ['minor']])->assertSessionHasNoErrors();
+    expect($request->fresh()->paperForm->data['special_category'])->toBe(['minor']);
+
+    saveOldForm($this, $request, ['account_nature' => 'individual'])->assertSessionHasNoErrors();
+    expect($request->fresh()->paperForm->data['special_category'])->toBe([]);
+
+    $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))
+        ->assertSee('data-single-choice="special_category"', false)
+        ->assertSee('Tick one only. Untick it to clear the choice.', false);
+});

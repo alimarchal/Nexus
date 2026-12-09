@@ -413,7 +413,7 @@ final class PaperFormSections
             [
                 'key' => 'bank_use', 'number' => 18, 'title' => 'For Bank Use Only: Special Category of Account',
                 'fields' => [
-                    ['name' => 'special_category', 'type' => 'checks', 'label' => 'Special Category of Account', 'options' => [
+                    ['name' => 'special_category', 'type' => 'checks', 'label' => 'Special Category of Account', 'single' => 'special_category', 'options' => [
                         'bajk_staff' => 'BAJK Staff', 'minor' => 'Minor', 'illiterate' => 'Illiterate',
                         'parda_nasheen' => 'Parda Nasheen', 'blind' => 'Blind', 'registered_alien' => 'Registered Alien',
                     ]],
