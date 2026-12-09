@@ -1,9 +1,9 @@
 {{--
     Account Opening (AOF) list: /product/account-openings
-    Same layout as the Settings > Users list: one primary action, KPI cards that double as filters,
-    status tabs with counts, one search box with removable filter chips, a sortable dense table
-    (comfortable / compact) and a pager with rows-per-page. Only the user's own office is listed
-    (AccountOpeningRequest::visibleTo). Query parameters stay filter[...], sort, per_page.
+    Same layout as the Goods Issues list: the title with one row of round toolbar buttons, a filter panel that stays
+    hidden until the Filters button opens it (search, dates, quick dates, "More filters"), status tabs with counts,
+    removable filter chips, a compact sortable table (View + a more-actions menu) and a pager with rows-per-page.
+    Only the user's own office is listed (AccountOpeningRequest::visibleTo). Query parameters stay filter[...], sort, per_page.
 --}}
 @php
     $user = auth()->user();
@@ -21,9 +21,24 @@
 
         return $withFilters($f);
     };
+    $queueUrl = fn (string $queue) => $withFilters(array_merge(\Illuminate\Support\Arr::except($filters, ['status', 'queue']), ['queue' => $queue]));
     $sortUrl = fn (string $field) => request()->fullUrlWithQuery(['sort' => $sort === $field ? '-'.$field : $field, 'page' => null]);
     $ariaSort = fn (string $field) => $sort === $field ? 'ascending' : ($sort === '-'.$field ? 'descending' : 'none');
     $sortMark = fn (string $field) => $sort === $field ? "\u{25B2}" : ($sort === '-'.$field ? "\u{25BC}" : '');
+
+    // Quick dates set the request date range; "All" removes it.
+    $today = now()->toDateString();
+    $dateFrom = $filters['request_date_from'] ?? '';
+    $dateTo = $filters['request_date_to'] ?? '';
+    $rangeUrl = fn (?string $from, ?string $to) => $withFilters(array_filter(array_merge($filters, ['request_date_from' => $from, 'request_date_to' => $to])));
+    $ranges = [
+        'Today' => [$today, $today],
+        'Yesterday' => [now()->subDay()->toDateString(), now()->subDay()->toDateString()],
+        'This week' => [now()->startOfWeek()->toDateString(), $today],
+        'This month' => [now()->startOfMonth()->toDateString(), $today],
+        'Last 30 days' => [now()->subDays(29)->toDateString(), $today],
+        'All' => ['', ''],
+    ];
 
     $branchNames = $branches->mapWithKeys(fn ($b) => [$b->id => trim(($b->code ? $b->code.' - ' : '').$b->name)]);
     $formNames = ['individual_joint_sole' => 'Individual / Joint / Sole proprietor', 'entity' => 'Government / Company / NGO'];
@@ -52,63 +67,112 @@
         'region_id' => $regionNames[$value] ?? $value,
         'cbs_status' => $cbsNames[$value] ?? $value,
         'returned' => 'Returned at least once',
+        'request_date_from', 'request_date_to' => \Illuminate\Support\Carbon::canBeCreatedFromFormat($value, 'Y-m-d') ? \Illuminate\Support\Carbon::parse($value)->format('d M Y') : $value,
         default => $value,
     };
-    $sortNames = ['request_date' => 'Request date', 'request_number' => 'Request no', 'status' => 'Status', 'created_at' => 'Date added'];
+    $advancedKeys = ['queue', 'region_id', 'cbs_status', 'returned', 'branch_id'];
+    $advancedCount = collect($advancedKeys)->filter(fn ($k) => isset($filters[$k]))->count();
     $sortField = ltrim($sort, '-');
     $customerName = fn ($request) => $request->customer?->displayName() ?: ($request->paperForm?->display_name ?: 'Not captured yet');
+    $canMake = $user?->can('make account openings') ?? false;
+    $formsOn = ['new' => \App\Support\AccountOpeningForms::isEnabled('new'), 'old' => \App\Support\AccountOpeningForms::isEnabled('old')];
 @endphp
 
 <x-app-layout>
     <x-slot name="header">
-        <div class="ak-head">
-            <div>
-                <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('product.index') }}">Product</a><span aria-hidden="true">›</span><span>Account opening</span>
-                </nav>
-                <h1 class="ak-title">Account Opening (AOF)</h1>
-                <p class="ak-sub">Customer information, account details and due diligence for every new account.</p>
-            </div>
-            <div class="ak-head-actions">
-                <x-help.button :topic="'list'" />
-                <x-filter-toggle panel="list-filters" :open="(bool) $chips" />
-                <a href="{{ route('account-openings.inbox') }}" class="ak-btn ak-btn-outline" data-inbox-link>My work</a>
-                @can('manage account opening desk')
-                    <a href="{{ route('account-openings.desk.board') }}" class="ak-btn ak-btn-outline" data-desk-board-link>Desk board</a>
-                @endcan
-                <a href="{{ route('account-openings.analytics', ($filters['form_edition'] ?? '') === 'old' ? 'old' : 'new') }}" class="ak-btn ak-btn-outline" data-analytics-link>Analytics</a>
-                <a href="{{ route('product.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back</a>
-                <button type="button" class="ak-btn ak-btn-outline" onclick="window.print()">Print</button>
-                @can('make account openings')
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="inline-block text-xl font-semibold leading-tight text-gray-800 dark:text-gray-200">Account Opening (AOF)</h2>
+
+            <div class="flex flex-wrap items-center gap-2 print:hidden">
+                @if ($canMake)
                     {{-- Only the forms switched on in Settings > Account opening forms can be started. --}}
-                    @if (\App\Support\AccountOpeningForms::isEnabled('new'))
-                        <a href="{{ route('account-openings.create') }}" class="ak-btn ak-btn-primary"><span aria-hidden="true">＋</span> New account opening</a>
+                    @if ($formsOn['new'])
+                        <a href="{{ route('account-openings.create') }}" class="nexus-toolbar-action nexus-toolbar-primary">
+                            <svg class="size-5" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+                            New account opening
+                        </a>
                     @endif
-                    @if (\App\Support\AccountOpeningForms::isEnabled('old'))
-                        <a href="{{ route('account-openings.create', ['edition' => 'old']) }}" class="ak-btn ak-btn-primary"><span aria-hidden="true">＋</span> Old account opening</a>
+                    @if ($formsOn['old'])
+                        <a href="{{ route('account-openings.create', ['edition' => 'old']) }}" class="nexus-toolbar-action nexus-toolbar-primary">
+                            <svg class="size-5" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+                            Old account opening
+                        </a>
                     @endif
+                @endif
+
+                <x-filter-toggle panel="list-filters" :open="(bool) $chips" />
+                <x-help.button :topic="'list'" compact />
+
+                <a href="{{ route('account-openings.inbox') }}" class="nexus-toolbar-action" data-inbox-link aria-label="My work" title="My work">
+                    <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 13.5h3.86a2.25 2.25 0 0 1 2.012 1.244l.256.512a2.25 2.25 0 0 0 2.013 1.244h3.218a2.25 2.25 0 0 0 2.013-1.244l.256-.512a2.25 2.25 0 0 1 2.013-1.244h3.859m-19.5.338V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 0 0-2.15-1.588H6.911a2.25 2.25 0 0 0-2.15 1.588L2.35 13.177a2.25 2.25 0 0 0-.1.661Z" /></svg>
+                </a>
+                @can('manage account opening desk')
+                    <a href="{{ route('account-openings.desk.board') }}" class="nexus-toolbar-action" data-desk-board-link aria-label="Desk board" title="Desk board">
+                        <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125Z" /></svg>
+                    </a>
                 @endcan
+                <a href="{{ route('account-openings.analytics', ($filters['form_edition'] ?? '') === 'old' ? 'old' : 'new') }}" class="nexus-toolbar-action" data-analytics-link aria-label="Analytics" title="Analytics">
+                    <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" /></svg>
+                </a>
+                <button type="button" onclick="window.location.reload();" class="nexus-toolbar-action" aria-label="Refresh" title="Refresh">
+                    <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                </button>
+                <a href="{{ route('product.index') }}" class="nexus-toolbar-action" aria-label="Back" title="Back">
+                    <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" /></svg>
+                </a>
+                <button type="button" onclick="window.print();" class="nexus-toolbar-action" aria-label="Print" title="Print">
+                    <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z" /></svg>
+                </button>
             </div>
         </div>
     </x-slot>
 
     <x-help.window :guide="($filters['form_edition'] ?? '') === 'old' ? 'account-opening-old' : 'account-opening-new'" :topic="'list'" />
 
-    @can('make account openings')
-        @if (\App\Support\AccountOpeningForms::enabled() === [])
-            <div class="mx-auto mt-4 max-w-7xl px-4 sm:px-6 lg:px-8" data-forms-off>
-                <div class="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900" role="status">
-                    Starting a new account opening is switched off: both the new and the old form are off in Settings &rsaquo; Account opening forms. Requests already started can still be worked on.
-                </div>
-            </div>
-        @endif
-    @endcan
-
     @include('settings.partials.ui-style')
     <style>
         @page { size: A4 landscape; margin: 10mm; }
         .ak-status-indigo { background: #e0e7ff; color: #3730a3; }
-        @media (min-width: 1280px) { .ak-kpis.ak-kpis-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
+        /* Filter panel: search and dates on one row, the rest behind "More filters", quick dates below */
+        .aof-filters { margin-bottom: 16px; }
+        .aof-filter-row { display: grid; gap: 12px; grid-template-columns: 1fr; align-items: end; }
+        @media (min-width: 1024px) { .aof-filter-row { grid-template-columns: minmax(220px, 2fr) 160px 160px minmax(170px, 1.3fr) minmax(130px, 1fr) auto; } }
+        .aof-filter-row .ak-field input, .aof-filter-row .ak-field select { height: 42px; box-sizing: border-box; }
+        .aof-filter-buttons { display: flex; gap: 8px; }
+        .aof-advanced { display: grid; gap: 12px; grid-template-columns: 1fr; margin-top: 12px; }
+        @media (min-width: 900px) { .aof-advanced { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+        .aof-ranges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; }
+        .aof-ranges-label { margin-right: 4px; font-size: 13px; font-weight: 500; color: #6e6e73; }
+        .aof-ranges a { padding: 5px 12px; border-radius: 999px; background: rgba(118,118,128,.12); color: #1d1d1f; font-size: 13px; font-weight: 500; text-decoration: none; transition: background-color .15s ease; }
+        .aof-ranges a:hover { background: rgba(118,118,128,.22); }
+        .aof-ranges a[aria-current] { background: var(--nexus-navy, #1e3a8a); color: #fff; }
+        .aof-ranges a.aof-clear { background: rgba(255,59,48,.1); color: #d70015; }
+
+        /* Tabs stay in view while the table scrolls */
+        section[aria-label="Account opening requests"] > .ak-tabs { position: sticky; top: 0; z-index: 25; }
+
+        /* Toolbar line: what is waiting, as links */
+        .aof-wait { margin-left: 2px; color: #8a4b00; font-weight: 600; text-decoration: none; }
+        .aof-wait:hover { text-decoration: underline; }
+
+        /* Table: draft rows marked, View + more-actions menu */
+        .aof-table > tbody > tr.aof-draft > td { background: #fffbeb; }
+        .aof-table > tbody > tr.aof-draft > td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
+        .aof-table > tbody > tr:hover > td { background: #f1f5f9; }
+        .aof-act { display: flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
+        .aof-view { gap: 6px; }
+        .aof-more { width: 32px; height: 32px; }
+        .aof-more svg { width: 18px; height: 18px; }
+        .aof-menu { position: fixed; z-index: 70; min-width: 180px; padding: 4px; background: #fff; border: 1px solid var(--ak-border, #e2e8f0); border-radius: 10px; box-shadow: 0 10px 25px rgba(15, 23, 42, .15); }
+        .aof-menu a, .aof-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--ak-text, #0f172a); font-size: 14px; text-align: left; text-decoration: none; cursor: pointer; }
+        .aof-menu a:hover, .aof-menu button:hover { background: var(--ak-soft, #f1f5f9); }
+        .aof-menu svg { width: 17px; height: 17px; flex: none; color: var(--ak-muted, #64748b); }
+        .aof-menu hr { margin: 4px 0; border: 0; border-top: 1px solid #e5e7eb; }
+        .aof-menu .is-danger, .aof-menu .is-danger svg { color: #b91c1c; }
+        .aof-menu .is-danger:hover { background: #fef2f2; }
+        .ak-perpage label { white-space: nowrap; }
+        @media print { .aof-filters, .aof-ranges { display: none !important; } }
     </style>
 
     <div class="ak-page" x-data="{ confirm: { open: false, url: '', number: '' } }"
@@ -122,67 +186,26 @@
             </table>
         </div>
 
+        @if ($canMake && ! $formsOn['new'] && ! $formsOn['old'])
+            <div class="ak-alert ak-alert-warn" role="status" data-forms-off>
+                Starting a new account opening is switched off: both the new and the old form are off in Settings &rsaquo; Account opening forms. Requests already started can still be worked on.
+            </div>
+        @endif
+
         <x-status-message />
         @if ($errors->any())
             <div class="ak-alert ak-alert-error" role="alert">{{ $errors->first() }}</div>
         @endif
 
-        {{-- KPI cards (also filters) --}}
-        <section class="ak-kpis ak-kpis-5" aria-label="Summary for the current filters">
-            <a href="{{ $tabUrl('') }}" class="ak-kpi{{ $tab === '' ? ' is-active' : '' }}">
-                <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Requests</span>
-                    <span class="ak-kpi-value">{{ number_format($stats['total']) }}</span>
-                    <span class="ak-kpi-hint">{{ number_format($stats['this_month']) }} started this month</span>
-                </span>
-            </a>
-            <a href="{{ $tabUrl('draft') }}" class="ak-kpi{{ $tab === 'draft' ? ' is-active' : '' }}">
-                <span class="ak-kpi-icon ak-tone-slate" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m16.86 4.49 2.65 2.65M4 20l4.2-.9 10.9-10.9a1.9 1.9 0 0 0-2.7-2.7L5.5 16.4 4 20Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">In progress</span>
-                    <span class="ak-kpi-value">{{ number_format($stats['by_status']['draft']) }}</span>
-                    <span class="ak-kpi-hint">drafts still being filled</span>
-                </span>
-            </a>
-            @php
-                $queueUrl = fn (string $queue) => $withFilters(array_merge(\Illuminate\Support\Arr::except($filters, ['status', 'queue']), ['queue' => $queue]));
-                $activeQueue = $filters['queue'] ?? '';
-            @endphp
-            <a href="{{ $queueUrl('checker') }}" class="ak-kpi{{ $stats['awaiting_checker'] ? ' ak-kpi-action' : '' }}{{ $activeQueue === 'checker' ? ' is-active' : '' }}" data-kpi="checker">
-                <span class="ak-kpi-icon ak-tone-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Waiting for checker</span>
-                    <span class="ak-kpi-value">{{ number_format($stats['awaiting_checker']) }}</span>
-                    <span class="ak-kpi-hint">{{ $stats['awaiting_checker'] ? 'Branch checker to act →' : 'Nothing waiting' }}</span>
-                </span>
-            </a>
-            <a href="{{ $queueUrl('desk') }}" class="ak-kpi{{ $stats['awaiting_desk'] ? ' ak-kpi-action' : '' }}{{ $activeQueue === 'desk' ? ' is-active' : '' }}" data-kpi="desk">
-                <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">With Regional Officer</span>
-                    <span class="ak-kpi-value">{{ number_format($stats['awaiting_desk']) }}</span>
-                    <span class="ak-kpi-hint">{{ $stats['awaiting_desk'] ? 'Desk, Compliance or Operations Manager →' : 'Nothing waiting' }}</span>
-                </span>
-            </a>
-            <a href="{{ $tabUrl('approved') }}" class="ak-kpi{{ $tab === 'approved' ? ' is-active' : '' }}">
-                <span class="ak-kpi-icon ak-tone-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Approved</span>
-                    <span class="ak-kpi-value">{{ number_format($stats['by_status']['approved']) }}</span>
-                    <span class="ak-kpi-hint">{{ number_format($stats['by_status']['rejected']) }} returned, {{ number_format($stats['by_status']['declined']) }} declined</span>
-                </span>
-            </a>
-        </section>
-
-        <form method="GET" action="{{ route('account-openings.index') }}" id="list-filters" data-filter-panel class="nexus-filter-surface print:hidden" @if (! $chips) hidden @endif
-            x-data="{ busy: false }" @submit="busy = true" @pageshow.window="busy = false">
+        {{-- Filters: hidden until the Filters button opens them (open when a filter is in use) --}}
+        <form method="GET" action="{{ route('account-openings.index') }}" id="list-filters" data-filter-panel class="nexus-filter-surface aof-filters print:hidden" @if (! $chips) hidden @endif
+            x-data="{ busy: false, advanced: {{ $advancedCount ? 'true' : 'false' }} }" @submit="busy = true" @pageshow.window="busy = false">
             @if ($tab !== '') <input type="hidden" name="filter[status]" value="{{ $tab }}"> @endif
             @if (request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
             @if (request('per_page')) <input type="hidden" name="per_page" value="{{ request('per_page') }}"> @endif
 
-            <div class="ak-filter-row">
-                <div class="ak-field ak-field-search">
+            <div class="aof-filter-row">
+                <div class="ak-field">
                     <label for="f_search">Search</label>
                     <div class="ak-search">
                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
@@ -191,6 +214,14 @@
                             @keydown.window.slash="if ($refs.search.getClientRects().length && ! ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) { $event.preventDefault(); $refs.search.focus(); }">
                         <kbd aria-hidden="true">/</kbd>
                     </div>
+                </div>
+                <div class="ak-field">
+                    <label for="f_from">Dated from</label>
+                    <input id="f_from" type="date" name="filter[request_date_from]" value="{{ $dateFrom }}">
+                </div>
+                <div class="ak-field">
+                    <label for="f_to">Dated to</label>
+                    <input id="f_to" type="date" name="filter[request_date_to]" value="{{ $dateTo }}">
                 </div>
                 <div class="ak-field">
                     <label for="f_form">Form</label>
@@ -210,22 +241,17 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="ak-filter-buttons">
+                <div class="aof-filter-buttons">
+                    <button type="button" class="nexus-toolbar-action" @click="advanced = ! advanced" :aria-expanded="advanced" aria-controls="aof-advanced">
+                        More filters @if ($advancedCount)<span class="ak-count ak-count-dark">{{ $advancedCount }}</span>@endif
+                    </button>
                     <button type="submit" class="nexus-toolbar-action nexus-toolbar-primary" :disabled="busy">
                         <span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Searching…</span>
                     </button>
                 </div>
             </div>
 
-            <div id="aof-advanced" class="ak-filter-advanced">
-                <div class="ak-field">
-                    <label for="f_from">Request dated from</label>
-                    <input id="f_from" type="date" name="filter[request_date_from]" value="{{ $filters['request_date_from'] ?? '' }}">
-                </div>
-                <div class="ak-field">
-                    <label for="f_to">Request dated to</label>
-                    <input id="f_to" type="date" name="filter[request_date_to]" value="{{ $filters['request_date_to'] ?? '' }}">
-                </div>
+            <div id="aof-advanced" class="aof-advanced" x-show="advanced" x-cloak @if (! $advancedCount) style="display:none" @endif>
                 <div class="ak-field">
                     <label for="f_queue">Queue</label>
                     <select id="f_queue" name="filter[queue]">
@@ -247,6 +273,15 @@
                     </div>
                 @endif
                 <div class="ak-field">
+                    <label for="f_branch">Branch</label>
+                    <select id="f_branch" name="filter[branch_id]">
+                        <option value="">All branches</option>
+                        @foreach ($branches as $branch)
+                            <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branchNames[$branch->id] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-field">
                     <label for="f_cbs">Core banking</label>
                     <select id="f_cbs" name="filter[cbs_status]">
                         <option value="">Any</option>
@@ -262,29 +297,26 @@
                         <option value="1" @selected(($filters['returned'] ?? '') === '1')>Returned at least once</option>
                     </select>
                 </div>
-                <div class="ak-field">
-                    <label for="f_branch">Branch</label>
-                    <select id="f_branch" name="filter[branch_id]">
-                        <option value="">All branches</option>
-                        @foreach ($branches as $branch)
-                            <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branchNames[$branch->id] }}</option>
-                        @endforeach
-                    </select>
-                </div>
             </div>
+
+            <nav class="aof-ranges" aria-label="Quick dates">
+                <span class="aof-ranges-label">Quick dates</span>
+                @foreach ($ranges as $label => [$from, $to])
+                    <a href="{{ $rangeUrl($from, $to) }}" @if ($dateFrom === $from && $dateTo === $to) aria-current="true" @endif>{{ $label }}</a>
+                @endforeach
+                <a href="{{ route('account-openings.index') }}" class="aof-clear" title="Remove every filter">&times; Clear</a>
+            </nav>
         </form>
 
         <section class="ak-card" aria-label="Account opening requests">
-            <div class="ak-tabs" role="tablist">
-                <a href="{{ $tabUrl('') }}" role="tab" aria-selected="{{ $tab === '' ? 'true' : 'false' }}" class="ak-tab {{ $tab === '' ? 'is-active' : '' }}">All <span class="ak-count">{{ number_format($stats['total']) }}</span></a>
+            <nav class="ak-tabs" aria-label="Request status">
+                <a href="{{ $tabUrl('') }}" @if ($tab === '') aria-current="page" @endif class="ak-tab {{ $tab === '' ? 'is-active' : '' }}">All <span class="ak-count">{{ number_format($stats['total']) }}</span></a>
                 @foreach ($statusNames as $key => $label)
-                    <a href="{{ $tabUrl($key) }}" role="tab" aria-selected="{{ $tab === $key ? 'true' : 'false' }}" class="ak-tab {{ $tab === $key ? 'is-active' : '' }}">
+                    <a href="{{ $tabUrl($key) }}" @if ($tab === $key) aria-current="page" @endif class="ak-tab {{ $tab === $key ? 'is-active' : '' }}">
                         {{ $label }} <span class="ak-count">{{ number_format($stats['by_status'][$key]) }}</span>
                     </a>
                 @endforeach
-            </div>
-
-            {{-- Filters --}}
+            </nav>
 
             @if ($chips)
                 <div class="ak-chips" aria-label="Active filters">
@@ -300,13 +332,18 @@
 
             @if ($accountOpeningRequests->count() > 0)
                 <div class="ak-table-wrap" x-data="{
-                        compact: (() => { try { return localStorage.getItem('aof-density') === 'compact'; } catch (e) { return false; } })(),
+                        compact: (() => { try { return localStorage.getItem('aof-density') !== 'comfortable'; } catch (e) { return true; } })(),
                         setDensity(v) { this.compact = v; try { localStorage.setItem('aof-density', v ? 'compact' : 'comfortable'); } catch (e) {} }
                     }">
                     <div class="ak-dt-toolbar">
                         <p>
                             <b>{{ number_format($accountOpeningRequests->total()) }}</b> {{ \Illuminate\Support\Str::plural('request', $accountOpeningRequests->total()) }}
-                            &middot; sorted by <b>{{ $sortNames[$sortField] ?? 'Request date' }}</b> ({{ str_starts_with($sort, '-') ? 'newest / Z–A first' : 'oldest / A–Z first' }})
+                            @if ($stats['awaiting_checker'] > 0 && ($filters['queue'] ?? '') !== 'checker')
+                                &middot; <a href="{{ $queueUrl('checker') }}" class="aof-wait" data-kpi="checker">Waiting for checker {{ number_format($stats['awaiting_checker']) }} <span aria-hidden="true">→</span></a>
+                            @endif
+                            @if ($stats['awaiting_desk'] > 0 && ($filters['queue'] ?? '') !== 'desk')
+                                &middot; <a href="{{ $queueUrl('desk') }}" class="aof-wait" data-kpi="desk">With Regional Officer {{ number_format($stats['awaiting_desk']) }} <span aria-hidden="true">→</span></a>
+                            @endif
                         </p>
                         <div class="ak-seg ak-seg-sm" role="group" aria-label="Row density">
                             <button type="button" @click="setDensity(false)" :aria-pressed="!compact" :class="!compact && 'is-on'">Comfortable</button>
@@ -314,7 +351,7 @@
                         </div>
                     </div>
                     <div class="ak-dt-scroll" :class="compact && 'is-compact'" tabindex="0" aria-label="Account opening table, scrolls sideways on small screens">
-                        <table class="ak-dt">
+                        <table class="ak-dt aof-table">
                             <caption class="sr-only">Account opening requests, {{ $accountOpeningRequests->total() }} results</caption>
                             <thead>
                                 <tr>
@@ -325,12 +362,15 @@
                                     <th scope="col">Account</th>
                                     <th scope="col" class="ak-c" aria-sort="{{ $ariaSort('request_date') }}"><a href="{{ $sortUrl('request_date') }}">Dated <span aria-hidden="true">{{ $sortMark('request_date') }}</span></a></th>
                                     <th scope="col" aria-sort="{{ $ariaSort('status') }}"><a href="{{ $sortUrl('status') }}">Status <span aria-hidden="true">{{ $sortMark('status') }}</span></a></th>
-                                    <th scope="col" class="ak-c ak-sticky-end print:hidden"><span class="sr-only">Actions</span></th>
+                                    <th scope="col" class="ak-sticky-end print:hidden"><span class="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach ($accountOpeningRequests as $accountOpeningRequest)
-                                    <tr>
+                                    @php
+                                        $canDelete = $accountOpeningRequest->status === 'draft' && $accountOpeningRequest->submitted_at === null && $canMake;
+                                    @endphp
+                                    <tr class="{{ $accountOpeningRequest->status === 'draft' ? 'aof-draft' : '' }}">
                                         <td class="ak-c ak-sticky-1 ak-muted" data-label="#">{{ $accountOpeningRequests->firstItem() + $loop->index }}</td>
                                         <td class="ak-sticky-2" data-label="Request">
                                             <a href="{{ route('account-openings.show', $accountOpeningRequest) }}" class="ak-primary-link ak-mono" style="white-space:nowrap">{{ $accountOpeningRequest->request_number }}</a>
@@ -359,29 +399,38 @@
                                         <td data-label="Status">
                                             <span class="ak-status ak-status-{{ $statusTone[$accountOpeningRequest->status] ?? 'slate' }}"><i aria-hidden="true"></i>{{ $statusNames[$accountOpeningRequest->status] ?? \Illuminate\Support\Str::headline($accountOpeningRequest->status) }}</span>
                                         </td>
-                                        <td class="ak-sticky-end print:hidden" data-label="" style="min-width:160px">
-                                            <div class="ak-actions" style="grid-template-columns: repeat(4, 32px)">
-                                                <a href="{{ route('account-openings.show', $accountOpeningRequest) }}" class="ak-icon ak-icon-view" title="View request" aria-label="View {{ $accountOpeningRequest->request_number }}">
-                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12 18 18.75 12 18.75 2.25 12 2.25 12Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></svg>
+                                        <td class="ak-sticky-end print:hidden" data-label="">
+                                            <div class="aof-act" x-data="{ open: false, pos: '',
+                                                toggle(e) {
+                                                    const r = e.currentTarget.getBoundingClientRect();
+                                                    const flip = r.bottom + 160 > window.innerHeight;
+                                                    this.pos = 'right:' + (window.innerWidth - r.right) + 'px;' + (flip ? 'bottom:' + (window.innerHeight - r.top + 4) + 'px' : 'top:' + (r.bottom + 4) + 'px');
+                                                    this.open = ! this.open;
+                                                } }" @keydown.escape.window="open = false" @scroll.window="open = false" @resize.window="open = false">
+                                                <a href="{{ route('account-openings.show', $accountOpeningRequest) }}" class="ak-btn ak-btn-outline ak-btn-sm aof-view" title="Open {{ $accountOpeningRequest->request_number }}" aria-label="View {{ $accountOpeningRequest->request_number }}">
+                                                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12 18 18.75 12 18.75 2.25 12 2.25 12Z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /></svg>
+                                                    View
                                                 </a>
-                                                <span class="ak-slot">
-                                                    @can('make account openings')
-                                                        <a href="{{ route('account-openings.steps.edit', [$accountOpeningRequest, 'cif']) }}" class="ak-icon" title="Continue form" aria-label="Continue {{ $accountOpeningRequest->request_number }}">
-                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m16.86 4.49 2.65 2.65M4 20l4.2-.9 10.9-10.9a1.9 1.9 0 0 0-2.7-2.7L5.5 16.4 4 20Z" /></svg>
+                                                <button type="button" class="ak-icon aof-more" @click="toggle($event)" :aria-expanded="open" aria-haspopup="menu" title="More actions" aria-label="More actions for {{ $accountOpeningRequest->request_number }}">
+                                                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="12" cy="19" r="1.7" /></svg>
+                                                </button>
+                                                <div class="aof-menu" role="menu" x-show="open" x-cloak style="display:none" :style="pos" @click.outside="open = false">
+                                                    @if ($canMake)
+                                                        <a role="menuitem" href="{{ route('account-openings.steps.edit', [$accountOpeningRequest, 'cif']) }}" aria-label="Continue {{ $accountOpeningRequest->request_number }}">
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m16.86 4.49 2.65 2.65M4 20l4.2-.9 10.9-10.9a1.9 1.9 0 0 0-2.7-2.7L5.5 16.4 4 20Z" /></svg>
+                                                            Continue form
                                                         </a>
-                                                    @endcan
-                                                </span>
-                                                <span class="ak-slot">
-                                                    <x-aof-print-button :request="$accountOpeningRequest" variant="icon" />
-                                                </span>
-                                                <span class="ak-slot">
-                                                    @if ($accountOpeningRequest->status === 'draft' && $accountOpeningRequest->submitted_at === null && auth()->user()->can('make account openings'))
-                                                        <button type="button" class="ak-icon ak-icon-danger" title="Delete request" aria-label="Delete {{ $accountOpeningRequest->request_number }}"
-                                                            @click="$dispatch('open-delete-aof-modal', { url: @js(route('account-openings.destroy', $accountOpeningRequest)), number: @js($accountOpeningRequest->request_number) })">
-                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.35 9m-4.78 0L9.26 9m9.97-3.21c.34.05.68.11 1.02.17m-1.02-.17L18.16 19.67A2.25 2.25 0 0 1 15.92 21.75H8.08a2.25 2.25 0 0 1-2.24-2.08L4.77 5.79m14.46 0a48.1 48.1 0 0 0-3.48-.4m-12 .57c.34-.06.68-.12 1.02-.17m0 0a48.1 48.1 0 0 1 3.48-.4m7.5 0v-.92c0-1.18-.91-2.16-2.09-2.2a51.96 51.96 0 0 0-3.32 0c-1.18.04-2.09 1.02-2.09 2.2v.92m7.5 0a48.67 48.67 0 0 0-7.5 0" /></svg>
+                                                    @endif
+                                                    <x-aof-print-button :request="$accountOpeningRequest" variant="menu" />
+                                                    @if ($canDelete)
+                                                        <hr>
+                                                        <button type="button" role="menuitem" class="is-danger" aria-label="Delete {{ $accountOpeningRequest->request_number }}"
+                                                            @click="open = false; $dispatch('open-delete-aof-modal', { url: @js(route('account-openings.destroy', $accountOpeningRequest)), number: @js($accountOpeningRequest->request_number) })">
+                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.35 9m-4.78 0L9.26 9m9.97-3.21c.34.05.68.11 1.02.17m-1.02-.17L18.16 19.67A2.25 2.25 0 0 1 15.92 21.75H8.08a2.25 2.25 0 0 1-2.24-2.08L4.77 5.79m14.46 0a48.1 48.1 0 0 0-3.48-.4m-12 .57c.34-.06.68-.12 1.02-.17m0 0a48.1 48.1 0 0 1 3.48-.4m7.5 0v-.92c0-1.18-.91-2.16-2.09-2.2a51.96 51.96 0 0 0-3.32 0c-1.18.04-2.09 1.02-2.09 2.2v.92m7.5 0a48.67 48.67 0 0 0-7.5 0" /></svg>
+                                                            Delete request
                                                         </button>
                                                     @endif
-                                                </span>
+                                                </div>
                                             </div>
                                         </td>
                                     </tr>
@@ -414,18 +463,22 @@
                 </div>
             @else
                 <div class="ak-empty">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" /></svg>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
                     @if ($filters)
                         <h2>No requests match these filters</h2>
-                        <p>Remove a filter or search with part of a request number, CIF or name.</p>
-                        <a href="{{ route('account-openings.index') }}" class="ak-btn ak-btn-primary">Clear all filters</a>
+                        <p>Pick a wider date range (for example “This month” or “All”), remove a filter, or search with part of a request number, CIF or name.</p>
+                        <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap">
+                            <a href="{{ route('account-openings.index') }}" class="ak-btn ak-btn-outline">Clear all filters</a>
+                        </div>
                     @else
                         <h2>No account opening requests yet</h2>
                         <p>Start the first one and the wizard will take you through every section.</p>
-                        @can('make account openings')
-                            @if (\App\Support\AccountOpeningForms::isEnabled('new')) <a href="{{ route('account-openings.create') }}" class="ak-btn ak-btn-primary">＋ New account opening</a> @endif
-                            @if (\App\Support\AccountOpeningForms::isEnabled('old')) <a href="{{ route('account-openings.create', ['edition' => 'old']) }}" class="ak-btn ak-btn-primary">＋ Old account opening</a> @endif
-                        @endcan
+                        @if ($canMake)
+                            <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap">
+                                @if ($formsOn['new']) <a href="{{ route('account-openings.create') }}" class="ak-btn ak-btn-primary">＋ New account opening</a> @endif
+                                @if ($formsOn['old']) <a href="{{ route('account-openings.create', ['edition' => 'old']) }}" class="ak-btn ak-btn-primary">＋ Old account opening</a> @endif
+                            </div>
+                        @endif
                     @endif
                 </div>
             @endif
