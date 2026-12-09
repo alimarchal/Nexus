@@ -95,6 +95,60 @@ test('a sole proprietorship needs both the individual and the business profile',
         ->and($category->requires_organization_profile)->toBeTrue();
 });
 
+/**
+ * Post the New Account Opening start screen with the given category on the 15-page form.
+ *
+ * @param  array<string, mixed>  $extra
+ */
+function startIndividualFormWith(mixed $test, string $categoryCode, array $extra = []): TestResponse
+{
+    return $test->actingAs($test->admin)->post(route('account-openings.store'), [
+        'branch_id' => $test->branch->id,
+        'aof_form_type' => AccountOpeningRequest::FORM_INDIVIDUAL,
+        'customer_category_id' => CustomerCategory::code($categoryCode)->firstOrFail()->id,
+        'request_date' => now()->toDateString(),
+        ...$extra,
+    ]);
+}
+
+test('the 15-page form rejects a business category, including the business Others', function (string $code) {
+    startIndividualFormWith($this, $code, ['customer_category_other' => 'Anything'])
+        ->assertSessionHasErrors('customer_category_id');
+
+    expect(AccountOpeningRequest::count())->toBe(0);
+})->with(['PARTNERSHIP', 'ENT_OTHERS']);
+
+test('the 15-page form accepts the individual Others and keeps what was typed', function () {
+    startIndividualFormWith($this, 'IND_OTHERS', ['customer_category_other' => 'Minor guardian account'])
+        ->assertSessionHasNoErrors();
+
+    expect(AccountOpeningRequest::latest('id')->firstOrFail()->customer->customer_category_other)->toBe('Minor guardian account');
+});
+
+test('an Others category needs the category to be specified', function () {
+    startIndividualFormWith($this, 'IND_OTHERS')
+        ->assertSessionHasErrors(['customer_category_other' => 'Please specify the customer category when Others is chosen.']);
+});
+
+test('the specified text is not kept for a category that is not Others', function () {
+    startIndividualFormWith($this, 'INDIVIDUAL', ['customer_category_other' => 'Stale text'])
+        ->assertSessionHasNoErrors();
+
+    expect(AccountOpeningRequest::latest('id')->firstOrFail()->customer->customer_category_other)->toBeNull();
+});
+
+test('the start screen builds the category list from the chosen form, with each Others once per form', function () {
+    $response = $this->actingAs($this->admin)->get(route('account-openings.create'))->assertSuccessful();
+
+    $choices = $response->viewData('categories');
+    $others = $choices->where('is_other', true);
+
+    expect($others->pluck('applies_to')->sort()->values()->all())->toBe(['entity', 'individual']);
+
+    $response->assertSee('category in categoryOptions', false)
+        ->assertDontSee('x-show="formType === \'entity\' ?', false);
+});
+
 test('the CIF step stores the individual details and nationalities', function () {
     $accountOpeningRequest = startAccountOpening($this);
     $pakistan = Country::code('PK')->firstOrFail();

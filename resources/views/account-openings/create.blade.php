@@ -11,6 +11,13 @@
     ];
     $branchLabels = $branches->mapWithKeys(fn ($b) => [(string) $b->id => trim(($b->code ? $b->code.' - ' : '').$b->name)]);
     $categoryNames = $categories->mapWithKeys(fn ($c) => [(string) $c->id => $c->name]);
+    // Built in the browser from the chosen printed form: Select2 lists every <option>, so hidden ones would still show.
+    $categoryChoices = $categories->map(fn ($c): array => [
+        'id' => (string) $c->id,
+        'name' => $c->name,
+        'appliesTo' => $c->applies_to,
+        'isOther' => (bool) $c->is_other,
+    ])->values();
     $isOldEdition = ($formEdition ?? 'new') === 'old';
 @endphp
 
@@ -61,7 +68,28 @@
                     formNames: @js($formTypes),
                     branchNames: @js($branchLabels),
                     categoryNames: @js($categoryNames),
+                    categories: @js($categoryChoices),
+                    categoryOther: @js((string) old('customer_category_other', '')),
                     get isEntity() { return this.formType === 'entity'; },
+                    get categoryOptions() {
+                        const form = this.isEntity ? 'entity' : 'individual';
+                        return this.categories.filter((category) => category.appliesTo === form || category.appliesTo === 'both');
+                    },
+                    get isOtherCategory() {
+                        return this.categoryOptions.some((category) => category.id === this.categoryId && category.isOther);
+                    },
+                    init() {
+                        this.$watch('formType', () => {
+                            if (! this.categoryOptions.some((category) => category.id === this.categoryId)) {
+                                this.categoryId = '';
+                            }
+                        });
+                        this.$watch('categoryId', () => {
+                            if (! this.isOtherCategory) {
+                                this.categoryOther = '';
+                            }
+                        });
+                    },
                 }">
                 @csrf
                 <input type="hidden" name="form_edition" value="{{ $isOldEdition ? 'old' : 'new' }}">
@@ -79,7 +107,7 @@
                                 <label for="aof_form_type" class="{{ $ui::LABEL }}">Which printed form? <span class="text-red-600">*</span></label>
                                 <select id="aof_form_type" name="aof_form_type" x-model="formType" required class="{{ $ui::CONTROL }}">
                                     @foreach ($formTypes as $value => $label)
-                                        <option value="{{ $value }}">{{ $label }}</option>
+                                        <option value="{{ $value }}" @selected(old('aof_form_type', 'individual_joint_sole') === $value)>{{ $label }}</option>
                                     @endforeach
                                 </select>
                                 <x-input-error for="aof_form_type" class="mt-1" />
@@ -150,22 +178,17 @@
                             <label for="customer_category_id" class="{{ $ui::LABEL }}">Category <span class="text-red-600">*</span></label>
                             <select id="customer_category_id" name="customer_category_id" x-model="categoryId" required class="{{ $ui::CONTROL }}">
                                 <option value="">Select category</option>
-                                @foreach ($categories as $category)
-                                    <option value="{{ $category->id }}"
-                                        data-applies-to="{{ $category->applies_to }}"
-                                        x-show="formType === 'entity' ? '{{ $category->applies_to }}' !== 'individual' : '{{ $category->applies_to }}' !== 'entity'"
-                                        @selected(old('customer_category_id') === $category->id)>
-                                        {{ $category->name }}
-                                    </option>
-                                @endforeach
+                                <template x-for="category in categoryOptions" :key="category.id">
+                                    <option :value="category.id" :data-applies-to="category.appliesTo" :selected="category.id === categoryId" x-text="category.name"></option>
+                                </template>
                             </select>
                             <x-input-error for="customer_category_id" class="mt-1" />
                         </div>
 
-                        <div>
-                            <label for="customer_category_other" class="{{ $ui::LABEL }}">If Others, please specify</label>
+                        <div x-show="isOtherCategory" x-cloak>
+                            <label for="customer_category_other" class="{{ $ui::LABEL }}">If Others, please specify <span class="text-red-600">*</span></label>
                             <input id="customer_category_other" name="customer_category_other" type="text" maxlength="150"
-                                value="{{ old('customer_category_other') }}" class="{{ $ui::CONTROL }}">
+                                x-model="categoryOther" :required="isOtherCategory" :disabled="! isOtherCategory" class="{{ $ui::CONTROL }}">
                             <x-input-error for="customer_category_other" class="mt-1" />
                         </div>
 

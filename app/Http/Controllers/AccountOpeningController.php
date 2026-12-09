@@ -255,7 +255,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
                     'customer_type' => $category->resolvedCustomerType(),
                     'aof_form_type' => $request->aof_form_type,
                     'customer_category_id' => $category->id,
-                    'customer_category_other' => $request->customer_category_other,
+                    'customer_category_other' => $category->is_other ? $request->customer_category_other : null,
                     'category_code_description' => $request->category_code_description,
                     'economic_sector_code' => $request->aof_form_type === AccountOpeningRequest::FORM_ENTITY ? $request->economic_sector_code : null,
                     'status' => 'draft',
