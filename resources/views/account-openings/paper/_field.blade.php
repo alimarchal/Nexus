@@ -120,7 +120,7 @@
                         <label class="inline-flex cursor-pointer items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-blue-50 has-[:checked]:border-blue-900 has-[:checked]:bg-blue-50 has-[:checked]:font-semibold">
                             <input type="checkbox" name="data[{{ $name }}][]" value="{{ $value }}" @checked(in_array((string) $value, array_map('strval', (array) $current), true)) x-model="d.{{ $name }}"
                                 @if ($single)
-                                    {{-- One account type in all: ticking one clears every other tick in the group (issue #294). --}}
+                                    {{-- One tick in the whole group: ticking one clears every other tick in it (issues #294, #299). --}}
                                     x-on:change="if ($event.target.checked) { @foreach ($single as $member) d.{{ $member }} = []; @endforeach d.{{ $name }} = [@js((string) $value)]; }"
                                 @endif
                                 @class(['border-gray-300', 'rounded-full' => $single, 'rounded' => ! $single])>
@@ -130,7 +130,13 @@
                 </div>
                 @if ($single && $name === $single[0])
                     {{-- Said once, under the first box of the group. --}}
-                    <p class="mt-1 text-xs text-gray-500">Tick one account type only: a Pak Rupee account or a Foreign Currency account.</p>
+                    <p class="mt-1 text-xs text-gray-500">
+                        @if ($field['single'] === 'account_type')
+                            Tick one account type only: a Pak Rupee account or a Foreign Currency account.
+                        @else
+                            Tick one only. Untick it to clear the choice.
+                        @endif
+                    </p>
                 @endif
                 @break
 

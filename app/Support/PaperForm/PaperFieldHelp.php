@@ -91,7 +91,7 @@ final class PaperFieldHelp
         'introducer_verified_by' => 'The name of the officer who verified the introduction.',
         'terms_accepted' => 'The customer accepts the Terms & Conditions and the Indemnity & Undertaking.',
         'signatories' => 'The applicants who sign, and whether their signature and stamp were taken.',
-        'special_category' => 'A special category of account, for example illiterate or blind. For bank use only.',
+        'special_category' => 'The one special category of the account, for example illiterate or blind. Only one can be chosen; untick it to clear. For bank use only.',
         'kyc_customer_type' => 'How the customer came to the bank: walk-in, marketing or referred.',
         'kyc_business_customer_type' => 'How the customer came to the bank: walk-in, marketing or referred.',
         'kyc_referred_by' => 'The name of the person who referred the customer.',

@@ -149,7 +149,7 @@ final class PaperFormSchema
 
     /**
      * The tick-box fields that together allow one tick only, in the order of the form, such as the Pak Rupee and
-     * the Foreign Currency account types (issue #294).
+     * the Foreign Currency account types (issue #294) or the special category of account (issue #299).
      *
      * @return list<string>
      */
@@ -178,9 +178,11 @@ final class PaperFormSchema
     {
         $before = array_slice(self::singleChoiceFields($field['single']), 0, (int) array_search($field['name'], self::singleChoiceFields($field['single']), true));
 
-        return function (string $attribute, mixed $value, \Closure $fail) use ($before, $clean): void {
+        $tooMany = $field['single'] === 'account_type' ? 'Tick only one account type.' : 'Tick only one: '.$field['label'].'.';
+
+        return function (string $attribute, mixed $value, \Closure $fail) use ($before, $clean, $tooMany): void {
             if (count((array) $value) > 1) {
-                $fail('Tick only one account type.');
+                $fail($tooMany);
 
                 return;
             }
