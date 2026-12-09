@@ -9,6 +9,7 @@ use App\Models\CustomerCategory;
 use App\Support\AccountOpeningForms;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -42,7 +43,8 @@ class StoreAccountOpeningRequest extends FormRequest
             'branch_id' => $this->branchRules(),
             'aof_form_type' => ['required', Rule::in([AccountOpeningRequest::FORM_INDIVIDUAL, AccountOpeningRequest::FORM_ENTITY])],
             'customer_category_id' => ['required', 'uuid', 'exists:customer_categories,id', $this->categoryMatchesForm(...)],
-            'customer_category_other' => ['nullable', 'string', 'max:150'],
+            // Asked only for an "Others" category; the browser hides and clears it for every other category.
+            'customer_category_other' => [Rule::requiredIf(fn (): bool => $this->categoryIsOther()), 'nullable', 'string', 'max:150'],
             'category_code_description' => ['nullable', 'string', 'max:200'],
             // Typed, not picked: required for the Government / organisation form, not used for Individual accounts.
             'economic_sector_code' => [
@@ -102,12 +104,25 @@ class StoreAccountOpeningRequest extends FormRequest
         }
     }
 
+    /**
+     * Whether the picked customer category is an "Others" one, which needs the typed description.
+     */
+    public function categoryIsOther(): bool
+    {
+        $categoryId = $this->input('customer_category_id');
+
+        return is_string($categoryId)
+            && Str::isUuid($categoryId)
+            && CustomerCategory::whereKey($categoryId)->where('is_other', true)->exists();
+    }
+
     public function messages(): array
     {
         return [
             'economic_sector_code.required' => 'Please enter the Economic Sector Code for a Government / organisation account.',
             'economic_sector_code.regex' => 'The Economic Sector Code may contain only letters, numbers, dots and dashes.',
             'request_date.before_or_equal' => 'The date cannot be in the future.',
+            'customer_category_other.required' => 'Please specify the customer category when Others is chosen.',
         ];
     }
 
