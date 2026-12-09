@@ -149,6 +149,7 @@ function completeIndividual(array $overrides = []): array
 {
     return [
         'account_nature' => 'individual', 'individual_kind' => 'single',
+        'account_currency' => 'pkr', 'pkr_account_types' => ['current'],
         'title_of_account' => 'Ali Raza', 'key_word' => 'Kashmir2026',
         'mailing_tehsil_district' => 'Muzaffarabad', 'mailing_city' => 'Muzaffarabad', 'mailing_telephone' => '05822-1234',
         'a1_name' => 'Ali Raza', 'a1_parent_relation' => 'so', 'a1_parent_name' => 'Hussain Raza', 'a1_gender' => 'male',

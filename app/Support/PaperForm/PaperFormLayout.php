@@ -90,17 +90,25 @@ final class PaperFormLayout
     }
 
     /**
-     * A single-choice question with more than this many options is a searchable drop-down; a shorter one stays as
-     * radio buttons, which show every choice at a glance.
-     */
-    public const RADIO_LIMIT = 4;
-
-    /**
+     * A one-choice question is a drop-down (issue #306): every radio and select question, and a tick-box list that takes
+     * one tick only (the account type, the special category), which still saves its answer as a list.
+     *
      * @param  array<string, mixed>  $field
      */
     public static function isDropdown(array $field): bool
     {
-        return $field['type'] === 'select' || ($field['type'] === 'radio' && count($field['options']) > self::RADIO_LIMIT);
+        return in_array($field['type'], ['select', 'radio'], true) || ($field['type'] === 'checks' && isset($field['single']));
+    }
+
+    /**
+     * A several-choice question is a multi-select drop-down, except the section 19 document checklist, whose ticks each
+     * have an upload beside them (issue #300).
+     *
+     * @param  array<string, mixed>  $field
+     */
+    public static function isMultiDropdown(array $field): bool
+    {
+        return $field['type'] === 'checks' && ! isset($field['single']) && ! str_starts_with($field['name'], 'docs_');
     }
 
     /**

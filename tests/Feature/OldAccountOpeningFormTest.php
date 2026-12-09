@@ -301,7 +301,7 @@ test('a complete individual form saves and then submits for approval', function 
 
     saveOldForm($this, $request, completeIndividual([
         'account_no' => '77-1', 'relationship_id' => 'R-9',
-        'fcy_account_types' => ['other'], 'fcy_account_types_other' => 'Roshan', 'currency' => 'jpy',
+        'account_currency' => 'fcy', 'pkr_account_types' => [], 'fcy_account_types' => ['other'], 'fcy_account_types_other' => 'Roshan', 'currency' => 'jpy',
         'email' => 'ali@example.com', 'mobile' => '0300-1234567', 'a1_dob' => '1990-05-01', 'a1_id_type' => 'cnic', 'a1_id_number' => '82101-1111111-1',
         'nok_name' => 'Sara Raza', 'nok_relationship' => 'Wife',
         'card_type' => 'gold', 'name_on_card' => 'ALI RAZA', 'zakat_deduction' => 'yes',
@@ -408,7 +408,7 @@ test('the Type of ATM/Debit Card field is always shown in the BAJK Wallet sectio
 test('field formats are validated', function () {
     $request = startOldForm($this);
 
-    saveOldForm($this, $request, completeIndividual(['email' => 'not-an-email', 'a1_dob' => now()->addDay()->toDateString(), 'card_type' => 'platinum', 'fcy_account_types' => ['saving'], 'currency' => 'yen']))
+    saveOldForm($this, $request, completeIndividual(['email' => 'not-an-email', 'a1_dob' => now()->addDay()->toDateString(), 'card_type' => 'platinum', 'account_currency' => 'fcy', 'pkr_account_types' => [], 'fcy_account_types' => ['saving'], 'currency' => 'yen']))
         ->assertSessionHasErrors(['data.email', 'data.a1_dob', 'data.card_type', 'data.currency']);
 });
 
@@ -944,29 +944,78 @@ test('the branch code and name come from the branch of the request and cannot be
 test('only one account type can be chosen, Pak Rupee or Foreign Currency (issue #294)', function () {
     $request = startOldForm($this);
 
-    saveOldForm($this, $request, ['account_nature' => 'individual', 'pkr_account_types' => ['current', 'pls_saving']])
+    saveOldForm($this, $request, ['account_nature' => 'individual', 'account_currency' => 'pkr', 'pkr_account_types' => ['current', 'pls_saving']])
         ->assertSessionHasErrors('data.pkr_account_types');
     saveOldForm($this, $request, ['account_nature' => 'individual', 'pkr_account_types' => ['current'], 'fcy_account_types' => ['saving'], 'currency' => 'usd'])
         ->assertSessionHasErrors('data.fcy_account_types');
 
-    saveOldForm($this, $request, ['account_nature' => 'individual', 'fcy_account_types' => ['saving'], 'currency' => 'usd'])->assertSessionHasNoErrors();
-    expect($request->fresh()->paperForm->data)->toMatchArray(['pkr_account_types' => [], 'fcy_account_types' => ['saving'], 'currency' => 'usd']);
+    saveOldForm($this, $request, ['account_nature' => 'individual', 'account_currency' => 'fcy', 'fcy_account_types' => ['saving'], 'currency' => 'usd'])->assertSessionHasNoErrors();
+    expect($request->fresh()->paperForm->data)->toMatchArray(['account_currency' => 'fcy', 'fcy_account_types' => ['saving'], 'currency' => 'usd'])
+        ->not->toHaveKey('pkr_account_types');
 });
 
 test('the currency belongs to a foreign currency account and is dropped for a Pak Rupee account (issue #294)', function () {
     $request = startOldForm($this);
 
-    saveOldForm($this, $request, ['account_nature' => 'individual', 'pkr_account_types' => ['current'], 'currency' => 'usd'])->assertSessionHasNoErrors();
+    saveOldForm($this, $request, ['account_nature' => 'individual', 'account_currency' => 'pkr', 'pkr_account_types' => ['current'], 'currency' => 'usd'])->assertSessionHasNoErrors();
 
-    expect($request->fresh()->paperForm->data)->toMatchArray(['pkr_account_types' => ['current']])->not->toHaveKey('currency');
+    expect($request->fresh()->paperForm->data)->toMatchArray(['account_currency' => 'pkr', 'pkr_account_types' => ['current']])->not->toHaveKey('currency');
 });
 
-test('the account type boxes tick one at a time on the screen (issue #294)', function () {
+test('the currency of account comes first and the account type must be one of that currency (issue #306)', function (string $currency, string $wrongField) {
+    $request = startOldForm($this);
+
+    saveOldForm($this, $request, ['account_nature' => 'individual', 'account_currency' => $currency, $wrongField => ['current']])
+        ->assertSessionHasErrors(['data.'.$wrongField => 'Choose an account type of the chosen Currency of Account.']);
+
+    // Without a type yet, the currency of account and the type are both mandatory before submitting.
+    saveOldForm($this, $request, completeIndividual(['account_currency' => null, 'pkr_account_types' => []]))->assertSessionHasNoErrors();
+    expect(PaperFormSchema::missingRequired($request->fresh()->paperForm->values()))->toBe(['Currency of Account']);
+    saveOldForm($this, $request, completeIndividual(['account_currency' => $currency, 'pkr_account_types' => []]))->assertSessionHasNoErrors();
+    expect(PaperFormSchema::missingRequired($request->fresh()->paperForm->values()))
+        ->toContain($currency === 'pkr' ? 'Type of Account (Pak Rupee A/c)' : 'Type of Account (Foreign Currency A/c)');
+})->with([
+    'Pak Rupee refuses a Foreign Currency type' => ['pkr', 'fcy_account_types'],
+    'Foreign Currency refuses a Pak Rupee type' => ['fcy', 'pkr_account_types'],
+]);
+
+test('an Other account type needs its text before submitting, and choosing another type clears it (issue #306)', function () {
+    $request = startOldForm($this);
+
+    saveOldForm($this, $request, completeIndividual(['pkr_account_types' => ['other']]))->assertSessionHasNoErrors();
+    expect(PaperFormSchema::missingRequired($request->fresh()->paperForm->values()))->toBe(['Type of Account (Pak Rupee A/c) (Other, specify)']);
+
+    saveOldForm($this, $request, completeIndividual(['pkr_account_types' => ['current'], 'pkr_account_types_other' => 'Asaan']))->assertSessionHasNoErrors();
+    expect($request->fresh()->paperForm->data['pkr_account_types_other'])->toBeNull();
+});
+
+test('a form saved before the currency of account existed opens with it taken from the account type (issue #306)', function (array $saved, string $currency) {
+    $request = startOldForm($this);
+    $request->paperForm->update(['data' => ['account_nature' => 'individual', ...$saved]]);
+
+    expect($request->fresh()->paperForm->values()['account_currency'])->toBe($currency);
+
+    $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))
+        ->assertSuccessful()
+        ->assertSee('<option value="'.$currency.'" selected', false);
+
+    $this->actingAs($this->admin)->get(route('account-openings.print', $request))
+        ->assertSuccessful()
+        ->assertSee($currency === 'pkr' ? 'Type of Account (Pak Rupee A/c)' : 'Type of Account (Foreign Currency A/c)');
+})->with([
+    'Pak Rupee' => [['pkr_account_types' => ['pls_saving']], 'pkr'],
+    'Foreign Currency' => [['pkr_account_types' => [], 'fcy_account_types' => ['saving'], 'currency' => 'usd'], 'fcy'],
+]);
+
+test('the account type is picked from a drop-down that still posts it as a list (issue #294, #306)', function () {
     $request = startOldForm($this);
 
     $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))
+        ->assertSee('id="paper_account_currency" name="data[account_currency]"', false)
         ->assertSee('data-single-choice="account_type"', false)
-        ->assertSee('Tick one account type only', false);
+        ->assertSee('name="data[pkr_account_types][]"', false)
+        ->assertSee('id="paper_other_products" name="data[other_products][]" multiple', false)
+        ->assertDontSee('type="radio"', false);
 });
 
 test('only one special category of account can be chosen, and it can be cleared (issue #299)', function () {
@@ -983,7 +1032,7 @@ test('only one special category of account can be chosen, and it can be cleared 
 
     $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))
         ->assertSee('data-single-choice="special_category"', false)
-        ->assertSee('Tick one only. Untick it to clear the choice.', false);
+        ->assertSee('name="data[special_category][]"', false);
 });
 
 test('without a nature of account, section 19 and the uploads box say to choose it in section 3 (issue #300)', function () {
