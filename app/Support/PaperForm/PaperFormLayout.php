@@ -64,6 +64,75 @@ final class PaperFormLayout
     }
 
     /**
+     * The steps of the paper form (issue #308): neighbouring sections shown together, in the paper's order. Step key =>
+     * its title and the sections in it. A section missing from the map gets a step of its own.
+     *
+     * @var array<string, array{title: string, sections: list<string>}>
+     */
+    public const STEPS = [
+        'account' => ['title' => 'Account Details', 'sections' => ['header', 'currency_type', 'nature']],
+        'customer' => ['title' => 'Customer Details', 'sections' => ['particulars', 'personal', 'next_of_kin', 'business', 'bajk_relationships']],
+        'banking' => ['title' => 'Banking & Services', 'sections' => ['other_banks', 'wallet', 'zakat', 'products']],
+        'instructions' => ['title' => 'Instructions & Introducer', 'sections' => ['operating', 'special_instructions', 'introducer']],
+        'signature' => ['title' => 'Terms & Signature', 'sections' => ['terms', 'signatures']],
+        'for_bank' => ['title' => 'For Bank Use Only', 'sections' => ['bank_use', 'kyc_individual', 'kyc_business', 'recommendation', 'authorization']],
+        'documents' => ['title' => 'Documents', 'sections' => ['documents']],
+    ];
+
+    /**
+     * The steps in order, each with its sections in the paper's order and the section numbers it covers ("1-3"). Only
+     * sections next to each other share a step, so the order of the sections never changes.
+     *
+     * @return list<array{key: string, number: int, title: string, numbers: string, sections: list<string>}>
+     */
+    public static function steps(): array
+    {
+        $steps = [];
+
+        foreach (PaperFormSchema::sections() as $section) {
+            $stepKey = self::stepOf($section['key']) ?? $section['key'];
+            $last = array_key_last($steps);
+
+            if ($last !== null && $steps[$last]['key'] === $stepKey) {
+                $steps[$last]['sections'][] = $section['key'];
+                $steps[$last]['last'] = $section['number'];
+
+                continue;
+            }
+
+            $steps[] = [
+                'key' => $stepKey,
+                'title' => self::STEPS[$stepKey]['title'] ?? $section['title'],
+                'sections' => [$section['key']],
+                'first' => $section['number'],
+                'last' => $section['number'],
+            ];
+        }
+
+        return array_map(fn (array $step, int $index): array => [
+            'key' => $step['key'],
+            'number' => $index + 1,
+            'title' => $step['title'],
+            'numbers' => $step['first'] === $step['last'] ? (string) $step['first'] : $step['first'].'–'.$step['last'],
+            'sections' => $step['sections'],
+        ], $steps, array_keys($steps));
+    }
+
+    /**
+     * The step a section is shown in, or null when the map does not list it.
+     */
+    public static function stepOf(string $sectionKey): ?string
+    {
+        foreach (self::STEPS as $stepKey => $step) {
+            if (in_array($sectionKey, $step['sections'], true)) {
+                return $stepKey;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Section key => the mandatory boxes of the section with their own condition, for the progress shown beside
      * each section in the list. An "Other (specify)" box is mandatory while Other is chosen.
      *

@@ -3,6 +3,7 @@
 use App\Models\AccountOpeningRequest;
 use App\Models\Branch;
 use App\Models\User;
+use App\Support\AccountOpeningEditTarget;
 use App\Support\PaperForm\PaperFieldHelp;
 use App\Support\PaperForm\PaperFormHelp;
 use App\Support\PaperForm\PaperFormLayout;
@@ -110,4 +111,38 @@ test('the edit screen gives each box its own help button and one help window', f
         ->assertSee('data-paper-left', false)
         ->assertSee('data-paper-dropdown', false)
         ->assertSee(PaperFormHelp::SECTIONS['currency_type']);
+});
+
+test('the old form has seven steps of neighbouring sections, in the paper order (issue #308)', function () {
+    $steps = PaperFormLayout::steps();
+
+    expect(array_column($steps, 'title'))->toBe(['Account Details', 'Customer Details', 'Banking & Services', 'Instructions & Introducer', 'Terms & Signature', 'For Bank Use Only', 'Documents'])
+        ->and(array_column($steps, 'numbers'))->toBe(['1–3', '4–8', '9–12', '13–15', '16–17', '18', '19'])
+        ->and(array_column($steps, 'number'))->toBe([1, 2, 3, 4, 5, 6, 7]);
+
+    // Every section is in exactly one step, and reading the steps in order gives the sections in the paper's order.
+    expect(array_merge(...array_column($steps, 'sections')))->toBe(array_column(PaperFormSchema::sections(), 'key'));
+});
+
+test('a section that an Edit link opens belongs to a grouped step, and the screen opens that step at the section (issue #308)', function () {
+    expect(PaperFormLayout::stepOf('personal'))->toBe('customer')
+        ->and(PaperFormLayout::stepOf('kyc_business'))->toBe('for_bank')
+        ->and(PaperFormLayout::stepOf('no_such_section'))->toBeNull();
+
+    $this->seed(RolesAndPermissionsSeeder::class);
+    $this->seed(BajkAccountOpeningSeeder::class);
+    $admin = User::factory()->create();
+    $admin->assignRole('super-admin');
+    $branch = Branch::factory()->create();
+    $this->actingAs($admin)->post(route('account-openings.store'), ['form_edition' => 'old', 'branch_id' => $branch->id, 'request_date' => now()->toDateString()]);
+    $request = AccountOpeningRequest::firstOrFail();
+
+    expect(AccountOpeningEditTarget::forField($request, 'a1_name')['url'])->toEndWith('#personal');
+
+    // Each section keeps its own anchor, heading and number inside the step.
+    $this->actingAs($admin)->get(route('account-openings.paper.edit', $request))
+        ->assertSuccessful()
+        ->assertSee('id="step-personal"', false)
+        ->assertSee('5. Personal Information')
+        ->assertSee('\\u0022personal\\u0022:\\u0022customer\\u0022', false);
 });

@@ -19,7 +19,10 @@
         }
     }
     $sections = \App\Support\PaperForm\PaperFormSchema::sections();
-    $stepList = collect($sections)->map(fn (array $section): array => ['key' => $section['key'], 'number' => $section['number'], 'title' => $section['title'], 'show' => (object) ($section['show'] ?? [])])->values()->all();
+    // Steps of neighbouring sections (issue #308): the wizard moves a step at a time, each step shows its sections in order.
+    $stepList = \App\Support\PaperForm\PaperFormLayout::steps();
+    $sectionShows = collect($sections)->mapWithKeys(fn (array $section): array => [$section['key'] => (object) ($section['show'] ?? [])])->all();
+    $stepOf = collect($stepList)->flatMap(fn (array $step): array => array_fill_keys($step['sections'], $step['key']))->all();
     $help = \App\Support\PaperForm\PaperFormHelp::SECTIONS;
     $fieldHelp = \App\Support\PaperForm\PaperFieldHelp::all();
     $requiredBySection = \App\Support\PaperForm\PaperFormLayout::requiredBySection();
@@ -66,7 +69,9 @@
             <form method="POST" action="{{ route('account-openings.paper.update', $accountOpeningRequest) }}" id="paper-form" novalidate
                 x-data="{
                     d: @js($state),
-                    sections: @js($stepList),
+                    steps: @js($stepList),
+                    sectionShows: @js((object) $sectionShows),
+                    stepOf: @js((object) $stepOf),
                     fieldHelp: @js($fieldHelp),
                     required: @js((object) $requiredBySection),
                     conditions: @js((object) $conditions),
@@ -100,25 +105,31 @@
                     openHelp(name) { this.helpName = name; this.$nextTick(() => this.$refs.fieldHelp.showModal()); },
                     help() { return this.fieldHelp[this.helpName] || { title: '', note: null, rules: [] }; },
                     blank(value) { return value === null || value === undefined || value === '' || value === false || (Array.isArray(value) && value.length === 0); },
-                    left(key) { return (this.required[key] || []).filter((field) => this.holds(field.show) && this.blank(this.d[field.name])).length; },
-                    hasRequired(key) { return (this.required[key] || []).some((field) => this.holds(field.show)); },
+                    // A step's badge adds up its shown sections: mandatory boxes still empty, or a tick once all are filled.
+                    shownSections(stepKey) { return ((this.steps.find((step) => step.key === stepKey) || {}).sections || []).filter((key) => this.holds(this.sectionShows[key] || {})); },
+                    left(stepKey) { return this.shownSections(stepKey).reduce((total, key) => total + (this.required[key] || []).filter((field) => this.holds(field.show) && this.blank(this.d[field.name])).length, 0); },
+                    hasRequired(stepKey) { return this.shownSections(stepKey).some((key) => (this.required[key] || []).some((field) => this.holds(field.show))); },
                     current: null,
                     showAll: false,
                     storeKey: 'aof-paper-step-{{ $accountOpeningRequest->id }}',
                     holds(show) { return Object.entries(show).every(([name, expected]) => name === 'any' ? expected.some((alternative) => this.holds(alternative)) : [].concat(expected).some((value) => [].concat(this.d[name] ?? []).includes(value))); },
                     picked(name, keys) { return [].concat(keys).some((key) => [].concat(this.d[name] ?? []).includes(key)); },
-                    visible() { return this.sections.filter((section) => this.holds(section.show)); },
-                    position() { return Math.max(0, this.visible().findIndex((section) => section.key === this.current)); },
-                    isOpen(key) { return this.showAll || this.current === key; },
+                    visible() { return this.steps.filter((step) => this.shownSections(step.key).length > 0); },
+                    position() { return Math.max(0, this.visible().findIndex((step) => step.key === this.current)); },
+                    // A section is open when its step is the current one (or every section is shown).
+                    isOpen(sectionKey) { return this.showAll || this.stepOf[sectionKey] === this.current; },
+                    // Go to a step, or to a section (an Edit link, an error, a remembered place): its step opens and the page scrolls to it.
                     go(key, focus = true) {
                         const list = this.visible();
-                        this.current = list.some((section) => section.key === key) ? key : (list[0] || {}).key;
+                        const stepKey = this.stepOf[key] || key;
+                        this.current = list.some((step) => step.key === stepKey) ? stepKey : (list[0] || {}).key;
+                        const sectionKey = this.stepOf[key] === this.current ? key : this.shownSections(this.current)[0];
                         try { localStorage.setItem(this.storeKey, this.current); } catch (e) {}
-                        history.replaceState(null, '', '#' + this.current);
-                        if (focus) { this.$nextTick(() => { const el = document.getElementById('step-' + this.current); if (el) { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); el.focus({ preventScroll: true }); } }); }
+                        history.replaceState(null, '', '#' + (sectionKey || this.current));
+                        if (focus || sectionKey !== this.shownSections(this.current)[0]) { this.$nextTick(() => { const el = document.getElementById('step-' + sectionKey); if (el) { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); if (focus) { el.focus({ preventScroll: true }); } } }); }
                     },
                     step(delta) { const list = this.visible(); const next = list[this.position() + delta]; if (next) { this.go(next.key); } },
-                    hasError(key) { return !! this.$root.querySelector('[data-section=&quot;' + key + '&quot;] [data-invalid]'); },
+                    hasError(stepKey) { return ((this.steps.find((step) => step.key === stepKey) || {}).sections || []).some((key) => !! this.$root.querySelector('[data-section=&quot;' + key + '&quot;] [data-invalid]')); },
                     init() {
                         const bad = this.$root.querySelector('[data-section] [data-invalid]');
                         let saved = null;
@@ -127,7 +138,7 @@
                         this.prune();
                         // Another identification type means another number format: the old number is cleared.
                         for (const [name, answer] of Object.entries(@js((object) $followers))) { this.$watch('d.' + answer, () => { this.d[name] = ''; }); }
-                        this.$watch('d', () => { this.prune(); if (! this.visible().some((section) => section.key === this.current)) { this.go(this.current, false); } });
+                        this.$watch('d', () => { this.prune(); if (! this.visible().some((step) => step.key === this.current)) { this.go(this.current, false); } });
                     },
                     // Browser checks (CNIC, phone …) only on boxes that apply: a stale value in a hidden box is not sent anyway.
                     check(event) {
@@ -136,7 +147,7 @@
                             const field = el.closest('[data-field]');
                             const section = el.closest('[data-section]');
                             const applies = (node) => ! node || node.dataset.applies !== 'no';
-                            return section && this.visible().some((s) => s.key === section.dataset.section) && applies(field) && (! field || field.style.display !== 'none');
+                            return section && this.holds(this.sectionShows[section.dataset.section] || {}) && applies(field) && (! field || field.style.display !== 'none');
                         });
                         if (bad) {
                             event.preventDefault();
@@ -157,25 +168,28 @@
                                 <button type="button" class="font-semibold text-blue-900 underline" @click="showAll = ! showAll" x-text="showAll ? 'One section at a time' : 'Show all sections'" data-paper-show-all></button>
                             </div>
                             <ol class="flex gap-2 overflow-x-auto pb-2 lg:block lg:space-y-1 lg:overflow-visible lg:rounded-lg lg:bg-white lg:p-2 lg:shadow" data-paper-steps>
-                                <template x-for="(section, i) in visible()" :key="section.key">
+                                <template x-for="(step, i) in visible()" :key="step.key">
                                     <li class="shrink-0">
-                                        <button type="button" @click="showAll = false; go(section.key)"
+                                        <button type="button" @click="showAll = false; go(step.key)"
                                             class="flex w-full items-center gap-2 whitespace-nowrap rounded-md border px-3 py-2 text-left text-xs lg:whitespace-normal lg:border-0"
-                                            :class="current === section.key && ! showAll ? 'border-blue-900 bg-blue-950 text-white' : 'border-gray-300 bg-white text-gray-800 hover:bg-gray-100'"
-                                            :aria-current="current === section.key ? 'step' : null" :data-paper-step="section.key">
+                                            :class="current === step.key && ! showAll ? 'border-blue-900 bg-blue-950 text-white' : 'border-gray-300 bg-white text-gray-800 hover:bg-gray-100'"
+                                            :aria-current="current === step.key ? 'step' : null" :data-paper-step="step.key">
                                             <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                                                :class="hasError(section.key) ? 'bg-red-600 text-white' : (current === section.key && ! showAll ? 'bg-white text-blue-950' : 'bg-gray-200 text-gray-800')" x-text="section.number"></span>
-                                            <span class="min-w-0 flex-1" x-text="section.title"></span>
-                                            <span x-show="hasError(section.key)" class="sr-only">(has errors)</span>
-                                            {{-- Mandatory boxes still empty in the section, or a tick once they are all filled. --}}
-                                            <template x-if="hasRequired(section.key)">
+                                                :class="hasError(step.key) ? 'bg-red-600 text-white' : (current === step.key && ! showAll ? 'bg-white text-blue-950' : 'bg-gray-200 text-gray-800')" x-text="i + 1"></span>
+                                            <span class="min-w-0 flex-1">
+                                                <span class="block" x-text="step.title"></span>
+                                                <span class="block text-[10px] opacity-75" x-text="(step.numbers.includes('–') ? 'Sections ' : 'Section ') + step.numbers"></span>
+                                            </span>
+                                            <span x-show="hasError(step.key)" class="sr-only">(has errors)</span>
+                                            {{-- Mandatory boxes still empty in the step's sections, or a tick once they are all filled. --}}
+                                            <template x-if="hasRequired(step.key)">
                                                 <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" data-paper-left
-                                                    :class="left(section.key) === 0 ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'"
-                                                    :title="left(section.key) === 0 ? 'All mandatory boxes filled' : left(section.key) + ' mandatory left'"
-                                                    x-text="left(section.key) === 0 ? '✓' : left(section.key) + ' left'"></span>
+                                                    :class="left(step.key) === 0 ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'"
+                                                    :title="left(step.key) === 0 ? 'All mandatory boxes filled' : left(step.key) + ' mandatory left'"
+                                                    x-text="left(step.key) === 0 ? '✓' : left(step.key) + ' left'"></span>
                                             </template>
                                             {{-- Section 19: how many of the ticked documents have their file uploaded. --}}
-                                            <template x-if="section.key === 'documents' && documentCount().ticked > 0">
+                                            <template x-if="step.key === 'documents' && documentCount().ticked > 0">
                                                 <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" data-paper-documents-count
                                                     :class="documentCount().done === documentCount().ticked ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'"
                                                     x-text="documentCount().done + ' of ' + documentCount().ticked + ' uploaded'"></span>
