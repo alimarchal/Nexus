@@ -60,6 +60,22 @@ class DashboardService
         'declined' => 'Declined',
     ];
 
+    /** Days a request needs from submission to approval, as chart buckets. */
+    public const TURNAROUND_BUCKETS = [
+        'same_day' => 'Same day',
+        'one_to_two' => '1-2 days',
+        'three_to_seven' => '3-7 days',
+        'over_week' => 'Over a week',
+    ];
+
+    /** Core banking posting states of approved requests, in display order. */
+    public const CBS_STATES = [
+        'not_sent' => 'Not yet sent',
+        'sent' => 'Sent',
+        'acknowledged' => 'Acknowledged',
+        'failed' => 'Failed',
+    ];
+
     public function __construct(private readonly AksicBudgetService $budgets) {}
 
     /**
@@ -198,7 +214,7 @@ class DashboardService
         [$level, $label] = $this->aofScope($user);
         // Keyed on exactly what visibleTo() shows: the branch list, plus the user for the requests referred to them.
         $branchIds = AccountOpeningRequest::branchIdsVisibleTo($user);
-        $key = 'dashboard:aof:v3:'.md5(json_encode($branchIds === null ? ['all'] : [$level, $branchIds, $user->id]));
+        $key = 'dashboard:aof:v4:'.md5(json_encode($branchIds === null ? ['all'] : [$level, $branchIds, $user->id]));
 
         return Cache::remember($key, 60, function () use ($user, $level, $label): array {
             $scoped = fn (): Builder => AccountOpeningRequest::query()->visibleTo($user);
@@ -214,6 +230,9 @@ class DashboardService
                 ? '(select branches.code from branches where branches.id = account_opening_requests.branch_id)'
                 : '(select customer_categories.name from customers join customer_categories on customer_categories.id = customers.customer_category_id where customers.id = account_opening_requests.customer_id)';
 
+            $pipeline = $this->aofPipeline($scoped());
+            $opened = $this->openedAccounts($scoped());
+
             return [
                 'label' => $label,
                 'totals' => [
@@ -225,9 +244,30 @@ class DashboardService
                     'this_month' => $scoped()->where('request_date', '>=', now()->startOfMonth()->toDateString())->count(),
                     'individual' => (int) ($forms[AccountOpeningRequest::FORM_INDIVIDUAL] ?? 0),
                     'entity' => (int) ($forms[AccountOpeningRequest::FORM_ENTITY] ?? 0),
+                    'avg_turnaround_days' => $pipeline['avg_turnaround_days'],
+                    'first_time_right' => $pipeline['first_time_right'],
+                    'cbs_acknowledged' => $pipeline['cbs']['acknowledged'],
+                    'initial_deposits' => $opened['deposits'],
                 ],
                 'status' => $status,
                 'monthly' => $this->monthly($scoped(), 'request_date', 'approved'),
+                'daily' => $this->daily($scoped(), 'request_date', 30),
+                'funnel' => $pipeline['funnel'],
+                'turnaround' => $pipeline['turnaround'],
+                'cbs' => $pipeline['cbs'],
+                'editions' => [
+                    'Digital form' => (int) $scoped()->where('form_edition', AccountOpeningRequest::EDITION_NEW)->count(),
+                    'Paper form' => (int) $scoped()->where('form_edition', AccountOpeningRequest::EDITION_OLD)->count(),
+                ],
+                'risk' => $scoped()->toBase()->whereNotNull('risk_category_id')
+                    ->selectRaw("coalesce((select risk_categories.name from risk_categories where risk_categories.id = account_opening_requests.risk_category_id), 'Not set') as label,
+                        coalesce((select risk_categories.level from risk_categories where risk_categories.id = account_opening_requests.risk_category_id), 0) as risk_level,
+                        count(*) as total")
+                    ->groupBy('label', 'risk_level')->orderBy('risk_level')->orderBy('label')->limit(8)
+                    ->pluck('total', 'label')->map(fn ($v) => (int) $v)->all(),
+                'account_classes' => $opened['classes'],
+                'services' => $opened['services'],
+                'opened_accounts' => $opened['accounts'],
                 'breakdown_by' => $breakdownBy,
                 'breakdown' => $scoped()->toBase()
                     ->selectRaw("coalesce({$labelSql}, 'Not set') as label,
@@ -434,6 +474,127 @@ class DashboardService
         }
 
         return $out;
+    }
+
+    /**
+     * Requests per day for the last $days days (oldest first).
+     *
+     * @return array{labels: array<int, string>, total: array<int, int>}
+     */
+    private function daily(Builder $query, string $column, int $days): array
+    {
+        $from = now()->startOfDay()->subDays($days - 1);
+        $day = Sql::date($column);
+
+        $rows = $query->toBase()->where($column, '>=', $from->toDateString())
+            ->selectRaw("{$day} as d, count(*) as total")
+            ->groupBy('d')->pluck('total', 'd');
+
+        $out = ['labels' => [], 'total' => []];
+        for ($i = 0; $i < $days; $i++) {
+            $date = $from->copy()->addDays($i);
+            $out['labels'][] = $date->format('d M');
+            $out['total'][] = (int) ($rows[$date->format('Y-m-d')] ?? 0);
+        }
+
+        return $out;
+    }
+
+    /**
+     * How requests move through the workflow: the stage funnel, the days from
+     * submission to approval, how many went through without being returned,
+     * and where approved requests stand with core banking.
+     *
+     * @return array{
+     *     funnel: array<string, int>,
+     *     turnaround: array<string, int>,
+     *     avg_turnaround_days: float|null,
+     *     first_time_right: float|null,
+     *     cbs: array<string, int>
+     * }
+     */
+    private function aofPipeline(Builder $query): array
+    {
+        $days = Sql::daysBetween('submitted_at', 'approved_at');
+        $timed = "status = 'approved' and submitted_at is not null and approved_at is not null";
+
+        $row = $query->toBase()->selectRaw("
+                count(*) as started,
+                sum(case when submitted_at is not null then 1 else 0 end) as submitted,
+                sum(case when verified_at is not null or status = 'approved' then 1 else 0 end) as verified,
+                sum(case when status = 'approved' then 1 else 0 end) as approved,
+                sum(case when status = 'approved' and cbs_status = 'acknowledged' then 1 else 0 end) as posted,
+                sum(case when submitted_at is not null and coalesce(return_count, 0) = 0 then 1 else 0 end) as clean,
+                sum(case when {$timed} then {$days} else 0 end) as total_days,
+                sum(case when {$timed} then 1 else 0 end) as timed,
+                sum(case when {$timed} and {$days} < 1 then 1 else 0 end) as same_day,
+                sum(case when {$timed} and {$days} >= 1 and {$days} < 3 then 1 else 0 end) as one_to_two,
+                sum(case when {$timed} and {$days} >= 3 and {$days} < 8 then 1 else 0 end) as three_to_seven,
+                sum(case when {$timed} and {$days} >= 8 then 1 else 0 end) as over_week,
+                sum(case when status = 'approved' and (cbs_status is null or cbs_status = 'pending') then 1 else 0 end) as cbs_not_sent,
+                sum(case when status = 'approved' and cbs_status = 'sent' then 1 else 0 end) as cbs_sent,
+                sum(case when status = 'approved' and cbs_status = 'acknowledged' then 1 else 0 end) as cbs_acknowledged,
+                sum(case when status = 'approved' and cbs_status = 'failed' then 1 else 0 end) as cbs_failed
+            ")->first();
+
+        $submitted = (int) $row->submitted;
+        $timed = (int) $row->timed;
+
+        return [
+            'funnel' => [
+                'Started' => (int) $row->started,
+                'Submitted' => $submitted,
+                'Verified' => (int) $row->verified,
+                'Approved' => (int) $row->approved,
+                'Posted to core banking' => (int) $row->posted,
+            ],
+            'turnaround' => collect(self::TURNAROUND_BUCKETS)->mapWithKeys(fn ($label, $key) => [$label => (int) $row->{$key}])->all(),
+            'avg_turnaround_days' => $timed > 0 ? round((float) $row->total_days / $timed, 1) : null,
+            'first_time_right' => $submitted > 0 ? round((int) $row->clean / $submitted * 100, 1) : null,
+            'cbs' => collect(self::CBS_STATES)->mapWithKeys(fn ($label, $key) => [$key => (int) $row->{'cbs_'.$key}])->all(),
+        ];
+    }
+
+    /**
+     * The accounts behind approved requests: how many, by class (current,
+     * saving, term), the initial deposits and how many took each service.
+     *
+     * @return array{accounts: int, deposits: float, classes: array<string, int>, services: array<string, int>}
+     */
+    private function openedAccounts(Builder $query): array
+    {
+        $accountIds = $query->where('status', 'approved')->whereNotNull('account_id')->select('account_id');
+        $accounts = fn () => DB::table('accounts')->whereNull('deleted_at')->whereIn('id', (clone $accountIds));
+
+        $row = $accounts()->selectRaw('
+                count(*) as accounts,
+                coalesce(sum(initial_deposit), 0) as deposits,
+                sum(case when account_class = \'current\' then 1 else 0 end) as current_count,
+                sum(case when account_class = \'saving\' then 1 else 0 end) as saving_count,
+                sum(case when account_class = \'term\' then 1 else 0 end) as term_count,
+                sum(case when '.Sql::isTrue('sms_alerts_subscribed').' then 1 else 0 end) as sms,
+                sum(case when '.Sql::isTrue('digital_channels_opted').' then 1 else 0 end) as digital
+            ')->first();
+
+        $withCard = DB::table('account_debit_cards')->whereIn('account_id', $accounts()->select('id'))->distinct()->count('account_id');
+        $withCheques = DB::table('account_cheque_books')->whereIn('account_id', $accounts()->select('id'))
+            ->whereRaw(Sql::isTrue('is_required'))->distinct()->count('account_id');
+
+        return [
+            'accounts' => (int) $row->accounts,
+            'deposits' => round((float) $row->deposits, 2),
+            'classes' => array_filter([
+                'Current' => (int) $row->current_count,
+                'Saving' => (int) $row->saving_count,
+                'Term deposit' => (int) $row->term_count,
+            ]),
+            'services' => [
+                'SMS alerts' => (int) $row->sms,
+                'Digital banking' => (int) $row->digital,
+                'Debit card' => (int) $withCard,
+                'Cheque book' => (int) $withCheques,
+            ],
+        ];
     }
 
     /**

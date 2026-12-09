@@ -13,6 +13,7 @@ use App\Services\DashboardService;
 use App\Support\OfficeAccess;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -267,4 +268,93 @@ test('the account opening dashboard links to open requests without a duplicate n
 
     $this->actingAs($user)->get(route('account-openings.index'))->assertOk()
         ->assertSee('href="'.route('account-openings.create').'"', false);
+});
+
+test('account opening section measures turnaround, first-time right and core banking posting', function (): void {
+    $this->freezeTime();
+    $user = User::factory()->create(['branch_id' => $this->own->id]);
+    $user->assignRole('branch');
+    $riskId = DB::table('risk_categories')->insertGetId(['code' => 'TST-LOW', 'name' => 'Test low risk', 'level' => 1, 'created_at' => now(), 'updated_at' => now()]);
+
+    AccountOpeningRequest::query()->where('request_number', 'AOF-TEST-1')->update(['submitted_at' => now()]);
+    AccountOpeningRequest::query()->where('request_number', 'AOF-TEST-2')->update([
+        'submitted_at' => now()->subDays(4), 'verified_at' => now()->subDay(), 'approved_at' => now(),
+        'return_count' => 1, 'cbs_status' => 'failed',
+    ]);
+    AccountOpeningRequest::query()->create([
+        'request_number' => 'AOF-TEST-6', 'aof_form_type' => AccountOpeningRequest::FORM_INDIVIDUAL,
+        'branch_id' => $this->own->id, 'request_date' => now()->toDateString(), 'status' => 'approved',
+        'submitted_at' => now()->subHours(3), 'approved_at' => now(), 'return_count' => 0,
+        'cbs_status' => 'acknowledged', 'risk_category_id' => $riskId,
+    ]);
+    // Another branch's fast approval must not reach this branch's figures.
+    AccountOpeningRequest::query()->create([
+        'request_number' => 'AOF-TEST-7', 'aof_form_type' => AccountOpeningRequest::FORM_INDIVIDUAL,
+        'branch_id' => $this->other->id, 'request_date' => now()->toDateString(), 'status' => 'approved',
+        'submitted_at' => now()->subHour(), 'approved_at' => now(), 'cbs_status' => 'acknowledged', 'risk_category_id' => $riskId,
+    ]);
+
+    $aof = app(DashboardService::class)->accountOpenings($user);
+
+    expect($aof['funnel'])->toBe(['Started' => 4, 'Submitted' => 3, 'Verified' => 2, 'Approved' => 2, 'Posted to core banking' => 1])
+        ->and($aof['turnaround'])->toBe(['Same day' => 1, '1-2 days' => 0, '3-7 days' => 1, 'Over a week' => 0])
+        ->and($aof['totals']['avg_turnaround_days'])->toEqual(2.1)
+        ->and($aof['totals']['first_time_right'])->toEqual(66.7)
+        ->and($aof['totals']['cbs_acknowledged'])->toBe(1)
+        ->and($aof['cbs'])->toBe(['not_sent' => 0, 'sent' => 0, 'acknowledged' => 1, 'failed' => 1])
+        ->and($aof['risk'])->toBe(['Test low risk' => 1])
+        ->and($aof['daily']['total'])->toHaveCount(30)
+        ->and(array_sum($aof['daily']['total']))->toBe(4);
+
+    $this->actingAs($user)->get(route('dashboard'))->assertOk()
+        ->assertSee('db-aof-funnel', false)->assertSee('db-aof-turnaround', false)->assertSee('db-aof-cbs', false)
+        ->assertSee('db-aof-risk', false)->assertSee('1 failed');
+});
+
+test('account opening section sums only the accounts opened from visible approved requests', function (): void {
+    $user = User::factory()->create(['branch_id' => $this->own->id]);
+    $user->assignRole('branch');
+
+    $lookup = fn (string $table, array $row) => tap((string) Str::uuid(), fn ($id) => DB::table($table)->insert(['id' => $id, 'created_at' => now(), 'updated_at' => now()] + $row));
+    $productId = $lookup('account_products', ['code' => 'TST-SAV', 'name' => 'Test saving', 'product_class' => 'saving', 'currency_type' => 'local', 'available_for' => 'both']);
+    $currencyId = $lookup('currencies', ['code' => 'ZZZ', 'name' => 'Test currency']);
+    $instructionId = $lookup('operating_instructions', ['code' => 'TST-SINGLY', 'name' => 'Singly']);
+    $cardTypeId = $lookup('card_types', ['code' => 'TST-CARD', 'name' => 'Test card']);
+
+    $account = function (Branch $branch, string $class, float $deposit, array $extra = []) use ($lookup, $productId, $currencyId, $instructionId): string {
+        static $n = 0;
+
+        return $lookup('accounts', [
+            'account_number' => 'TEST-'.++$n, 'title_of_account' => 'Test holder', 'branch_id' => $branch->id, 'opening_date' => now()->toDateString(),
+            'account_product_id' => $productId, 'currency_id' => $currencyId, 'operating_instruction_id' => $instructionId,
+            'account_class' => $class, 'initial_deposit' => $deposit, 'status' => 'active',
+        ] + $extra);
+    };
+
+    $saving = $account($this->own, 'saving', 5000, ['sms_alerts_subscribed' => true]);
+    $current = $account($this->own, 'current', 15000, ['digital_channels_opted' => true]);
+    DB::table('account_debit_cards')->insert(['id' => (string) Str::uuid(), 'account_id' => $current, 'card_type_id' => $cardTypeId, 'name_on_card' => 'TEST HOLDER']);
+
+    AccountOpeningRequest::query()->where('request_number', 'AOF-TEST-2')->update(['account_id' => $saving]);
+    AccountOpeningRequest::query()->create([
+        'request_number' => 'AOF-TEST-6', 'aof_form_type' => AccountOpeningRequest::FORM_INDIVIDUAL,
+        'branch_id' => $this->own->id, 'request_date' => now()->toDateString(), 'status' => 'approved', 'account_id' => $current,
+    ]);
+    // Not counted: an account still on a draft, and one opened at another branch.
+    AccountOpeningRequest::query()->where('request_number', 'AOF-TEST-3')->update(['account_id' => $account($this->own, 'saving', 70000)]);
+    AccountOpeningRequest::query()->create([
+        'request_number' => 'AOF-TEST-7', 'aof_form_type' => AccountOpeningRequest::FORM_INDIVIDUAL,
+        'branch_id' => $this->other->id, 'request_date' => now()->toDateString(), 'status' => 'approved',
+        'account_id' => $account($this->other, 'current', 90000),
+    ]);
+
+    $aof = app(DashboardService::class)->accountOpenings($user);
+
+    expect($aof['opened_accounts'])->toBe(2)
+        ->and($aof['totals']['initial_deposits'])->toEqual(20000.0)
+        ->and($aof['account_classes'])->toBe(['Current' => 1, 'Saving' => 1])
+        ->and($aof['services'])->toBe(['SMS alerts' => 1, 'Digital banking' => 1, 'Debit card' => 1, 'Cheque book' => 0]);
+
+    $this->actingAs($user)->get(route('dashboard'))->assertOk()
+        ->assertSee('db-aof-classes', false)->assertSee('db-aof-services', false)->assertSee('across 2 accounts opened');
 });
