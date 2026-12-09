@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\MediaLibrary\HasMedia;
@@ -186,6 +187,73 @@ class AccountOpeningRequest extends Model implements HasMedia
     public function workflowInstance(): BelongsTo
     {
         return $this->belongsTo(WorkflowInstance::class);
+    }
+
+    /**
+     * The stages where the form is with the Inputter: a new draft, a form returned by the branch checker, or one sent down
+     * for a data change.
+     *
+     * @var list<string>
+     */
+    public const INPUTTER_STAGES = ['maker', 'maker_correction'];
+
+    /**
+     * The last time the form was sent back to the Inputter: who sent it, from which stage, when and why (issue #309).
+     */
+    public function lastReturnEvent(): HasOne
+    {
+        return $this->hasOne(WorkflowEvent::class, 'instance_id', 'workflow_instance_id')->ofMany(['id' => 'max'], fn (Builder $event) => $event
+            ->where('event', 'transition')
+            ->where(fn (Builder $action) => $action->whereNull('action')->orWhere('action', '!=', 'reopen'))
+            ->whereIn('to_stage_key', self::INPUTTER_STAGES)
+            ->whereNotNull('from_stage_key')
+            ->whereNotIn('from_stage_key', self::INPUTTER_STAGES));
+    }
+
+    /**
+     * A form the Inputter corrected and sent again: it was sent back at least once and is now with an approver, so it is
+     * told apart from a first-time form in the approval lists (issue #309). Not while it is with the Inputter.
+     */
+    public function isResubmitted(): bool
+    {
+        $instance = $this->workflowInstance;
+
+        return $this->return_count > 0
+            && $instance?->isActive() === true
+            && ! in_array($instance->stage?->key, self::INPUTTER_STAGES, true);
+    }
+
+    /**
+     * Forms that are resubmitted, as isResubmitted() reads one.
+     */
+    public function scopeResubmitted(Builder $query): Builder
+    {
+        return $query->where('return_count', '>', 0)
+            ->whereHas('workflowInstance', fn (Builder $instance) => $instance->where('status', WorkflowInstance::STATUS_ACTIVE)
+                ->whereHas('stage', fn (Builder $stage) => $stage->whereNotIn('key', self::INPUTTER_STAGES)));
+    }
+
+    /**
+     * "Returned by Branch checker (Manager One) on 09-12-2026: CNIC copy missing", from the last return.
+     */
+    public function lastReturnSummary(): ?string
+    {
+        if ($this->return_count < 1) {
+            return null;
+        }
+
+        $event = $this->lastReturnEvent;
+        $stageKey = $event?->from_stage_key ?? $this->returned_stage;
+        $stage = $stageKey ? (once(fn (): array => WorkflowStage::query()->pluck('name', 'key')->all())[$stageKey] ?? Str::headline($stageKey)) : null;
+        $who = $event?->actor_name ?? $this->rejecter?->name;
+        $when = $event?->created_at ?? $this->rejected_at;
+        $reason = $event?->reason ?? $this->rejection_reason;
+
+        return trim('Returned'
+            .($stage ? ' by '.$stage : '')
+            .($who ? ' ('.$who.')' : '')
+            .($when ? ' on '.$when->format('d-m-Y') : '')
+            .($reason ? ': '.$reason : ''));
     }
 
     public function riskCategory(): BelongsTo

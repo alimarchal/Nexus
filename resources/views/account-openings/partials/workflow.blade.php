@@ -63,7 +63,9 @@
                             @if ($accountOpeningRequest->riskCategory)
                                 <span class="rounded bg-amber-50 px-1.5 font-semibold text-amber-900" data-risk>Risk: {{ $accountOpeningRequest->riskCategory->name }}</span>
                             @endif
-                            @if ($accountOpeningRequest->return_count > 0)
+                            @if ($accountOpeningRequest->isResubmitted())
+                                <x-aof-resubmitted-tag :request="$accountOpeningRequest" class="w-full" />
+                            @elseif ($accountOpeningRequest->return_count > 0)
                                 <span class="rounded bg-red-50 px-1.5 font-semibold text-red-800">Returned {{ $accountOpeningRequest->return_count }} {{ \Illuminate\Support\Str::plural('time', $accountOpeningRequest->return_count) }}</span>
                             @endif
                             @if ($accountOpeningRequest->isLocked())

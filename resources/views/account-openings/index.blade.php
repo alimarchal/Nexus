@@ -295,6 +295,7 @@
                     <select id="f_returned" name="filter[returned]">
                         <option value="">Any</option>
                         <option value="1" @selected(($filters['returned'] ?? '') === '1')>Returned at least once</option>
+                        <option value="resubmitted" @selected(($filters['returned'] ?? '') === 'resubmitted')>Resubmitted, back with an approver</option>
                     </select>
                 </div>
             </div>
@@ -398,6 +399,7 @@
                                         <td class="ak-c ak-mono" data-label="Dated">{{ $accountOpeningRequest->request_date?->format('d-m-Y') ?? '—' }}</td>
                                         <td data-label="Status">
                                             <span class="ak-status ak-status-{{ $statusTone[$accountOpeningRequest->status] ?? 'slate' }}"><i aria-hidden="true"></i>{{ $statusNames[$accountOpeningRequest->status] ?? \Illuminate\Support\Str::headline($accountOpeningRequest->status) }}</span>
+                                            <x-aof-resubmitted-tag :request="$accountOpeningRequest" />
                                         </td>
                                         <td class="ak-sticky-end print:hidden" data-label="">
                                             <div class="aof-act" x-data="{ open: false, pos: '',
