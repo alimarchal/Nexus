@@ -968,3 +968,16 @@ test('a checklist that is not saved yet asks to save before uploading (issue #30
         ->assertSee('data-document-save-first', false)
         ->assertDontSee('data-document-slot="document:docs_partnership.d1" x-data', false);
 });
+
+test('the old form prints from its own page, and opening the copy is not counted (issue #301)', function () {
+    $request = startOldForm($this);
+
+    $this->actingAs($this->admin)->get(route('account-openings.show', $request))
+        ->assertSee('x-data="aofPrintButton(', false)->assertSee('data-aof-view-copy', false);
+    $this->actingAs($this->admin)->get(route('account-openings.print', $request))
+        ->assertSee('data-print-copy', false)->assertSee('.in-frame .no-print', false);
+    expect($request->fresh()->print_count)->toBe(0);
+
+    $this->actingAs($this->admin)->postJson(route('account-openings.print.record', $request))->assertSuccessful();
+    expect($request->fresh()->print_count)->toBe(1);
+});

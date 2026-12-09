@@ -53,6 +53,7 @@ use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
@@ -88,7 +89,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('role_or_permission:view account openings', only: ['index', 'show', 'print']),
+            new Middleware('role_or_permission:view account openings', only: ['index', 'show', 'print', 'recordPrint']),
             new Middleware('role_or_permission:make account openings', only: ['create', 'store', 'editStep', 'updateStep', 'submit', 'searchCustomers', 'destroy']),
         ];
     }
@@ -377,13 +378,11 @@ class AccountOpeningController extends Controller implements HasMiddleware
     /**
      * A print-ready copy of the completed form, laid out in the same order as
      * the printed AOF so a branch can file it alongside the paper original.
+     * Opening it is not a print: the print is recorded by recordPrint() when the print window is opened (issue #301).
      */
     public function print(AccountOpeningRequest $accountOpeningRequest): View
     {
         $this->authorizeVisibility($accountOpeningRequest);
-
-        // Every print is written to the request's history (who, when, which copy, in which status).
-        $this->workflow->recordPrint($accountOpeningRequest, auth()->user());
 
         if ($accountOpeningRequest->isOldEdition()) {
             return view('account-openings.paper.print', [
@@ -421,6 +420,24 @@ class AccountOpeningController extends Controller implements HasMiddleware
 
         return view('account-openings.print', [
             'accountOpeningRequest' => $accountOpeningRequest,
+        ]);
+    }
+
+    /**
+     * Record that the browser's print window was opened for the print copy, and count it. Browsers do not say whether
+     * Print or Cancel was then pressed, so this is the closest record of a print there is (issue #301).
+     */
+    public function recordPrint(AccountOpeningRequest $accountOpeningRequest): JsonResponse
+    {
+        $this->authorizeVisibility($accountOpeningRequest);
+
+        $this->workflow->recordPrint($accountOpeningRequest, auth()->user());
+
+        $count = (int) $accountOpeningRequest->print_count;
+
+        return response()->json([
+            'print_count' => $count,
+            'print_count_label' => $count.' '.Str::plural('time', $count),
         ]);
     }
 

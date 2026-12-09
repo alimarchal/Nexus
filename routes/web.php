@@ -227,6 +227,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::get('/reviews', [AccountOpeningReviewController::class, 'inbox'])->name('reviews.inbox');
         Route::get('/{accountOpeningRequest}', [AccountOpeningController::class, 'show'])->name('show');
         Route::get('/{accountOpeningRequest}/print', [AccountOpeningController::class, 'print'])->name('print');
+        Route::post('/{accountOpeningRequest}/print/record', [AccountOpeningController::class, 'recordPrint'])->name('print.record');
         // Customer files of a new form (photograph, signatures, documents): behind login, for those who see the form.
         Route::get('/{accountOpeningRequest}/files', [AccountOpeningFileController::class, 'show'])->name('files.show');
         Route::get('/{accountOpeningRequest}/paper', [PaperAccountOpeningController::class, 'edit'])->name('paper.edit');
