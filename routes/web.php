@@ -38,7 +38,6 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PaperAccountOpeningController;
 use App\Http\Controllers\PaperAccountOpeningUploadController;
 use App\Http\Controllers\PermissionController;
-use App\Http\Controllers\ProductController;
 use App\Http\Controllers\RegionController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RiskCategoryController;
@@ -47,13 +46,22 @@ use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserModuleController;
 use App\Http\Controllers\WorkflowSettingsController;
+use App\Http\Controllers\WorkspaceController;
 use App\Support\AksicReports;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return to_route('login'); // Redirect to the login route
 });
+
+// Product was renamed Workspace: old /product and /products links (bookmarks, notifications, emails) keep working.
+Route::get('{legacy}/{path?}', function (Request $request, string $legacy, string $path = '') {
+    $query = $request->getQueryString();
+
+    return redirect(url(rtrim('workspace/'.$path, '/')).($query ? '?'.$query : ''), 301);
+})->whereIn('legacy', ['product', 'products'])->where('path', '.*')->name('workspace.legacy');
 
 Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified'])->group(function () {
 
@@ -64,7 +72,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::get('/notifications/{notification}', [NotificationController::class, 'open'])->whereUuid('notification')->name('notifications.open');
     Route::get('/dashboard/{section}', [DashboardController::class, 'section'])->whereIn('section', ['aksic', 'file-management', 'account-opening'])->name('dashboard.section');
-    Route::get('product', [ProductController::class, 'product'])->name('product.index');
+    Route::get('workspace', [WorkspaceController::class, 'index'])->name('workspace.index');
     Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
 
     Route::get('settings', [SettingController::class, 'index'])->name('settings.index');
@@ -148,14 +156,14 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     Route::get('settings/user-module/roles', [RoleController::class, 'index'])->name('roles.index');
 
     Route::get('reports/accounts-regionwise-reports', [ReportController::class, 'accountsregionwisePositionReport'])->name('reports.accounts-regionwise-reports');
-    Route::get('/products/aksic-2025', [AksicApplicationController::class, 'index'])->name('aksic-applications.index');
-    Route::post('/products/aksic-2025/sync', [AksicApplicationController::class, 'syncApplications'])->name('aksic-applications.sync');
-    Route::get('/products/aksic-2025/{aksicApplication}', [AksicApplicationController::class, 'show'])->name('aksic-applications.show');
-    Route::get('/products/aksic-2025/{aksicApplication}/pdf', [AksicApplicationController::class, 'downloadPdf'])->name('aksic-applications.pdf');
-    Route::post('/products/aksic-2025/{aksicApplication}/status-update', [AksicApplicationController::class, 'updateStatus'])->name('aksic-applications.update-status');
-    // Route::resource('/products/complaints', ComplaintController::class);
+    Route::get('/workspace/aksic-2025', [AksicApplicationController::class, 'index'])->name('aksic-applications.index');
+    Route::post('/workspace/aksic-2025/sync', [AksicApplicationController::class, 'syncApplications'])->name('aksic-applications.sync');
+    Route::get('/workspace/aksic-2025/{aksicApplication}', [AksicApplicationController::class, 'show'])->name('aksic-applications.show');
+    Route::get('/workspace/aksic-2025/{aksicApplication}/pdf', [AksicApplicationController::class, 'downloadPdf'])->name('aksic-applications.pdf');
+    Route::post('/workspace/aksic-2025/{aksicApplication}/status-update', [AksicApplicationController::class, 'updateStatus'])->name('aksic-applications.update-status');
+    // Route::resource('/workspace/complaints', ComplaintController::class);
     // Additional complaint-specific routes (placed BEFORE resource to avoid conflicts with {complaint} wildcard)
-    Route::prefix('products/complaints')->name('complaints.')->group(function () {
+    Route::prefix('workspace/complaints')->name('complaints.')->group(function () {
         // Analytics and reporting (must come before resource show route so 'analytics' isn't treated as an ID)
         Route::get('analytics', [ComplaintController::class, 'analytics'])->name('analytics');
         Route::get('analytics-data', [ComplaintController::class, 'analyticsData'])->name('analytics-data');
@@ -182,7 +190,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     });
 
     // Core complaints resource with numeric constraint to prevent capturing 'analytics'
-    Route::resource('products/complaints', ComplaintController::class); // allow UUIDs
+    Route::resource('workspace/complaints', ComplaintController::class); // allow UUIDs
 
     Route::patch('/complaints/{complaint}/status', [ComplaintController::class, 'updateStatus'])->name('complaints.update-status');
     Route::get('/complaints/attachments/{attachment}/download', [ComplaintAttachmentController::class, 'download'])->name('complaints.attachments.download');
@@ -190,28 +198,28 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
 
     Route::resource('/settings/categories', CategoryController::class);
     Route::resource('/settings/file-categories', FileCategoryController::class)->except(['show']);
-    Route::post('/product/file-management-systems/{fileManagementSystem}/submit', [FileManagementSystemController::class, 'submit'])->name('file-management-systems.submit');
-    Route::post('/product/file-management-systems/{fileManagementSystem}/approve', [FileManagementSystemController::class, 'approve'])->name('file-management-systems.approve');
-    Route::post('/product/file-management-systems/{fileManagementSystem}/reject', [FileManagementSystemController::class, 'reject'])->name('file-management-systems.reject');
-    Route::post('/product/file-management-systems/{fileManagementSystem}/unlock', [FileManagementSystemController::class, 'unlock'])->name('file-management-systems.unlock');
-    Route::get('/product/file-management-systems/{fileManagementSystem}/pages/{media}', [FileManagementSystemController::class, 'page'])->name('file-management-systems.pages.show');
-    Route::get('/product/file-management-systems/{fileManagementSystem}/transfer', [FileManagementSystemController::class, 'transfer'])->name('file-management-systems.transfer');
-    Route::post('/product/file-management-systems/{fileManagementSystem}/transfer', [FileManagementSystemController::class, 'storeTransfer'])->name('file-management-systems.transfers.store');
-    Route::patch('/product/file-management-systems/{fileManagementSystem}/transfers/{transfer}', [FileManagementSystemController::class, 'decideTransfer'])->name('file-management-systems.transfers.decide');
-    Route::get('/product/file-management-systems/{fileManagementSystem}/archive', [FileManagementSystemController::class, 'archiveForm'])->name('file-management-systems.archive-form');
-    Route::post('/product/file-management-systems/{fileManagementSystem}/archive', [FileManagementSystemController::class, 'storeArchive'])->name('file-management-systems.archive');
-    Route::post('/product/file-management-systems/{fileManagementSystem}/unarchive', [FileManagementSystemController::class, 'removeFromBox'])->name('file-management-systems.unarchive');
-    Route::get('/product/boxes', [FileManagementSystemController::class, 'boxesList'])->name('file-management-systems.boxes');
-    Route::get('/product/boxes/create', [FileManagementSystemController::class, 'createBox'])->name('file-management-systems.boxes.create');
-    Route::post('/product/boxes', [FileManagementSystemController::class, 'storeBox'])->name('file-management-systems.boxes.store');
-    Route::match(['get', 'post'], '/product/file-management-systems/export/csv', [FileManagementSystemController::class, 'exportCsv'])->name('file-management-systems.export-csv');
-    Route::match(['get', 'post'], '/product/file-management-systems/export/zip', [FileManagementSystemController::class, 'exportZip'])->name('file-management-systems.export-zip');
-    Route::resource('/product/file-management-systems', FileManagementSystemController::class);
-    Route::delete('/product/file-management-systems/{fileManagementSystem}/media/{media}', [FileManagementSystemController::class, 'destroyMedia'])->name('file-management-systems.media.destroy');
+    Route::post('/workspace/file-management-systems/{fileManagementSystem}/submit', [FileManagementSystemController::class, 'submit'])->name('file-management-systems.submit');
+    Route::post('/workspace/file-management-systems/{fileManagementSystem}/approve', [FileManagementSystemController::class, 'approve'])->name('file-management-systems.approve');
+    Route::post('/workspace/file-management-systems/{fileManagementSystem}/reject', [FileManagementSystemController::class, 'reject'])->name('file-management-systems.reject');
+    Route::post('/workspace/file-management-systems/{fileManagementSystem}/unlock', [FileManagementSystemController::class, 'unlock'])->name('file-management-systems.unlock');
+    Route::get('/workspace/file-management-systems/{fileManagementSystem}/pages/{media}', [FileManagementSystemController::class, 'page'])->name('file-management-systems.pages.show');
+    Route::get('/workspace/file-management-systems/{fileManagementSystem}/transfer', [FileManagementSystemController::class, 'transfer'])->name('file-management-systems.transfer');
+    Route::post('/workspace/file-management-systems/{fileManagementSystem}/transfer', [FileManagementSystemController::class, 'storeTransfer'])->name('file-management-systems.transfers.store');
+    Route::patch('/workspace/file-management-systems/{fileManagementSystem}/transfers/{transfer}', [FileManagementSystemController::class, 'decideTransfer'])->name('file-management-systems.transfers.decide');
+    Route::get('/workspace/file-management-systems/{fileManagementSystem}/archive', [FileManagementSystemController::class, 'archiveForm'])->name('file-management-systems.archive-form');
+    Route::post('/workspace/file-management-systems/{fileManagementSystem}/archive', [FileManagementSystemController::class, 'storeArchive'])->name('file-management-systems.archive');
+    Route::post('/workspace/file-management-systems/{fileManagementSystem}/unarchive', [FileManagementSystemController::class, 'removeFromBox'])->name('file-management-systems.unarchive');
+    Route::get('/workspace/boxes', [FileManagementSystemController::class, 'boxesList'])->name('file-management-systems.boxes');
+    Route::get('/workspace/boxes/create', [FileManagementSystemController::class, 'createBox'])->name('file-management-systems.boxes.create');
+    Route::post('/workspace/boxes', [FileManagementSystemController::class, 'storeBox'])->name('file-management-systems.boxes.store');
+    Route::match(['get', 'post'], '/workspace/file-management-systems/export/csv', [FileManagementSystemController::class, 'exportCsv'])->name('file-management-systems.export-csv');
+    Route::match(['get', 'post'], '/workspace/file-management-systems/export/zip', [FileManagementSystemController::class, 'exportZip'])->name('file-management-systems.export-zip');
+    Route::resource('/workspace/file-management-systems', FileManagementSystemController::class);
+    Route::delete('/workspace/file-management-systems/{fileManagementSystem}/media/{media}', [FileManagementSystemController::class, 'destroyMedia'])->name('file-management-systems.media.destroy');
 
     // BAJK Account Opening Form (AOF) -- one wizard for both printed forms
     // (Individual/Joint/Sole Proprietor and Government/Company/NGO).
-    Route::prefix('product/account-openings')->name('account-openings.')->group(function () {
+    Route::prefix('workspace/account-openings')->name('account-openings.')->group(function () {
         Route::get('/', [AccountOpeningController::class, 'index'])->name('index');
         Route::get('/create', [AccountOpeningController::class, 'create'])->name('create');
         Route::post('/', [AccountOpeningController::class, 'store'])->name('store');
@@ -267,12 +275,12 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::delete('/{accountOpeningRequest}', [AccountOpeningController::class, 'destroy'])->name('destroy');
     });
 
-    Route::get('product/aksic-template', [AksicController::class, 'downloadTemplate'])->name('aksic.template');
-    Route::post('product/aksic-import', [AksicController::class, 'import'])->name('aksic.import');
-    Route::post('product/aksic/{aksic}/approve', [AksicController::class, 'approve'])->name('aksic.approve');
-    Route::post('product/aksic-bulk', [AksicController::class, 'bulk'])->name('aksic.bulk');
+    Route::get('workspace/aksic-template', [AksicController::class, 'downloadTemplate'])->name('aksic.template');
+    Route::post('workspace/aksic-import', [AksicController::class, 'import'])->name('aksic.import');
+    Route::post('workspace/aksic/{aksic}/approve', [AksicController::class, 'approve'])->name('aksic.approve');
+    Route::post('workspace/aksic-bulk', [AksicController::class, 'bulk'])->name('aksic.bulk');
     // AKSIC markup budget (allocation sheet): position, versions, enhance/reduce with ledger.
-    Route::prefix('product/aksic-budgets')->name('aksic-budgets.')->group(function () {
+    Route::prefix('workspace/aksic-budgets')->name('aksic-budgets.')->group(function () {
         Route::get('/', [AksicBudgetController::class, 'index'])->name('index');
         Route::get('/create', [AksicBudgetController::class, 'create'])->name('create');
         Route::post('/', [AksicBudgetController::class, 'store'])->name('store');
@@ -285,7 +293,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     });
 
     // AKSIC claim lodging + District / Region / Branch / Gender MIS (Portal Change #5).
-    Route::prefix('product/aksic-claims')->name('aksic-claims.')->group(function () {
+    Route::prefix('workspace/aksic-claims')->name('aksic-claims.')->group(function () {
         Route::get('/', [AksicClaimController::class, 'index'])->name('index');
         Route::get('/create', [AksicClaimController::class, 'create'])->name('create');
         Route::post('/', [AksicClaimController::class, 'store'])->name('store');
@@ -294,27 +302,27 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::delete('/{aksicClaim}', [AksicClaimController::class, 'destroy'])->name('destroy');
     });
     // AKSIC ledger for claimed cases (issue #238): per-case ledger, customer repayments, schedule reports.
-    Route::get('product/aksic/{aksic}/ledger', [AksicLedgerController::class, 'show'])->name('aksic-ledger.show');
-    Route::get('product/aksic/{aksic}/ledger/print', [AksicLedgerController::class, 'print'])->name('aksic-ledger.print');
-    Route::get('product/aksic/{aksic}/ledger/export', [AksicLedgerController::class, 'export'])->name('aksic-ledger.export');
-    Route::post('product/aksic/{aksic}/repayments', [AksicLedgerController::class, 'storeRepayment'])->name('aksic-ledger.repayments.store');
-    Route::delete('product/aksic/{aksic}/repayments/{repayment}', [AksicLedgerController::class, 'destroyRepayment'])->name('aksic-ledger.repayments.destroy');
-    Route::get('product/aksic-repayments/template', [AksicLedgerController::class, 'repaymentTemplate'])->name('aksic-ledger.repayments.template');
-    Route::post('product/aksic-repayments/import', [AksicLedgerController::class, 'importRepayments'])->name('aksic-ledger.repayments.import');
-    Route::get('product/aksic-ledger/{report}', fn (string $report) => redirect()->route(AksicReports::route(AksicReports::keyForLedger($report)), request()->query()))
+    Route::get('workspace/aksic/{aksic}/ledger', [AksicLedgerController::class, 'show'])->name('aksic-ledger.show');
+    Route::get('workspace/aksic/{aksic}/ledger/print', [AksicLedgerController::class, 'print'])->name('aksic-ledger.print');
+    Route::get('workspace/aksic/{aksic}/ledger/export', [AksicLedgerController::class, 'export'])->name('aksic-ledger.export');
+    Route::post('workspace/aksic/{aksic}/repayments', [AksicLedgerController::class, 'storeRepayment'])->name('aksic-ledger.repayments.store');
+    Route::delete('workspace/aksic/{aksic}/repayments/{repayment}', [AksicLedgerController::class, 'destroyRepayment'])->name('aksic-ledger.repayments.destroy');
+    Route::get('workspace/aksic-repayments/template', [AksicLedgerController::class, 'repaymentTemplate'])->name('aksic-ledger.repayments.template');
+    Route::post('workspace/aksic-repayments/import', [AksicLedgerController::class, 'importRepayments'])->name('aksic-ledger.repayments.import');
+    Route::get('workspace/aksic-ledger/{report}', fn (string $report) => redirect()->route(AksicReports::route(AksicReports::keyForLedger($report)), request()->query()))
         ->whereIn('report', ['upcoming', 'overdue', 'reconciliation'])->name('aksic-ledger.report');
     // Printable AKSIC loan case sheet + repayment schedule (standalone document view).
-    Route::get('product/aksic-export', [AksicController::class, 'export'])->name('aksic.export');
-    Route::post('product/aksic-demo-data', [AksicController::class, 'demoData'])->name('aksic.demo-data'); // local only
-    Route::get('product/aksic/{aksic}/print', [AksicController::class, 'print'])->name('aksic.print');
+    Route::get('workspace/aksic-export', [AksicController::class, 'export'])->name('aksic.export');
+    Route::post('workspace/aksic-demo-data', [AksicController::class, 'demoData'])->name('aksic.demo-data'); // local only
+    Route::get('workspace/aksic/{aksic}/print', [AksicController::class, 'print'])->name('aksic.print');
     Route::get('guides', [HelpController::class, 'index'])->name('help.index');
     Route::get('guides/{guide}', [HelpController::class, 'show'])->name('help.show');
     Route::get('guides/{guide}/topics', [HelpController::class, 'topics'])->name('help.topics');
-    Route::get('product/aksic-help', fn () => view('aksics.help'))->middleware('role_or_permission:view aksics')->name('aksic.help');
-    Route::resource('product/aksic', AksicController::class)->names('aksic');
-    Route::resource('product/aksic-rules', AksicRuleController::class)->parameters(['aksic-rules' => 'aksic_rule'])->names('aksic-rules');
+    Route::get('workspace/aksic-help', fn () => view('aksics.help'))->middleware('role_or_permission:view aksics')->name('aksic.help');
+    Route::resource('workspace/aksic', AksicController::class)->names('aksic');
+    Route::resource('workspace/aksic-rules', AksicRuleController::class)->parameters(['aksic-rules' => 'aksic_rule'])->names('aksic-rules');
     // Employee Resources
-    Route::resource('products/employee-resources', EmployeeResourceController::class)->names('employee_resources');
+    Route::resource('workspace/employee-resources', EmployeeResourceController::class)->names('employee_resources');
     // ComplaintStatusType Routes
     Route::prefix('complaint-status-types')->name('complaint-status-types.')->group(function () {
         Route::get('/', [ComplaintStatusTypeController::class, 'index'])->name('index');

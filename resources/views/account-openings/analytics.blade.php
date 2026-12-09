@@ -1,5 +1,5 @@
 {{--
-    Account opening analytics: /product/account-openings/analytics/{new|old}
+    Account opening analytics: /workspace/account-openings/analytics/{new|old}
     Two dashboards as tabs, one for the new (digital) form and one for the old (printed) form. The most important
     numbers come first (KPIs, then the pipeline), then trends, offices, speed, quality and the account mix.
     Only requests the user may see are counted (own branch, own region or the whole bank). Filters are filter[...].
@@ -31,7 +31,7 @@
         <div class="ak-head">
             <div>
                 <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('product.index') }}">Product</a><span aria-hidden="true">›</span>
+                    <a href="{{ route('workspace.index') }}">Workspace</a><span aria-hidden="true">›</span>
                     <a href="{{ route('account-openings.index') }}">Account opening</a><span aria-hidden="true">›</span><span>Analytics</span>
                 </nav>
                 <h1 class="ak-title">Account opening analytics</h1>

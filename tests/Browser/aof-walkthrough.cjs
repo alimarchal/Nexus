@@ -101,7 +101,7 @@ async function login(context, page, who) {
 const token = (page) => page.locator('meta[name="csrf-token"]').getAttribute('content');
 
 async function stageOf(page, id) {
-    await page.goto(`${BASE}/product/account-openings/${id}`);
+    await page.goto(`${BASE}/workspace/account-openings/${id}`);
 
     return page.locator('#workflow').getAttribute('data-stage');
 }
@@ -143,14 +143,14 @@ async function post(page, url, data, method = 'POST', multipart = false) {
 
 /** A new-form case at the maker's branch, filled through the step endpoints (same as the feature tests). */
 async function newFormCase(page) {
-    await page.goto(`${BASE}/product/account-openings/create`);
+    await page.goto(`${BASE}/workspace/account-openings/create`);
     await shot(page, 'maker-create-new-form');
-    const created = await post(page, '/product/account-openings', {
+    const created = await post(page, '/workspace/account-openings', {
         branch_id: branchId, aof_form_type: 'individual_joint_sole',
         customer_category_id: refId('customer_categories', 'INDIVIDUAL'), request_date: new Date().toISOString().slice(0, 10),
     });
     const id = (created.headers().location || '').match(/account-openings\/([0-9a-f-]{36})/)[1];
-    const step = (name, data, multipart = false) => post(page, `/product/account-openings/${id}/steps/${name}`, data, 'PUT', multipart);
+    const step = (name, data, multipart = false) => post(page, `/workspace/account-openings/${id}/steps/${name}`, data, 'PUT', multipart);
 
     await step('cif', { full_name: 'Walkthrough Customer', date_of_birth: '1990-05-04', gender_id: refId('genders', 'MALE') });
     await step('identification', {
@@ -178,9 +178,9 @@ async function newFormCase(page) {
 }
 
 async function oldFormCase(page) {
-    await page.goto(`${BASE}/product/account-openings/create?edition=old`);
+    await page.goto(`${BASE}/workspace/account-openings/create?edition=old`);
     await shot(page, 'maker-create-old-form');
-    const created = await post(page, '/product/account-openings', { form_edition: 'old', branch_id: branchId, request_date: new Date().toISOString().slice(0, 10) });
+    const created = await post(page, '/workspace/account-openings', { form_edition: 'old', branch_id: branchId, request_date: new Date().toISOString().slice(0, 10) });
     const id = (created.headers().location || '').match(/account-openings\/([0-9a-f-]{36})/)[1];
     const data = {
         account_nature: 'individual', individual_kind: 'single', title_of_account: 'Walkthrough Old Form', key_word: 'Kashmir2026',
@@ -191,7 +191,7 @@ async function oldFormCase(page) {
         authorized_by_name: 'Manager One', authorized_by_employee_no: 'E-1', checker_name: 'Checker One', checker_employee_no: 'E-2',
         terms_accepted: '1',
     };
-    await post(page, `/product/account-openings/${id}/paper`, Object.fromEntries(Object.entries(data).map(([k, v]) => [`data[${k}]`, v])), 'PUT');
+    await post(page, `/workspace/account-openings/${id}/paper`, Object.fromEntries(Object.entries(data).map(([k, v]) => [`data[${k}]`, v])), 'PUT');
     log('case 2 (old form) created', id);
 
     return id;
@@ -219,47 +219,47 @@ async function overflowCheck(page, label) {
     try {
         // Maker starts both cases and submits.
         await login(desktop, page, people.maker);
-        await page.goto(`${BASE}/product/account-openings/inbox`);
+        await page.goto(`${BASE}/workspace/account-openings/inbox`);
         await shot(page, 'maker-my-work');
         const one = await newFormCase(page);
         const two = await oldFormCase(page);
-        await page.goto(`${BASE}/product/account-openings/${one}`);
+        await page.goto(`${BASE}/workspace/account-openings/${one}`);
         await shot(page, 'maker-case-ready-to-submit');
         await act(page, 'submit');
         await shot(page, 'maker-case-submitted-locked');
         await part(page, '#workflow', 'new-show-submitted');
-        await page.goto(`${BASE}/product/account-openings/${two}`);
+        await page.goto(`${BASE}/workspace/account-openings/${two}`);
         await act(page, 'submit');
         await expectStage(page, one, 'branch_check');
 
         // Checker returns case 1, approves case 2.
         await login(desktop, page, people.checker);
-        await page.goto(`${BASE}/product/account-openings/inbox`);
+        await page.goto(`${BASE}/workspace/account-openings/inbox`);
         await shot(page, 'checker-queue');
-        await page.goto(`${BASE}/product/account-openings/${one}`);
+        await page.goto(`${BASE}/workspace/account-openings/${one}`);
         await shot(page, 'checker-case');
         await part(page, '#workflow', 'checker');
         await act(page, 'return', 'Walkthrough: the mobile number does not match the CNIC copy.');
-        await page.goto(`${BASE}/product/account-openings/${two}`);
+        await page.goto(`${BASE}/workspace/account-openings/${two}`);
         await act(page, 'approve');
         await expectStage(page, one, 'maker');
 
         // Maker corrects and resubmits; checker approves.
         await login(desktop, page, people.maker);
-        await page.goto(`${BASE}/product/account-openings/${one}`);
+        await page.goto(`${BASE}/workspace/account-openings/${one}`);
         await shot(page, 'maker-returned-case');
         await act(page, 'submit');
         await login(desktop, page, people.checker);
-        await page.goto(`${BASE}/product/account-openings/${one}`);
+        await page.goto(`${BASE}/workspace/account-openings/${one}`);
         await act(page, 'approve');
         await expectStage(page, one, 'desk_review');
 
         // Desk officer: queue, pick, risk, observation down to the branch.
         await login(desktop, page, people.officer);
-        await page.goto(`${BASE}/product/account-openings/inbox`);
+        await page.goto(`${BASE}/workspace/account-openings/inbox`);
         await shot(page, 'officer-region-queue');
         await part(page, null, 'inbox');
-        await page.goto(`${BASE}/product/account-openings/${one}`);
+        await page.goto(`${BASE}/workspace/account-openings/${one}`);
         await act(page, 'pick');
         await page.selectOption('#risk_category_id', { label: 'High (Compliance suggested)' });
         await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), page.click('form[data-risk-form] button[type="submit"]')]);
@@ -274,9 +274,9 @@ async function overflowCheck(page, label) {
 
         // Branch checker answers with a file, sends to the maker for a data change; maker resubmits; checker sends up.
         await login(desktop, page, people.checker);
-        await page.goto(`${BASE}/product/account-openings/inbox?tab=observations`);
+        await page.goto(`${BASE}/workspace/account-openings/inbox?tab=observations`);
         await shot(page, 'checker-observations-tab');
-        await page.goto(`${BASE}/product/account-openings/${one}`);
+        await page.goto(`${BASE}/workspace/account-openings/${one}`);
         const reply = page.locator('form:has(textarea[id^="reply_"])').first();
         await reply.locator('textarea').fill('Salary certificate attached; the maker will update the income field.');
         await reply.locator('input[type="file"]').setInputFiles({ name: 'salary-certificate.png', mimeType: 'image/png', buffer: PNG });
@@ -285,17 +285,17 @@ async function overflowCheck(page, label) {
         await part(page, '#observations', 'observation');
         await act(page, 'send_to_maker', 'Walkthrough: update the expected monthly income.');
         await login(desktop, page, people.maker);
-        await page.goto(`${BASE}/product/account-openings/${one}`);
+        await page.goto(`${BASE}/workspace/account-openings/${one}`);
         await shot(page, 'maker-correction');
         await act(page, 'resubmit');
         await login(desktop, page, people.checker);
-        await page.goto(`${BASE}/product/account-openings/${one}`);
+        await page.goto(`${BASE}/workspace/account-openings/${one}`);
         await act(page, 'answer_up');
         await expectStage(page, one, 'desk_review');
 
         // Officer closes the observation and sends to Compliance.
         await login(desktop, page, people.officer);
-        await page.goto(`${BASE}/product/account-openings/${one}`);
+        await page.goto(`${BASE}/workspace/account-openings/${one}`);
         await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), page.locator('form[data-observation-close] button[type="submit"]').first().click()]);
         await shot(page, 'officer-observation-closed');
         await act(page, 'send_to_compliance', 'Walkthrough: High risk, please review the source of funds.');
@@ -303,9 +303,9 @@ async function overflowCheck(page, label) {
 
         // Compliance picks and clears.
         await login(desktop, page, people.compliance);
-        await page.goto(`${BASE}/product/account-openings/inbox`);
+        await page.goto(`${BASE}/workspace/account-openings/inbox`);
         await shot(page, 'compliance-queue');
-        await page.goto(`${BASE}/product/account-openings/${one}`);
+        await page.goto(`${BASE}/workspace/account-openings/${one}`);
         await act(page, 'pick');
         await shot(page, 'compliance-case');
         await part(page, '#workflow', 'compliance');
@@ -314,18 +314,18 @@ async function overflowCheck(page, label) {
 
         // Desk manager: board, adds a second officer to the region desk, reassigns the case.
         await login(desktop, page, people.manager);
-        await page.goto(`${BASE}/product/account-openings/desk`);
+        await page.goto(`${BASE}/workspace/account-openings/desk`);
         await shot(page, 'manager-desk-board');
         await part(page, null, 'board');
-        await page.goto(`${BASE}/product/account-openings/desk/members`);
+        await page.goto(`${BASE}/workspace/account-openings/desk/members`);
         const officerTwoId = sql(`select id from users where email='${people.officerTwo}'`);
-        const added = await post(page, '/product/account-openings/desk/members', { queue_key: `desk:region:${regionId}`, user_id: officerTwoId });
+        const added = await post(page, '/workspace/account-openings/desk/members', { queue_key: `desk:region:${regionId}`, user_id: officerTwoId });
         if (added.status() >= 400) {
             throw new Error(`Adding a desk member failed: ${added.status()}`);
         }
-        await page.goto(`${BASE}/product/account-openings/desk/members`);
+        await page.goto(`${BASE}/workspace/account-openings/desk/members`);
         await shot(page, 'manager-desk-members');
-        await page.goto(`${BASE}/product/account-openings/${one}`);
+        await page.goto(`${BASE}/workspace/account-openings/${one}`);
         await shot(page, 'manager-case-at-desk');
         const reassign = page.locator('form[data-reassign-form]');
         await reassign.locator('button[type="button"]').click();
@@ -336,13 +336,13 @@ async function overflowCheck(page, label) {
 
         // Second officer approves to the manager; officer approves case 2 too.
         await login(desktop, page, people.officerTwo);
-        await page.goto(`${BASE}/product/account-openings/inbox?tab=mine`);
+        await page.goto(`${BASE}/workspace/account-openings/inbox?tab=mine`);
         await shot(page, 'officer-two-mine');
-        await page.goto(`${BASE}/product/account-openings/${one}`);
+        await page.goto(`${BASE}/workspace/account-openings/${one}`);
         await act(page, 'approve');
         await expectStage(page, one, 'manager_confirm');
         await login(desktop, page, people.officer);
-        await page.goto(`${BASE}/product/account-openings/${two}`);
+        await page.goto(`${BASE}/workspace/account-openings/${two}`);
         await act(page, 'pick');
         await page.selectOption('#risk_category_id', { label: 'Low' });
         await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), page.click('form[data-risk-form] button[type="submit"]')]);
@@ -351,18 +351,18 @@ async function overflowCheck(page, label) {
 
         // Manager pushes case 1 (sandbox accepts -> completed) and declines case 2.
         await login(desktop, page, people.manager);
-        await page.goto(`${BASE}/product/account-openings/${one}`);
+        await page.goto(`${BASE}/workspace/account-openings/${one}`);
         await shot(page, 'manager-confirm');
         await part(page, '#workflow', 'manager');
         await act(page, 'push_core_banking');
-        await page.goto(`${BASE}/product/account-openings/${two}`);
+        await page.goto(`${BASE}/workspace/account-openings/${two}`);
         await act(page, 'decline', 'Walkthrough: the introducer account is closed.');
         result.one = await stageOf(page, one);
         await shot(page, 'case-1-completed');
         await part(page, 'aside.aof-side', 'timeline');
         result.two = await stageOf(page, two);
         await shot(page, 'case-2-declined');
-        await page.goto(`${BASE}/product/account-openings/${one}/print`);
+        await page.goto(`${BASE}/workspace/account-openings/${one}/print`);
         await shot(page, 'case-1-print-audit');
         result.oneId = one;
         result.twoId = two;
@@ -395,11 +395,11 @@ async function overflowCheck(page, label) {
     const mobile = await phone.newPage();
     watch(mobile, 'phone');
     const visits = [
-        [people.maker, ['/product/account-openings/inbox', '/product/account-openings', result.oneId && `/product/account-openings/${result.oneId}`]],
-        [people.checker, ['/product/account-openings/inbox', result.oneId && `/product/account-openings/${result.oneId}`]],
-        [people.officer, ['/product/account-openings/inbox', result.twoId && `/product/account-openings/${result.twoId}`]],
-        [people.compliance, ['/product/account-openings/inbox?tab=participated']],
-        [people.manager, ['/product/account-openings/desk', '/product/account-openings/desk/members', result.oneId && `/product/account-openings/${result.oneId}`]],
+        [people.maker, ['/workspace/account-openings/inbox', '/workspace/account-openings', result.oneId && `/workspace/account-openings/${result.oneId}`]],
+        [people.checker, ['/workspace/account-openings/inbox', result.oneId && `/workspace/account-openings/${result.oneId}`]],
+        [people.officer, ['/workspace/account-openings/inbox', result.twoId && `/workspace/account-openings/${result.twoId}`]],
+        [people.compliance, ['/workspace/account-openings/inbox?tab=participated']],
+        [people.manager, ['/workspace/account-openings/desk', '/workspace/account-openings/desk/members', result.oneId && `/workspace/account-openings/${result.oneId}`]],
         [ADMIN, ['/settings/workflows', '/settings/risk-categories', '/settings/designations']],
     ];
     try {

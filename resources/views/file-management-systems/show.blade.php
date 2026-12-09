@@ -39,7 +39,7 @@
         <div class="ak-head">
             <div class="ak-head-text">
                 <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('product.index') }}">Product</a><span aria-hidden="true">›</span>
+                    <a href="{{ route('workspace.index') }}">Workspace</a><span aria-hidden="true">›</span>
                     <a href="{{ route('file-management-systems.index') }}">File management</a><span aria-hidden="true">›</span>
                     <span>{{ $file->digital_id }}</span>
                 </nav>

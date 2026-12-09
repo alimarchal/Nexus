@@ -29,7 +29,7 @@
         <div class="ak-head">
             <div class="ak-head-text">
                 <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('product.index') }}">Product</a><span aria-hidden="true">›</span>
+                    <a href="{{ route('workspace.index') }}">Workspace</a><span aria-hidden="true">›</span>
                     <a href="{{ route('aksic.index') }}">AKSIC</a><span aria-hidden="true">›</span>
                     <a href="{{ route('aksic.show', $aksic) }}">Case {{ $aksic->application_no }}</a><span aria-hidden="true">›</span>
                     <span>Ledger</span>

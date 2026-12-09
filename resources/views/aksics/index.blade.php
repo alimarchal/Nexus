@@ -85,7 +85,7 @@
                         <path d="M20 7v5h-5M4 17v-5h5m11 0a8 8 0 0 0-14-5m-2 5a8 8 0 0 0 14 5" />
                     </svg>
                 </button>
-                <a href="{{ route('product.index') }}" class="nexus-toolbar-action" aria-label="Back to Product" title="Back to Product">
+                <a href="{{ route('workspace.index') }}" class="nexus-toolbar-action" aria-label="Back to Workspace" title="Back to Workspace">
                     <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                         <path d="m10 6-6 6 6 6m-6-6h16" />
                     </svg>

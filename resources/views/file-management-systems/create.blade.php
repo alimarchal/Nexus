@@ -1,5 +1,5 @@
 {{--
-    New file: /product/file-management-systems/create
+    New file: /workspace/file-management-systems/create
     Same look as the AKSIC / file list pages: breadcrumb header, numbered
     section cards, a live summary on the right, a page uploader that keeps page
     order (add more, reorder, remove), a sticky action bar and a review modal
@@ -22,7 +22,7 @@
         <div class="ak-head">
             <div class="ak-head-text">
                 <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('product.index') }}">Product</a><span aria-hidden="true">›</span>
+                    <a href="{{ route('workspace.index') }}">Workspace</a><span aria-hidden="true">›</span>
                     <a href="{{ route('file-management-systems.index') }}">File management</a><span aria-hidden="true">›</span>
                     <span>New file</span>
                 </nav>

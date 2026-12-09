@@ -72,11 +72,11 @@ test('the drop migration also runs on a database that never had the tables', fun
     expect(Schema::hasTable('audits'))->toBeFalse();
 });
 
-test('the product and reports pages still open for the super admin without the removed cards', function () {
+test('the workspace and reports pages still open for the super admin without the removed cards', function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $admin = User::where('email', 'superadmin@example.com')->firstOrFail();
 
-    foreach (['product.index', 'reports.index', 'dashboard'] as $route) {
+    foreach (['workspace.index', 'reports.index', 'dashboard'] as $route) {
         $this->actingAs($admin)->get(route($route))->assertSuccessful();
     }
 });

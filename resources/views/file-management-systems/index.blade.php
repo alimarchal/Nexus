@@ -1,5 +1,5 @@
 {{--
-    File management list: /product/file-management-systems
+    File management list: /workspace/file-management-systems
     Same layout and principles as the AKSIC case list (aksics/index): one
     primary action, KPI cards, status tabs with counts, filters with removable
     chips, a sortable scan-friendly table, quiet row icons and a print layout.
@@ -62,7 +62,7 @@
         <div class="ak-head">
             <div class="ak-head-text">
                 <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('product.index') }}">Product</a><span aria-hidden="true">›</span><span>File management</span>
+                    <a href="{{ route('workspace.index') }}">Workspace</a><span aria-hidden="true">›</span><span>File management</span>
                 </nav>
                 <h1 class="ak-title">File Management</h1>
                 <p class="ak-sub">
@@ -73,7 +73,7 @@
             <div class="ak-head-actions">
                 <x-help.button :topic="'search'" />
                 <x-filter-toggle panel="list-filters" :open="(bool) $chips" />
-                <a href="{{ route('product.index') }}" class="ak-btn ak-btn-outline" title="Back to Product"><span aria-hidden="true">←</span> Back</a>
+                <a href="{{ route('workspace.index') }}" class="ak-btn ak-btn-outline" title="Back to Workspace"><span aria-hidden="true">←</span> Back</a>
 
                 <div class="ak-menu" x-data="{ open: false }" @keydown.escape.window="open = false" @click.outside="open = false">
                     <button type="button" class="ak-btn ak-btn-outline" @click="open = !open" :aria-expanded="open" aria-haspopup="true">

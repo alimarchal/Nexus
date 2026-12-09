@@ -19,7 +19,7 @@
         <div class="ak-head print:hidden">
             <div class="ak-head-text">
                 <nav class="ak-crumbs" aria-label="Breadcrumb">
-                    <a href="{{ route('product.index') }}">Product</a><span aria-hidden="true">›</span>
+                    <a href="{{ route('workspace.index') }}">Workspace</a><span aria-hidden="true">›</span>
                     <a href="{{ route('aksic.index') }}">AKSIC</a><span aria-hidden="true">›</span><span>Markup budget</span>
                 </nav>
                 <h1 class="ak-title">AKSIC Markup Budget</h1>
@@ -407,7 +407,7 @@
         {{-- Enhance / reduce modal ------------------------------------------------------- --}}
         @if ($canManage)
             <div x-show="revise" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40 p-4 print:hidden" @keydown.escape.window="revise = null">
-                <form method="POST" :action="revise ? '{{ url('product/aksic-budgets/'.$budget->id.'/allocations') }}/' + revise.id + '/revise' : '#'"
+                <form method="POST" :action="revise ? '{{ url('workspace/aksic-budgets/'.$budget->id.'/allocations') }}/' + revise.id + '/revise' : '#'"
                     @click.outside="revise = null" class="w-full max-w-lg overflow-hidden rounded-lg bg-white shadow-xl">
                     @csrf
                     <input type="hidden" name="action" :value="revise?.action">

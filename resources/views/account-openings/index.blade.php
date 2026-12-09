@@ -1,5 +1,5 @@
 {{--
-    Account Opening (AOF) list: /product/account-openings
+    Account Opening (AOF) list: /workspace/account-openings
     Same layout as the Goods Issues list: the title with one row of round toolbar buttons, a filter panel that stays
     hidden until the Filters button opens it (search, dates, quick dates, "More filters"), status tabs with counts,
     removable filter chips, a compact sortable table (View + a more-actions menu) and a pager with rows-per-page.
@@ -117,7 +117,7 @@
                 <button type="button" onclick="window.location.reload();" class="nexus-toolbar-action" aria-label="Refresh" title="Refresh">
                     <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
                 </button>
-                <a href="{{ route('product.index') }}" class="nexus-toolbar-action" aria-label="Back" title="Back">
+                <a href="{{ route('workspace.index') }}" class="nexus-toolbar-action" aria-label="Back" title="Back">
                     <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" /></svg>
                 </a>
                 <button type="button" onclick="window.print();" class="nexus-toolbar-action" aria-label="Print" title="Print">

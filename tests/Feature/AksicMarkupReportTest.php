@@ -253,7 +253,7 @@ test('a filter that does not apply to a report is ignored', function (): void {
 test('old report addresses redirect to the new pages', function (): void {
     $this->actingAs($this->user)->get('/reports/aksic-markup')->assertRedirect(route('reports.aksic.index'));
     $this->actingAs($this->user)->get('/reports/aksic-rules-report')->assertRedirect(route(AksicReports::route('rules-loans')));
-    $this->actingAs($this->user)->get('/product/aksic-ledger/overdue')->assertRedirect(route(AksicReports::route('overdue')));
+    $this->actingAs($this->user)->get('/workspace/aksic-ledger/overdue')->assertRedirect(route(AksicReports::route('overdue')));
 });
 
 test('the migration gives each report permission to the roles that could already open it', function (): void {
