@@ -42,7 +42,7 @@
     @include('aksics._ui-style')
 
     <style>
-        .db-page { --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; }
+        .db-page { --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #6a4ce2; --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --idle: #94a3b8; }
         .db-scopes { flex-wrap: wrap; gap: 6px; }
         .db-section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
         .db-section-head h2 { font-size: 18px; font-weight: 700; color: var(--ak-text); }
@@ -80,6 +80,13 @@
         .db-stack > * + * { margin-top: 16px; }
         .db-chart { min-height: 280px; }
         .db-chart-sm { min-height: 240px; }
+        .db-grid-3 { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+        @media (min-width: 768px) { .db-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (min-width: 1280px) { .db-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        .db-kpis-2 { margin-top: 16px; }
+        .db-kpi-unit { font-size: 14px; font-weight: 600; color: var(--ak-muted); margin-left: 2px; }
+        .db-note { font-size: 11px; color: var(--ak-muted); margin-top: 6px; }
+        .db-card-empty { display: flex; align-items: center; justify-content: center; min-height: 240px; text-align: center; color: var(--ak-muted); font-size: 13px; }
     </style>
 
     <div class="db-page mx-auto max-w-7xl space-y-10 px-4 py-6 sm:px-6 lg:px-8">
@@ -318,6 +325,45 @@
                         </div>
                     </div>
                 @else
+                    @php
+                        $cbs = $accountOpenings['cbs'];
+                        $cbsSent = $a['approved'];
+                    @endphp
+                    <div class="ak-kpis db-kpis-2">
+                        <div class="ak-kpi" title="Average days from submission to approval">
+                            <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" /></svg></span>
+                            <span class="ak-kpi-body">
+                                <span class="ak-kpi-label">Average turnaround</span>
+                                <span class="ak-kpi-value">{{ $a['avg_turnaround_days'] ?? '—' }}@if ($a['avg_turnaround_days'] !== null)<span class="db-kpi-unit">days</span>@endif</span>
+                                <span class="ak-kpi-hint">Submission to approval</span>
+                            </span>
+                        </div>
+                        <div class="ak-kpi" title="Submitted requests that were never returned for correction">
+                            <span class="ak-kpi-icon ak-tone-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z" /></svg></span>
+                            <span class="ak-kpi-body">
+                                <span class="ak-kpi-label">First-time right</span>
+                                <span class="ak-kpi-value">{{ $a['first_time_right'] ?? '—' }}@if ($a['first_time_right'] !== null)<span class="db-kpi-unit">%</span>@endif</span>
+                                <span class="ak-kpi-hint">Submitted without a return</span>
+                            </span>
+                        </div>
+                        <a href="{{ route('account-openings.index', ['filter' => ['cbs_status' => $cbs['failed'] ? 'failed' : 'acknowledged']]) }}" class="ak-kpi{{ $cbs['failed'] ? ' ak-kpi-action' : '' }}">
+                            <span class="ak-kpi-icon {{ $cbs['failed'] ? 'ak-tone-amber' : 'ak-tone-navy' }}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0 0 12 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75Z" /></svg></span>
+                            <span class="ak-kpi-body">
+                                <span class="ak-kpi-label">Posted to core banking</span>
+                                <span class="ak-kpi-value">{{ $n($a['cbs_acknowledged']) }}<span class="db-kpi-unit">/ {{ $n($cbsSent) }}</span></span>
+                                <span class="ak-kpi-hint">{{ $cbs['failed'] ? $n($cbs['failed']).' failed — retry →' : $n($cbs['not_sent']).' approved, not yet sent' }}</span>
+                            </span>
+                        </a>
+                        <div class="ak-kpi" title="Rs {{ number_format($a['initial_deposits'], 2) }}">
+                            <span class="ak-kpi-icon ak-tone-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z" /></svg></span>
+                            <span class="ak-kpi-body">
+                                <span class="ak-kpi-label">Initial deposits</span>
+                                <span class="ak-kpi-value">Rs {{ $rs($a['initial_deposits']) }}</span>
+                                <span class="ak-kpi-hint">across {{ $n($accountOpenings['opened_accounts']) }} {{ \Illuminate\Support\Str::plural('account', $accountOpenings['opened_accounts']) }} opened</span>
+                            </span>
+                        </div>
+                    </div>
+
                     <div class="db-grid mt-4">
                         <div class="db-card">
                             <div class="db-card-head">
@@ -330,6 +376,50 @@
                                 <div><h3>Status</h3><p class="db-card-sub">All requests by current status</p></div>
                             </div>
                             <div id="db-aof-status" class="db-chart" role="img" aria-label="Requests by status"></div>
+                        </div>
+                    </div>
+
+                    <div class="db-grid mt-4">
+                        <div class="db-card">
+                            <div class="db-card-head">
+                                <div><h3>Daily activity</h3><p class="db-card-sub">Requests by request date, last 30 days</p></div>
+                            </div>
+                            <div id="db-aof-daily" class="db-chart-sm" role="img" aria-label="Account opening requests per day, last 30 days"></div>
+                        </div>
+                        <div class="db-card">
+                            <div class="db-card-head">
+                                <div><h3>Approval funnel</h3><p class="db-card-sub">How far requests have got</p></div>
+                            </div>
+                            <div id="db-aof-funnel" class="db-chart-sm" role="img" aria-label="Requests started, submitted, verified, approved and posted to core banking"></div>
+                        </div>
+                    </div>
+
+                    <div class="db-grid-3 mt-4">
+                        <div class="db-card">
+                            <div class="db-card-head">
+                                <div><h3>Turnaround time</h3><p class="db-card-sub">Approved requests, submission to approval</p></div>
+                            </div>
+                            @if (array_sum($accountOpenings['turnaround']) > 0)
+                                <div id="db-aof-turnaround" class="db-chart-sm" role="img" aria-label="Approved requests by days taken"></div>
+                            @else
+                                <div class="db-card-empty">No approved requests with dates yet.</div>
+                            @endif
+                        </div>
+                        <div class="db-card">
+                            <div class="db-card-head">
+                                <div><h3>Core banking posting</h3><p class="db-card-sub">Approved requests by CBS status</p></div>
+                            </div>
+                            @if (array_sum($cbs) > 0)
+                                <div id="db-aof-cbs" class="db-chart-sm" role="img" aria-label="Approved requests by core banking status"></div>
+                            @else
+                                <div class="db-card-empty">Nothing approved yet.</div>
+                            @endif
+                        </div>
+                        <div class="db-card">
+                            <div class="db-card-head">
+                                <div><h3>Digital vs paper</h3><p class="db-card-sub">Requests by form edition</p></div>
+                            </div>
+                            <div id="db-aof-editions" class="db-chart-sm" role="img" aria-label="Requests by form edition"></div>
                         </div>
                     </div>
 
@@ -372,6 +462,39 @@
                                     </ul>
                                 @endif
                             </div>
+                        </div>
+                    </div>
+
+                    <div class="db-grid-3 mt-4">
+                        <div class="db-card">
+                            <div class="db-card-head">
+                                <div><h3>Account types</h3><p class="db-card-sub">Accounts opened by class</p></div>
+                            </div>
+                            @if ($accountOpenings['account_classes'])
+                                <div id="db-aof-classes" class="db-chart-sm" role="img" aria-label="Accounts opened by class"></div>
+                            @else
+                                <div class="db-card-empty">No accounts opened yet.</div>
+                            @endif
+                        </div>
+                        <div class="db-card">
+                            <div class="db-card-head">
+                                <div><h3>Services taken</h3><p class="db-card-sub">Share of opened accounts with each service</p></div>
+                            </div>
+                            @if ($accountOpenings['opened_accounts'] > 0)
+                                <div id="db-aof-services" class="db-chart-sm" role="img" aria-label="Share of opened accounts with SMS alerts, digital banking, debit card and cheque book"></div>
+                            @else
+                                <div class="db-card-empty">No accounts opened yet.</div>
+                            @endif
+                        </div>
+                        <div class="db-card">
+                            <div class="db-card-head">
+                                <div><h3>Customer risk profile</h3><p class="db-card-sub">Requests by risk category, lowest risk first</p></div>
+                            </div>
+                            @if ($accountOpenings['risk'])
+                                <div id="db-aof-risk" class="db-chart-sm" role="img" aria-label="Requests by risk category"></div>
+                            @else
+                                <div class="db-card-empty">No risk category assessed yet.</div>
+                            @endif
                         </div>
                     </div>
                 @endif
@@ -507,6 +630,18 @@
                     'pending' => array_column($accountOpenings['breakdown'], 'pending'),
                 ],
                 'products' => ['labels' => array_keys($accountOpenings['products']), 'values' => array_values($accountOpenings['products'])],
+                'daily' => $accountOpenings['daily'],
+                'funnel' => ['labels' => array_keys($accountOpenings['funnel']), 'values' => array_values($accountOpenings['funnel'])],
+                'turnaround' => ['labels' => array_keys($accountOpenings['turnaround']), 'values' => array_values($accountOpenings['turnaround'])],
+                'cbs' => ['labels' => array_values(\App\Services\DashboardService::CBS_STATES), 'values' => array_values($accountOpenings['cbs'])],
+                'editions' => ['labels' => array_keys($accountOpenings['editions']), 'values' => array_values($accountOpenings['editions'])],
+                'classes' => ['labels' => array_keys($accountOpenings['account_classes']), 'values' => array_values($accountOpenings['account_classes'])],
+                'services' => [
+                    'labels' => array_keys($accountOpenings['services']),
+                    'values' => array_map(fn ($v) => $accountOpenings['opened_accounts'] ? round($v / $accountOpenings['opened_accounts'] * 100, 1) : 0, array_values($accountOpenings['services'])),
+                    'counts' => array_values($accountOpenings['services']),
+                ],
+                'risk' => ['labels' => array_keys($accountOpenings['risk']), 'values' => array_values($accountOpenings['risk'])],
             ] : null,
             'files' => $files && $files['totals']['files'] > 0 ? [
                 'monthly' => $files['monthly'],
@@ -521,7 +656,8 @@
                 if (typeof ApexCharts === 'undefined') { return; }
                 const data = {{ Illuminate\Support\Js::from($chartData) }};
                 const css = getComputedStyle(document.querySelector('.db-page'));
-                const c = ['--s1', '--s2', '--s3', '--s4', '--s5'].map(v => css.getPropertyValue(v).trim());
+                const c = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6'].map(v => css.getPropertyValue(v).trim());
+                const st = ['--idle', '--s1', '--ok', '--bad'].map(v => css.getPropertyValue(v).trim());
                 const ink = '#475569', grid = '#e2e8f0';
                 const whole = v => Math.round(v).toLocaleString();
                 const intOnly = v => Number.isInteger(Math.round(+v * 1000) / 1000) ? whole(v) : '';
@@ -597,7 +733,7 @@
                         chart: { type: 'donut', height: 290 },
                         series: data.aof.status.values,
                         labels: data.aof.status.labels,
-                        colors: [c[0], c[1], c[2], c[3], c[4]],
+                        colors: c,
                         stroke: { width: 2, colors: ['#fff'] },
                         tooltip: { y: { formatter: v => whole(v) + ' requests' } },
                         legend: Object.assign({}, base.legend, { position: 'bottom', horizontalAlign: 'center' }),
@@ -615,6 +751,90 @@
                         stroke: { show: true, width: 2, colors: ['#fff'] },
                         xaxis: Object.assign({}, base.xaxis, { categories: data.aof.breakdown.labels, tickAmount: ticks(data.aof.breakdown.approved.map((a, i) => a + data.aof.breakdown.pending[i])), labels: { style: { colors: ink, fontSize: '11px' }, formatter: intOnly } }),
                         yaxis: { labels: { style: { colors: ink, fontSize: '12px' }, maxWidth: 190 } },
+                    });
+                    draw('db-aof-daily', {
+                        chart: { type: 'bar', height: 250 },
+                        series: [{ name: 'Requests', data: data.aof.daily.total }],
+                        colors: [c[0]],
+                        plotOptions: { bar: { columnWidth: '62%', borderRadius: 3, borderRadiusApplication: 'end' } },
+                        legend: { show: false },
+                        xaxis: Object.assign({}, base.xaxis, { categories: data.aof.daily.labels, tickAmount: 6, labels: { rotate: 0, hideOverlappingLabels: true, style: { colors: ink, fontSize: '11px' } } }),
+                        yaxis: Object.assign({}, base.yaxis, { tickAmount: ticks(data.aof.daily.total) }),
+                    });
+                    const started = Math.max(1, data.aof.funnel.values[0]);
+                    draw('db-aof-funnel', {
+                        chart: { type: 'bar', height: 250 },
+                        series: [{ name: 'Requests', data: data.aof.funnel.values }],
+                        colors: [c[0]],
+                        plotOptions: { bar: { horizontal: true, barHeight: '62%', borderRadius: 4, borderRadiusApplication: 'end', dataLabels: { position: 'top' } } },
+                        dataLabels: { enabled: true, offsetX: 44, formatter: v => whole(v) + ' · ' + Math.round(v / started * 100) + '%', style: { fontSize: '11px', fontWeight: 600, colors: [ink] }, dropShadow: { enabled: false } },
+                        legend: { show: false },
+                        xaxis: Object.assign({}, base.xaxis, { categories: data.aof.funnel.labels, max: started * 1.35, tickAmount: 3, labels: { show: false } }),
+                        yaxis: { labels: { style: { colors: ink, fontSize: '12px' }, maxWidth: 150 } },
+                        grid: Object.assign({}, base.grid, { xaxis: { lines: { show: false } }, yaxis: { lines: { show: false } } }),
+                        tooltip: { y: { formatter: v => whole(v) + ' requests (' + Math.round(v / started * 100) + '% of started)' } },
+                    });
+                    draw('db-aof-turnaround', {
+                        chart: { type: 'bar', height: 250 },
+                        series: [{ name: 'Approved requests', data: data.aof.turnaround.values }],
+                        colors: [c[2]],
+                        plotOptions: { bar: { columnWidth: '52%', borderRadius: 4, borderRadiusApplication: 'end' } },
+                        legend: { show: false },
+                        xaxis: Object.assign({}, base.xaxis, { categories: data.aof.turnaround.labels }),
+                        yaxis: Object.assign({}, base.yaxis, { tickAmount: ticks(data.aof.turnaround.values) }),
+                    });
+                    draw('db-aof-cbs', {
+                        chart: { type: 'donut', height: 250 },
+                        series: data.aof.cbs.values,
+                        labels: data.aof.cbs.labels,
+                        colors: st,
+                        stroke: { width: 2, colors: ['#fff'] },
+                        tooltip: { y: { formatter: v => whole(v) + ' requests' } },
+                        legend: Object.assign({}, base.legend, { position: 'bottom', horizontalAlign: 'center' }),
+                        dataLabels: { enabled: false },
+                        plotOptions: { pie: { donut: { size: '66%', labels: { show: true, total: { show: true, label: 'Approved', color: ink, formatter: w => whole(w.globals.seriesTotals.reduce((a, b) => a + b, 0)) } } } } },
+                    });
+                    draw('db-aof-editions', {
+                        chart: { type: 'donut', height: 250 },
+                        series: data.aof.editions.values,
+                        labels: data.aof.editions.labels,
+                        colors: [c[0], c[3]],
+                        stroke: { width: 2, colors: ['#fff'] },
+                        tooltip: { y: { formatter: v => whole(v) + ' requests' } },
+                        legend: Object.assign({}, base.legend, { position: 'bottom', horizontalAlign: 'center' }),
+                        dataLabels: { enabled: true, formatter: v => v >= 5 ? Math.round(v) + '%' : '', dropShadow: { enabled: false } },
+                        plotOptions: { pie: { donut: { size: '66%', labels: { show: true, total: { show: true, label: 'Requests', color: ink, formatter: w => whole(w.globals.seriesTotals.reduce((a, b) => a + b, 0)) } } } } },
+                    });
+                    draw('db-aof-classes', {
+                        chart: { type: 'donut', height: 250 },
+                        series: data.aof.classes.values,
+                        labels: data.aof.classes.labels,
+                        colors: [c[0], c[2], c[5]],
+                        stroke: { width: 2, colors: ['#fff'] },
+                        tooltip: { y: { formatter: v => whole(v) + ' accounts' } },
+                        legend: Object.assign({}, base.legend, { position: 'bottom', horizontalAlign: 'center' }),
+                        dataLabels: { enabled: true, formatter: v => v >= 5 ? Math.round(v) + '%' : '', dropShadow: { enabled: false } },
+                        plotOptions: { pie: { donut: { size: '66%', labels: { show: true, total: { show: true, label: 'Accounts', color: ink, formatter: w => whole(w.globals.seriesTotals.reduce((a, b) => a + b, 0)) } } } } },
+                    });
+                    draw('db-aof-services', {
+                        chart: { type: 'bar', height: 250 },
+                        series: [{ name: 'Share of accounts', data: data.aof.services.values }],
+                        colors: [c[0]],
+                        plotOptions: { bar: { horizontal: true, barHeight: '56%', borderRadius: 4, borderRadiusApplication: 'end' } },
+                        dataLabels: { enabled: true, formatter: v => Math.round(v) + '%', offsetX: 0, style: { fontSize: '11px', fontWeight: 600, colors: ['#fff'] }, dropShadow: { enabled: false } },
+                        legend: { show: false },
+                        xaxis: Object.assign({}, base.xaxis, { categories: data.aof.services.labels, min: 0, max: 100, tickAmount: 4, labels: { style: { colors: ink, fontSize: '11px' }, formatter: v => Math.round(v) + '%' } }),
+                        yaxis: { labels: { style: { colors: ink, fontSize: '12px' }, maxWidth: 140 } },
+                        tooltip: { y: { formatter: (v, o) => Math.round(v) + '% (' + whole(data.aof.services.counts[o.dataPointIndex]) + ' accounts)' } },
+                    });
+                    draw('db-aof-risk', {
+                        chart: { type: 'bar', height: Math.max(200, data.aof.risk.labels.length * 34 + 70) },
+                        series: [{ name: 'Requests', data: data.aof.risk.values }],
+                        colors: [c[1]],
+                        plotOptions: { bar: { horizontal: true, barHeight: '58%', borderRadius: 4, borderRadiusApplication: 'end' } },
+                        legend: { show: false },
+                        xaxis: Object.assign({}, base.xaxis, { categories: data.aof.risk.labels, tickAmount: ticks(data.aof.risk.values), labels: { style: { colors: ink, fontSize: '11px' }, formatter: intOnly } }),
+                        yaxis: { labels: { style: { colors: ink, fontSize: '12px' }, maxWidth: 150 } },
                     });
                     if (data.aof.products.labels.length) {
                         draw('db-aof-products', {
