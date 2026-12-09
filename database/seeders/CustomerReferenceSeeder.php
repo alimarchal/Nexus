@@ -132,7 +132,10 @@ class CustomerReferenceSeeder extends Seeder
             'marital_statuses' => [
                 ['MARRIED', 'Married', 'شادی شدہ', false, 1],
                 ['SINGLE', 'Single', 'غیر شادی شدہ', false, 2],
-                ['MS_OTHERS', 'Others', 'دیگر', true, 3],
+                ['WIDOWED', 'Widowed', 'بیوہ / رنڈوا', false, 3],
+                ['DIVORCED', 'Divorced', 'طلاق یافتہ', false, 4],
+                ['SEPARATED', 'Separated', 'علیحدگی اختیار کردہ', false, 5],
+                ['MS_OTHERS', 'Others', 'دیگر', true, 6],
             ],
             'education_levels' => [
                 ['NO_EDUCATION', 'No Education', 'نا خواندہ', false, 1],
