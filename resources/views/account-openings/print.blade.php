@@ -18,6 +18,7 @@
 <head>
     <meta charset="utf-8">
     <title>{{ $request->request_number }} — Account Opening Form</title>
+    @include('account-openings.partials.print-frame')
     <style>
         * { box-sizing: border-box; }
         body { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 10.5px; color: #111; margin: 0; padding: 24px; background: #f3f4f6; }
@@ -63,10 +64,10 @@
         }
     </style>
 </head>
-<body>
+<body data-print-copy>
 <div class="toolbar">
     <a class="btn secondary" href="{{ route('account-openings.show', $request) }}">&larr; Back</a>
-    <button class="btn" onclick="window.print()">Print</button>
+    <button type="button" class="btn" onclick="aofPrintCopy()">Print</button>
 </div>
 
 <div class="sheet">

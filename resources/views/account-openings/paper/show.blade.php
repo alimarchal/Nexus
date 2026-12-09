@@ -20,7 +20,7 @@
             <div class="ak-head-actions">
                 <x-help.button :topic="match($accountOpeningRequest->status) { 'draft' => 'fill', 'submitted', 'under_review' => 'verify', 'rejected' => 'returned', default => 'records' }" />
                 <a href="{{ route('account-openings.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back to list</a>
-                <a href="{{ route('account-openings.print', $accountOpeningRequest) }}" target="_blank" class="ak-btn ak-btn-outline">Print form</a>
+                <x-aof-print-button :request="$accountOpeningRequest" />
                 @if ($canEdit ?? false)
                         <a href="{{ route('account-openings.paper.edit', $accountOpeningRequest) }}" class="ak-btn ak-btn-primary">{{ $allComplete ? 'Review the form' : 'Continue filling the form' }}</a>
                 @endif

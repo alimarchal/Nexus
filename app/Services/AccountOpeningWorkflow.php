@@ -200,15 +200,15 @@ final class AccountOpeningWorkflow
     }
 
     /**
-     * Write a print of the form to the audit trail and count it.
+     * Write a print of the form to the audit trail and count it: the print window was opened for this copy.
      */
-    public function recordPrint(AccountOpeningRequest $request, User $user, string $format = 'print'): void
+    public function recordPrint(AccountOpeningRequest $request, User $user): void
     {
         $copy = (int) $request->print_count + 1;
 
         $request->forceFill(['print_count' => $copy, 'last_printed_at' => now(), 'last_printed_by' => $user->id])->saveQuietly();
 
-        $this->record($request, 'printed', $user, note: 'Copy '.$copy.' printed ('.$format.') while '.self::statusLabel($request->status).'.', stage: 'system');
+        $this->record($request, 'printed', $user, note: 'Print window opened (copy '.$copy.') while '.self::statusLabel($request->status).'.', stage: 'system');
     }
 
     /**

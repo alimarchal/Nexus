@@ -95,15 +95,37 @@ test('a completed request cannot be edited, returned or approved again', functio
 test('every print is logged in the audit trail with the user', function () {
     $request = AofActors::toDesk($this, completeAof($this, $this->maker));
 
-    actAs($this, $this->checker)->get(route('account-openings.print', $request))->assertSuccessful();
-    actAs($this, $this->checker)->get(route('account-openings.print', $request))->assertSuccessful();
+    actAs($this, $this->checker)->postJson(route('account-openings.print.record', $request))->assertSuccessful()->assertJson(['print_count' => 1, 'print_count_label' => '1 time']);
+    actAs($this, $this->checker)->postJson(route('account-openings.print.record', $request))->assertSuccessful()->assertJson(['print_count' => 2, 'print_count_label' => '2 times']);
 
     $request->refresh();
     $prints = WorkflowEvent::query()->where('instance_id', $request->workflow_instance_id)->where('event', 'printed')->get();
     expect($request->print_count)->toBe(2)
         ->and($request->last_printed_by)->toBe($this->checker->id)
         ->and($prints)->toHaveCount(2)
-        ->and($prints->pluck('actor_name')->unique()->all())->toBe([$this->checker->name]);
+        ->and($prints->pluck('actor_name')->unique()->all())->toBe([$this->checker->name])
+        ->and($prints->last()->note)->toStartWith('Print window opened (copy 2)');
+});
+
+test('viewing the print copy does not count as a print (issue #301)', function () {
+    $request = AofActors::toDesk($this, completeAof($this, $this->maker));
+
+    actAs($this, $this->checker)->get(route('account-openings.print', $request))->assertSuccessful()
+        ->assertSee('data-print-copy', false)
+        ->assertSee('aofPrintCopy()', false);
+
+    expect($request->fresh()->print_count)->toBe(0)
+        ->and(WorkflowEvent::query()->where('instance_id', $request->workflow_instance_id)->where('event', 'printed')->count())->toBe(0);
+});
+
+test('the Print form button prints from the same page and View copy opens the copy (issue #301)', function () {
+    $request = AofActors::toDesk($this, completeAof($this, $this->maker));
+
+    actAs($this, $this->checker)->get(route('account-openings.show', $request))->assertSuccessful()
+        ->assertSee('x-data="aofPrintButton(', false)
+        ->assertSee('data-record-url="'.route('account-openings.print.record', $request).'"', false)
+        ->assertSee('data-aof-view-copy', false)
+        ->assertDontSee('href="'.route('account-openings.print', $request).'" target="_blank" class="ak-btn ak-btn-outline">Print form</a>', false);
 });
 
 test('the list puts each request in the maker, checker or desk queue', function () {

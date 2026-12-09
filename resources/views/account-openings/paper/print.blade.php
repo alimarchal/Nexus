@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <title>{{ $accountOpeningRequest->request_number }} - Old Account Opening Form</title>
+    @include('account-openings.partials.print-frame')
     <style>
         body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #000; margin: 24px; }
         h1 { font-size: 18px; margin: 0 0 4px; }
@@ -19,8 +20,8 @@
         @media print { .no-print { display: none; } body { margin: 0; } }
     </style>
 </head>
-<body>
-    <p class="no-print"><button onclick="window.print()">Print</button></p>
+<body data-print-copy>
+    <p class="no-print"><button type="button" onclick="aofPrintCopy()">Print</button></p>
     <h1>Bank of Azad Jammu &amp; Kashmir &mdash; Account Opening Form (old form)</h1>
     <p>{{ $accountOpeningRequest->request_number }} &middot; {{ $accountOpeningRequest->branch?->code }} {{ $accountOpeningRequest->branch?->name }} &middot; {{ $accountOpeningRequest->request_date?->format('d.m.Y') }} &middot; {{ $accountOpeningRequest->editionLabel() }} form</p>
 
