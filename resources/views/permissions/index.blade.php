@@ -1,19 +1,33 @@
 {{--
     Settings > User module > Permissions (/settings/user-module/permissions). Same list pattern as Users and Roles:
-    KPI cards, one search box with module / role filters and removable chips, a sortable dense table with
-    comfortable / compact density, edit / delete actions by permission with an in-page confirmation,
-    rows per page and a print layout.
+    One search box with module / role filters and removable chips, a sortable dense table with
+    comfortable / compact density, All / Active / Inactive tabs, edit / deactivate actions with an in-page
+    confirmation, rows per page and a print layout. Permissions are never deleted: one that no role and no
+    user holds can be deactivated, and an inactive permission is not offered on the role and user forms.
 --}}
 @php
     $filters = array_filter((array) request('filter', []), fn ($v) => $v !== null && $v !== '');
     $sort = $sort ?? 'name';
     $moduleLabels = $modules->pluck('label', 'key');
     $roleNames = $roles->pluck('name', 'id');
-    $chipLabels = ['search' => 'Search', 'name' => 'Name', 'module' => 'Module', 'role_id' => 'Role', 'created_at' => 'Created', 'usage' => 'Usage'];
+    $tab = $filters['status'] ?? '';
+    $chips = \Illuminate\Support\Arr::except($filters, ['status']);
+    $tabUrl = function (string $status) use ($filters) {
+        $f = \Illuminate\Support\Arr::except($filters, ['status']);
+        if ($status !== '') {
+            $f['status'] = $status;
+        }
+
+        return request()->fullUrlWithQuery(['filter' => $f ?: null, 'page' => null]);
+    };
+    $chipLabels = ['search' => 'Search', 'name' => 'Name', 'module' => 'Module', 'role_id' => 'Role', 'created_at' => 'Created', 'usage' => 'Usage',
+        'direct' => 'Direct users', 'created_from' => 'Added from', 'created_to' => 'Added to'];
     $chipValue = fn (string $key, $value) => match ($key) {
         'module' => $moduleLabels[$value] ?? $value,
         'role_id' => $roleNames[$value] ?? $value,
         'usage' => $value === 'orphan' ? 'Not in any role or user' : $value,
+        'direct' => $value === 'some' ? 'Given directly to someone' : 'Not given directly',
+        'created_at', 'created_from', 'created_to' => rescue(fn () => \Illuminate\Support\Carbon::parse($value)->format('d M Y'), $value, false),
         default => $value,
     };
     $withFilters = fn (array $f) => request()->fullUrlWithQuery(['filter' => $f ?: null, 'page' => null]);
@@ -48,10 +62,11 @@
     </x-slot>
 
     @include('settings.partials.ui-style')
+    @include('settings.partials.apple-ui')
     <style>@page { size: A4 landscape; margin: 10mm; }</style>
 
-    <div class="ak-page" x-data="{ confirm: { open: false, url: '', name: '', roles: 0, users: 0 } }"
-        @open-delete-permission-modal.window="confirm = { open: true, url: $event.detail.url, name: $event.detail.name, roles: $event.detail.roles, users: $event.detail.users || 0 }">
+    <div class="ak-page apple-ui" x-data="{ confirm: { open: false, url: '', name: '', roles: 0, users: 0, active: true, critical: false, busy: false } }"
+        @open-toggle-permission-modal.window="confirm = { open: true, url: $event.detail.url, name: $event.detail.name, roles: $event.detail.roles, users: $event.detail.users || 0, active: $event.detail.active, critical: $event.detail.critical || false, busy: false }">
         <div class="ak-print-head">
             <div class="ak-print-bank">The Bank of Azad Jammu &amp; Kashmir</div>
             <div class="ak-print-title">Permissions</div>
@@ -62,33 +77,12 @@
         </div>
 
         <x-status-message />
-        @if (session('error'))
-            <div class="ak-alert ak-alert-error" role="alert">{{ session('error') }}</div>
-        @endif
 
-        <section class="ak-kpis" aria-label="Permission summary">
-            <a href="{{ $withFilters([]) }}" class="ak-kpi{{ ! $filters ? ' is-active' : '' }}">
-                <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" /></svg></span>
-                <span class="ak-kpi-body"><span class="ak-kpi-label">Permissions</span><span class="ak-kpi-value">{{ number_format($stats['permissions']) }}</span><span class="ak-kpi-hint">all of them</span></span>
-            </a>
-            <div class="ak-kpi">
-                <span class="ak-kpi-icon ak-tone-slate" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 0 1 0 3.75H5.625a1.875 1.875 0 0 1 0-3.75Z" /></svg></span>
-                <span class="ak-kpi-body"><span class="ak-kpi-label">Modules</span><span class="ak-kpi-value">{{ number_format($stats['modules']) }}</span><span class="ak-kpi-hint">product areas</span></span>
-            </div>
-            <div class="ak-kpi">
-                <span class="ak-kpi-icon ak-tone-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.04A11.96 11.96 0 0 1 3.6 6 12 12 0 0 0 3 9.75c0 5.6 3.82 10.3 9 11.62 5.18-1.33 9-6.03 9-11.62 0-1.31-.21-2.57-.6-3.75h-.15c-3.2 0-6.1-1.25-8.25-3.29Z" /></svg></span>
-                <span class="ak-kpi-body"><span class="ak-kpi-label">Given by a role</span><span class="ak-kpi-value">{{ number_format($stats['in_roles']) }}</span><span class="ak-kpi-hint">in at least one role</span></span>
-            </div>
-            <a href="{{ $withFilters(['usage' => 'orphan']) }}" class="ak-kpi{{ $stats['orphans'] ? ' ak-kpi-action' : '' }}{{ ($filters['usage'] ?? '') === 'orphan' ? ' is-active' : '' }}">
-                <span class="ak-kpi-icon ak-tone-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.01" /></svg></span>
-                <span class="ak-kpi-body"><span class="ak-kpi-label">Not given to anyone</span><span class="ak-kpi-value">{{ number_format($stats['orphans']) }}</span><span class="ak-kpi-hint">{{ $stats['orphans'] ? 'In no role and no user →' : 'Every permission is in use' }}</span></span>
-            </a>
-        </section>
 
-        <form method="GET" action="{{ route('permissions.index') }}" id="list-filters" data-filter-panel class="nexus-filter-surface print:hidden" @if (! $filters) hidden @endif x-data="{ busy: false }" @submit="busy = true" @pageshow.window="busy = false">
+        <form method="GET" action="{{ route('permissions.index') }}" id="list-filters" data-filter-panel class="nexus-filter-surface print:hidden" @if (! $chips) hidden @endif x-data="{ busy: false }" @submit="busy = true" @pageshow.window="busy = false">
             @if (request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
-            @if (request('per_page')) <input type="hidden" name="per_page" value="{{ request('per_page') }}"> @endif
-            <div class="ak-filter-row">
+            @if ($tab !== '') <input type="hidden" name="filter[status]" value="{{ $tab }}"> @endif
+            <div class="ak-filter-row ak-filter-row-users">
                 <div class="ak-field ak-field-search">
                     <label for="f_search">Search</label>
                     <div class="ak-search">
@@ -107,11 +101,6 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="ak-filter-buttons">
-                    <button type="submit" class="nexus-toolbar-action nexus-toolbar-primary" :disabled="busy"><span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Searching…</span></button>
-                </div>
-            </div>
-            <div id="perm-advanced" class="ak-filter-advanced">
                 <div class="ak-field">
                     <label for="f_role">Used by role</label>
                     <select id="f_role" name="filter[role_id]">
@@ -121,6 +110,13 @@
                         @endforeach
                     </select>
                 </div>
+                @include('settings.partials.per-page-field')
+                <div class="ak-filter-buttons">
+                    <a href="{{ route('permissions.index', $tab !== '' ? ['filter' => ['status' => $tab]] : []) }}" class="ak-btn ak-btn-ghost" title="Remove every filter">&times; Clear</a>
+                    <button type="submit" class="nexus-toolbar-action nexus-toolbar-primary" :disabled="busy"><span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Searching…</span></button>
+                </div>
+            </div>
+            <div id="perm-advanced" class="ak-filter-advanced ak-filter-advanced-users">
                 <div class="ak-field">
                     <label for="f_usage">Usage</label>
                     <select id="f_usage" name="filter[usage]">
@@ -129,18 +125,37 @@
                     </select>
                 </div>
                 <div class="ak-field">
-                    <label for="f_created">Created on</label>
-                    <input id="f_created" type="date" name="filter[created_at]" value="{{ $filters['created_at'] ?? '' }}">
+                    <label for="f_direct">Direct users</label>
+                    <select id="f_direct" name="filter[direct]">
+                        <option value="">Any</option>
+                        <option value="some" @selected(($filters['direct'] ?? '') === 'some')>Given directly to someone</option>
+                        <option value="none" @selected(($filters['direct'] ?? '') === 'none')>Not given directly</option>
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_created_from">Added from</label>
+                    <input id="f_created_from" type="date" name="filter[created_from]" value="{{ $filters['created_from'] ?? '' }}">
+                </div>
+                <div class="ak-field">
+                    <label for="f_created_to">Added to</label>
+                    <input id="f_created_to" type="date" name="filter[created_to]" value="{{ $filters['created_to'] ?? '' }}">
                 </div>
             </div>
         </form>
 
         <section class="ak-card" aria-label="Permissions">
+            <div class="ak-tabs" role="tablist">
+                @foreach (['' => ['All', $statusCounts['active'] + $statusCounts['inactive']], 'active' => ['Active', $statusCounts['active']], 'inactive' => ['Inactive', $statusCounts['inactive']]] as $key => [$label, $count])
+                    <a href="{{ $tabUrl($key) }}" role="tab" aria-selected="{{ $tab === $key ? 'true' : 'false' }}" class="ak-tab {{ $tab === $key ? 'is-active' : '' }}">
+                        {{ $label }} <span class="ak-count">{{ number_format($count) }}</span>
+                    </a>
+                @endforeach
+            </div>
 
-            @if ($filters)
+            @if ($chips)
                 <div class="ak-chips" aria-label="Active filters">
                     <span class="ak-chips-label">Filtered by</span>
-                    @foreach ($filters as $key => $value)
+                    @foreach ($chips as $key => $value)
                         <a href="{{ $withFilters(\Illuminate\Support\Arr::except($filters, $key)) }}" class="ak-chip" aria-label="Remove filter {{ $chipLabels[$key] ?? $key }}">
                             <b>{{ $chipLabels[$key] ?? \Illuminate\Support\Str::headline($key) }}:</b> {{ $chipValue($key, $value) }} <span aria-hidden="true">×</span>
                         </a>
@@ -151,7 +166,7 @@
 
             @if ($permissions->count() > 0)
                 <div class="ak-table-wrap" x-data="{
-                        compact: (() => { try { return localStorage.getItem('permissions-density') === 'compact'; } catch (e) { return false; } })(),
+                        compact: (() => { try { return localStorage.getItem('permissions-density') !== 'comfortable'; } catch (e) { return true; } })(),
                         setDensity(v) { this.compact = v; try { localStorage.setItem('permissions-density', v ? 'compact' : 'comfortable'); } catch (e) {} }
                     }">
                     <div class="ak-dt-toolbar">
@@ -173,6 +188,7 @@
                                     <th scope="col">Given by roles</th>
                                     <th scope="col" class="ak-c" aria-sort="{{ $ariaSort('users_count') }}"><a href="{{ $sortUrl('users_count') }}">Direct users <span aria-hidden="true">{{ $sortMark('users_count') }}</span></a></th>
                                     <th scope="col" aria-sort="{{ $ariaSort('created_at') }}"><a href="{{ $sortUrl('created_at') }}">Added <span aria-hidden="true">{{ $sortMark('created_at') }}</span></a></th>
+                                    <th scope="col">Status</th>
                                     <th scope="col" class="ak-c ak-sticky-end print:hidden"><span class="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
@@ -201,6 +217,9 @@
                                             {{ $permission->created_at?->format('d M Y') ?? '—' }}
                                             <div class="ak-muted ak-hide-compact">{{ $permission->created_at?->diffForHumans() }}</div>
                                         </td>
+                                        <td data-label="Status">
+                                            <span class="ak-status {{ $permission->is_active ? 'ak-status-green' : 'ak-status-slate' }}"><i aria-hidden="true"></i>{{ $permission->is_active ? 'Active' : 'Inactive' }}</span>
+                                        </td>
                                         <td class="ak-sticky-end print:hidden" data-label="">
                                             <div class="ak-actions">
                                                 <span class="ak-slot"></span>
@@ -212,11 +231,19 @@
                                                     @endcan
                                                 </span>
                                                 <span class="ak-slot">
-                                                    @can('delete permissions')
-                                                        <button type="button" class="ak-icon ak-icon-danger" title="Delete permission" aria-label="Delete {{ $permission->name }}"
-                                                            @click="$dispatch('open-delete-permission-modal', { url: @js(route('permissions.destroy', $permission)), name: @js($permission->name), roles: {{ $permission->roles->count() }}, users: {{ (int) $permission->users_count }} })">
-                                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.35 9m-4.78 0L9.26 9m9.97-3.21c.34.05.68.11 1.02.17m-1.02-.17L18.16 19.67A2.25 2.25 0 0 1 15.92 21.75H8.08a2.25 2.25 0 0 1-2.24-2.08L4.77 5.79m14.46 0a48.1 48.1 0 0 0-3.48-.4m-12 .57c.34-.06.68-.12 1.02-.17m0 0a48.1 48.1 0 0 1 3.48-.4m7.5 0v-.92c0-1.18-.91-2.16-2.09-2.2a51.96 51.96 0 0 0-3.32 0c-1.18.04-2.09 1.02-2.09 2.2v.92m7.5 0a48.67 48.67 0 0 0-7.5 0" /></svg>
-                                                        </button>
+                                                    @can('edit permissions')
+                                                        @php($toggle = ['url' => route('permissions.toggle-active', $permission), 'name' => $permission->name, 'roles' => $permission->roles->count(), 'users' => (int) $permission->users_count, 'active' => (bool) $permission->is_active, 'critical' => in_array($permission->name, \App\Http\Controllers\PermissionController::CRITICAL, true)])
+                                                        @if ($permission->is_active)
+                                                            <button type="button" class="ak-icon ak-icon-danger" title="Deactivate permission" aria-label="Deactivate {{ $permission->name }}"
+                                                                @click="$dispatch('open-toggle-permission-modal', {{ \Illuminate\Support\Js::from($toggle) }})">
+                                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M18.36 6.64A9 9 0 1 1 5.64 6.64M12 3v9" /></svg>
+                                                            </button>
+                                                        @else
+                                                            <button type="button" class="ak-icon" style="color:#15803d" title="Activate permission" aria-label="Activate {{ $permission->name }}"
+                                                                @click="$dispatch('open-toggle-permission-modal', {{ \Illuminate\Support\Js::from($toggle) }})">
+                                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
+                                                            </button>
+                                                        @endif
                                                     @endcan
                                                 </span>
                                             </div>
@@ -231,21 +258,6 @@
                 <div class="ak-pager">
                     <p>Showing <b>{{ number_format($permissions->firstItem()) }}–{{ number_format($permissions->lastItem()) }}</b> of <b>{{ number_format($permissions->total()) }}</b> permissions</p>
                     <div class="ak-pager-right">
-                        <form method="GET" action="{{ route('permissions.index') }}" class="ak-perpage">
-                            @foreach (request()->except(['per_page', 'page']) as $key => $value)
-                                @if (is_array($value))
-                                    @foreach ($value as $k => $v) <input type="hidden" name="{{ $key }}[{{ $k }}]" value="{{ $v }}"> @endforeach
-                                @else
-                                    <input type="hidden" name="{{ $key }}" value="{{ $value }}">
-                                @endif
-                            @endforeach
-                            <label for="per_page">Rows per page</label>
-                            <select id="per_page" name="per_page" onchange="this.form.submit()">
-                                @foreach (\App\Http\Controllers\PermissionController::PER_PAGE as $n)
-                                    <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
-                                @endforeach
-                            </select>
-                        </form>
                         <div>{{ $permissions->onEachSide(1)->links() }}</div>
                     </div>
                 </div>
@@ -265,23 +277,31 @@
             @endif
         </section>
 
-        {{-- Delete confirmation --}}
-        <div class="uf-modal" x-show="confirm.open" x-cloak style="display:none" @keydown.escape.window="confirm.open = false" role="dialog" aria-modal="true" aria-labelledby="perm-del-title">
+        {{-- Deactivate / activate confirmation. A permission any role or user holds cannot be deactivated. --}}
+        <div class="uf-modal" x-show="confirm.open" x-cloak style="display:none" @keydown.escape.window="confirm.open = false" role="dialog" aria-modal="true" aria-labelledby="perm-toggle-title"
+            x-data="{ get blocked() { return confirm.active && (confirm.critical || confirm.roles > 0 || confirm.users > 0); } }">
             <div class="uf-modal-bg" x-show="confirm.open" x-transition.opacity @click="confirm.open = false"></div>
             <div class="uf-modal-box" x-show="confirm.open" x-transition>
-                <form method="POST" :action="confirm.url">
+                <form method="POST" :action="confirm.url" @submit="confirm.busy = true">
                     @csrf
-                    @method('DELETE')
                     <div class="uf-modal-body">
-                        <span class="uf-modal-icon ak-pill-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.01" /></svg></span>
+                        <span class="uf-modal-icon" :class="confirm.active ? 'ak-pill-red' : 'ak-tone-green'" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.01" /></svg></span>
                         <div>
-                            <h3 id="perm-del-title" x-text="'Delete ' + confirm.name + '?'"></h3>
-                            <p style="margin:8px 0 0; font-size:14px; color:#334155" x-text="'It will be removed from ' + confirm.roles + ' role(s) and ' + confirm.users + ' user(s). Any screen that checks this permission will stop showing for them.'"></p>
+                            <h3 id="perm-toggle-title" x-text="blocked ? (confirm.critical ? 'This permission is required' : 'This permission is in use') : ((confirm.active ? 'Deactivate ' : 'Activate ') + confirm.name + '?')"></h3>
+                            <p style="margin:8px 0 0; font-size:14px; color:#334155"
+                                x-text="confirm.critical && confirm.active
+                                    ? confirm.name + ' is required by the user module and cannot be deactivated.'
+                                    : (blocked
+                                        ? confirm.name + ' is in ' + confirm.roles + ' role(s) and given directly to ' + confirm.users + ' user(s). Remove it from them before deactivating it, so nobody loses access.'
+                                        : (confirm.active
+                                            ? 'The permission will no longer be offered on the role and user forms. It can be activated again at any time.'
+                                            : 'The permission will be offered again on the role and user forms.'))"></p>
                         </div>
                     </div>
                     <div class="uf-modal-foot">
-                        <button type="button" class="ak-btn ak-btn-outline" @click="confirm.open = false">Cancel</button>
-                        <button type="submit" class="ak-btn ak-btn-danger-outline">Delete permission</button>
+                        <button type="button" class="ak-btn ak-btn-outline" @click="confirm.open = false" x-text="blocked ? 'Close' : 'Cancel'"></button>
+                        <button type="submit" class="ak-btn" :class="confirm.active ? 'ak-btn-danger-outline' : 'ak-btn-primary'" x-show="!blocked" :disabled="confirm.busy"
+                            x-text="confirm.busy ? 'Working…' : (confirm.active ? 'Deactivate permission' : 'Activate permission')"></button>
                     </div>
                 </form>
             </div>

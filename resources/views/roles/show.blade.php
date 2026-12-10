@@ -28,13 +28,14 @@
     </x-slot>
 
     @include('settings.partials.ui-style')
+    @include('settings.partials.apple-ui')
     <style>
         .rl-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
         @media (min-width: 1024px) { .rl-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
         @media print { .rl-grid { display: block; } .uf-card { break-inside: avoid; box-shadow: none; margin-bottom: 12px; } }
     </style>
 
-    <div class="ak-page">
+    <div class="ak-page apple-ui">
         <x-status-message />
 
         <section class="ak-kpis" aria-label="Role summary">

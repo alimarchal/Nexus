@@ -272,6 +272,8 @@
     .ak-status-slate { background: #e2e8f0; color: #334155; }
     .ak-status-blue { background: #dbeafe; color: #1e3a8a; }
     .ak-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; background: #eef2ff; border-top: 1px solid #c7d2fe; border-bottom: 1px solid #c7d2fe; font-size: 13px; color: var(--ak-text); }
+    .ak-bulk .select2-container { width: 240px !important; flex: 0 0 240px; }
+    .ak-link-btn { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--ak-navy); text-decoration: underline; cursor: pointer; }
     .ak-bulk select { height: 30px; padding: 0 28px 0 10px; border: 1px solid var(--ak-border); border-radius: 6px; font-size: 13px; }
     .ak-dt input[type="checkbox"], .ak-bulk input[type="checkbox"] { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--ak-border-strong); color: var(--ak-navy); }
     .ak-icon-danger:hover { background: #fee2e2; color: #b91c1c; }
@@ -331,15 +333,23 @@
     .uf-actions div { display: flex; gap: 10px; }
     .uf-changed { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--ak-amber-bg); color: #92400e; font-weight: 700; }
 
-    /* Review modal (same pattern as the Approve modal) */
+    /* Dialogs: Apple-style sheet. Frosted panel over a blurred page, centred icon and title,
+       full-width pill buttons, a short spring-in. Used by every confirm and review modal. */
     .uf-modal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; }
-    .uf-modal-bg { position: absolute; inset: 0; background: rgba(15,23,42,.45); backdrop-filter: blur(2px); }
-    .uf-modal-box { position: relative; width: 100%; max-width: 560px; max-height: calc(100vh - 32px); overflow: auto; background: #fff; border-radius: 14px; box-shadow: 0 25px 50px rgba(0,0,0,.25); }
-    .uf-modal-body { display: flex; gap: 16px; padding: 22px 22px 16px; }
-    .uf-modal-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; }
-    .uf-modal-icon svg { width: 22px; height: 22px; }
-    .uf-modal h3 { margin: 0; font-size: 17px; font-weight: 700; color: var(--ak-text); }
-    .uf-review { margin-top: 12px; padding: 12px; border: 1px solid var(--ak-border); border-radius: 8px; background: var(--ak-soft); }
+    .uf-modal-bg { position: absolute; inset: 0; background: rgba(15,23,42,.28); -webkit-backdrop-filter: blur(14px) saturate(140%); backdrop-filter: blur(14px) saturate(140%); }
+    .uf-modal-box { position: relative; width: 100%; max-width: 500px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto;
+        background: rgba(255,255,255,.88); -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);
+        border: 1px solid rgba(255,255,255,.7); border-radius: 22px;
+        box-shadow: 0 0 0 .5px rgba(15,23,42,.10), 0 30px 80px -20px rgba(15,23,42,.45); animation: uf-pop .24s cubic-bezier(.2,.9,.3,1.15); }
+    @keyframes uf-pop { from { opacity: 0; transform: scale(.94) translateY(8px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .uf-modal-box { animation: none; } }
+    .uf-modal-body { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 24px 18px; text-align: center; }
+    .uf-modal-body > div { width: 100%; }
+    .uf-modal-body p { line-height: 1.5; }
+    .uf-modal-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 16px; }
+    .uf-modal-icon svg { width: 26px; height: 26px; }
+    .uf-modal h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; color: var(--ak-text); }
+    .uf-review { margin-top: 14px; padding: 12px 14px; border: 0; border-radius: 14px; background: rgba(241,245,249,.85); text-align: left; }
     .uf-review dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; font-size: 13px; }
     .uf-review dt { color: var(--ak-muted); }
     .uf-review dd { margin: 0; font-weight: 700; color: var(--ak-text); }
@@ -348,8 +358,9 @@
     .uf-diff li { padding: 2px 0; }
     .uf-diff .add { color: #166534; }
     .uf-diff .rem { color: #b91c1c; }
-    .uf-warn { margin: 10px 0 0; padding: 0; list-style: none; font-size: 13px; color: #92400e; }
-    .uf-modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px; background: var(--ak-slate-bg); border-radius: 0 0 14px 14px; }
+    .uf-warn { margin: 10px 0 0; padding: 0; list-style: none; font-size: 13px; color: #92400e; text-align: left; }
+    .uf-modal-foot { display: flex; gap: 10px; padding: 4px 20px 20px; }
+    .uf-modal-foot > .ak-btn { flex: 1 1 0; height: 44px; border-radius: 12px; font-size: 15px; }
 
     /* ---------------- Permission matrix ---------------- */
     .pm-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--ak-line); }

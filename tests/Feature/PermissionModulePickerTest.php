@@ -10,7 +10,7 @@ beforeEach(function () {
 });
 
 /**
- * Names of the permission checkboxes rendered inside fieldsets of one module.
+ * Names of the permission pills rendered inside one module's section.
  *
  * @return array<int, string>
  */
@@ -21,11 +21,11 @@ function permissionsInModule(string $html, string $module): array
     $xpath = new DOMXPath($dom);
 
     $names = [];
-    foreach ($xpath->query("//fieldset[@data-module='{$module}']//label") as $label) {
-        $names[] = trim(preg_replace('/\s+/', ' ', $label->textContent));
+    foreach ($xpath->query("//*[@data-module='{$module}']//label[@data-permission]") as $label) {
+        $names[] = $label->getAttribute('data-permission');
     }
 
-    return array_map(fn ($name) => trim(str_replace('via role', '', $name)), $names);
+    return array_values(array_unique($names));
 }
 
 it('shows a module tab for every module on the user permissions screen', function () {

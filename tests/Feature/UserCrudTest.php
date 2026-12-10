@@ -81,7 +81,7 @@ test('super admin can store new user with roles', function () {
     $response = $this->actingAs($this->superAdmin)->post(route('users.store'), $userData);
 
     $response->assertRedirect(route('users.index'));
-    $response->assertSessionHas('success', 'User created successfully with assigned roles and permissions.');
+    $response->assertSessionHas('success', 'The user account for Test User has been created.');
 
     $this->assertDatabaseHas('users', [
         'name' => 'Test User',
@@ -148,7 +148,7 @@ test('super admin can update user with role changes', function () {
     $response = $this->actingAs($this->superAdmin)->put(route('users.update', $user), $updateData);
 
     $response->assertRedirect(route('users.index'));
-    $response->assertSessionHas('success', 'User updated successfully with assigned roles and permissions.');
+    $response->assertSessionHas('success', 'Changes to Updated Name have been saved.');
 
     $user->refresh();
     $this->assertEquals('Updated Name', $user->name);
@@ -169,35 +169,38 @@ test('user cannot deactivate their own account', function () {
     $response->assertSessionHasErrors(['is_active']);
 });
 
-test('super admin can delete user', function () {
+test('users are suspended and activated again instead of deleted', function () {
+    $user = User::factory()->create(['name' => 'Toggle Tahir']);
+
+    $this->actingAs($this->superAdmin)->post(route('users.toggle-active', $user))
+        ->assertRedirect()
+        ->assertSessionHas('success', 'Toggle Tahir has been suspended and can no longer sign in. Their records are retained.');
+    expect($user->fresh()->is_active)->toBe('No');
+
+    $this->actingAs($this->superAdmin)->post(route('users.toggle-active', $user))
+        ->assertSessionHas('success', 'Toggle Tahir has been reactivated and can sign in again.');
+    expect($user->fresh()->is_active)->toBe('Yes');
+});
+
+test('there is no delete route for users', function () {
     $user = User::factory()->create();
 
-    $response = $this->actingAs($this->superAdmin)->delete(route('users.destroy', $user));
+    $this->actingAs($this->superAdmin)->delete('/settings/user-module/users/'.$user->id)->assertMethodNotAllowed();
 
-    $response->assertRedirect(route('users.index'));
-    $response->assertSessionHas('success', 'User deleted successfully.');
-    $this->assertSoftDeleted('users', ['id' => $user->id]);
+    $this->assertDatabaseHas('users', ['id' => $user->id, 'deleted_at' => null]);
 });
 
-test('user cannot delete their own account', function () {
-    $response = $this->actingAs($this->superAdmin)->delete(route('users.destroy', $this->superAdmin));
+test('user cannot suspend their own account', function () {
+    $this->actingAs($this->superAdmin)->post(route('users.toggle-active', $this->superAdmin))
+        ->assertSessionHas('error', 'You cannot suspend your own account.');
 
-    $response->assertSessionHasErrors(['user']);
+    expect($this->superAdmin->fresh()->is_active)->toBe('Yes');
 });
 
-test('cannot delete last super admin', function () {
-    // Make sure there's only one super admin
-    User::role('super-admin')->where('id', '!=', $this->superAdmin->id)->delete();
-
-    $response = $this->actingAs($this->superAdmin)->delete(route('users.destroy', $this->superAdmin));
-
-    $response->assertSessionHasErrors(['user']);
-});
-
-test('user without delete permission cannot delete users', function () {
+test('user without edit permission cannot suspend users', function () {
     $user = User::factory()->create();
 
-    $response = $this->actingAs($this->regularUser)->delete(route('users.destroy', $user));
+    $this->actingAs($this->regularUser)->post(route('users.toggle-active', $user))->assertForbidden();
 
-    $response->assertForbidden();
+    expect($user->fresh()->is_active)->toBe('Yes');
 });

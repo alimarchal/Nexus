@@ -104,7 +104,8 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::post('/versions/{version}/publish', [WorkflowSettingsController::class, 'publish'])->name('publish');
     });
     Route::resource('/settings/risk-categories', RiskCategoryController::class)->only(['index', 'store', 'update', 'destroy'])->names('settings.risk-categories');
-    Route::resource('/settings/designations', DesignationController::class)->only(['index', 'store', 'update', 'destroy'])->names('settings.designations');
+    Route::post('/settings/designations/{designation}/toggle-active', [DesignationController::class, 'toggleActive'])->name('settings.designations.toggle-active');
+    Route::resource('/settings/designations', DesignationController::class)->except('show')->names('settings.designations');
     Route::prefix('settings/database')->name('settings.database.')->group(function () {
         Route::get('/', [DatabaseExportController::class, 'index'])->name('index');
         Route::post('/exports', [DatabaseExportController::class, 'store'])->middleware('throttle:6,1')->name('store');
@@ -115,15 +116,25 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     Route::resource('/settings/branch/branches', BranchController::class);
     Route::resource('/settings/branch/regions', RegionController::class);
     Route::resource('/settings/branch/districts', DistrictController::class);
-    // The Roles and Permissions lists live under the user module (roles.index / permissions.index below); the old URLs go there.
-    Route::get('/settings/roles', fn () => to_route('roles.index'));
-    Route::get('/settings/permissions', fn () => to_route('permissions.index'));
-    Route::resource('/settings/roles', RoleController::class)->except('index');
-    Route::resource('/settings/permissions', PermissionController::class)->except('index')->middleware('auth');
-    Route::post('/settings/users/bulk-update', [UserController::class, 'bulkUpdate'])->name('users.bulk-update');
-    // The Users list lives under the user module (users.index below); the old URL goes there.
-    Route::get('/settings/users', fn () => to_route('users.index'));
-    Route::resource('/settings/users', UserController::class)->except('index');
+    /*
+    | User module: users, roles and permissions all live under /settings/user-module.
+    | Users are never deleted: they are deactivated (suspended) and can be activated again,
+    | and a deactivated user cannot sign in.
+    */
+    Route::prefix('settings/user-module')->group(function () {
+        Route::get('/', [UserModuleController::class, 'index'])->name('user.module');
+        Route::post('users/bulk-update', [UserController::class, 'bulkUpdate'])->name('users.bulk-update');
+        Route::post('users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('users.toggle-active');
+        Route::resource('users', UserController::class)->except('destroy');
+        // Roles and permissions are deactivated (only when nobody uses them), never deleted.
+        Route::post('roles/{role}/toggle-active', [RoleController::class, 'toggleActive'])->name('roles.toggle-active');
+        Route::post('permissions/{permission}/toggle-active', [PermissionController::class, 'toggleActive'])->name('permissions.toggle-active');
+        Route::resource('roles', RoleController::class)->except('destroy');
+        Route::resource('permissions', PermissionController::class)->except('destroy');
+    });
+    // Old addresses (bookmarks, e-mails) keep working.
+    Route::get('settings/{area}/{path?}', fn (string $area, string $path = '') => redirect(url(rtrim("settings/user-module/{$area}/{$path}", '/')), 301))
+        ->whereIn('area', ['users', 'roles', 'permissions'])->where('path', '.*')->name('user-module.legacy');
 
     // Updated route to point to the ReportController's method
     Route::get('reports/deposit-advances-reports-branch', [ReportController::class, 'depositadvancesregionPositionReport'])->name('reports.deposit-advances-reports-branch');
@@ -150,10 +161,6 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     // Old addresses keep working (bookmarks, links in e-mails).
     Route::get('reports/aksic-rules-report', fn () => redirect()->route(AksicReports::route('rules-loans'), request()->query()))->name('reports.aksic-rules-report');
     Route::get('reports/aksic-markup/{any?}', fn () => redirect()->route('reports.aksic.index'))->where('any', '.*')->name('reports.aksic-markup');
-    Route::get('settings/user-module', [UserModuleController::class, 'index'])->name('user.module');
-    Route::get('settings/user-module/users', [UserController::class, 'index'])->name('users.index');
-    Route::get('settings/user-module/permissions', [PermissionController::class, 'index'])->name('permissions.index');
-    Route::get('settings/user-module/roles', [RoleController::class, 'index'])->name('roles.index');
 
     Route::get('reports/accounts-regionwise-reports', [ReportController::class, 'accountsregionwisePositionReport'])->name('reports.accounts-regionwise-reports');
     Route::get('/workspace/aksic-2025', [AksicApplicationController::class, 'index'])->name('aksic-applications.index');

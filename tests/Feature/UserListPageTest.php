@@ -20,16 +20,16 @@ beforeEach(function () {
     $this->branch = Branch::factory()->create();
 });
 
-test('the list shows user, active and super admin counts and the no-access card', function () {
+test('the list counts all, active and suspended users without kpi cards', function () {
     $worker = User::factory()->create(['name' => 'Branch Worker', 'branch_id' => $this->branch->id]);
     $worker->assignRole($this->branchRole);
     User::factory()->create(['name' => 'Suspended Sam', 'is_active' => 'No']);
-    User::factory()->create(['name' => 'Nobody Noor']); // active, no role and no permission
+    User::factory()->create(['name' => 'Nobody Noor']);
 
     $response = $this->actingAs($this->admin)->get(route('users.index'))->assertSuccessful();
 
-    expect($response->viewData('stats'))->toBe(['total' => 4, 'active' => 3, 'inactive' => 1, 'super_admins' => 1, 'no_access' => 1]);
-    $response->assertSee('No access yet')->assertSee('Super admins')->assertSee('Suspended');
+    expect($response->viewData('stats'))->toBe(['total' => 4, 'active' => 3, 'inactive' => 1]);
+    $response->assertSee('Suspended')->assertDontSee('class="ak-kpis"', false);
 });
 
 test('status tabs filter the list while the counts ignore the tab', function () {
@@ -71,11 +71,18 @@ test('role, branch, super admin and access filters narrow the list and show remo
         ->assertSee('Admin Person')->assertDontSee('Nobody Noor')->assertSee('Clear all');
 });
 
-test('rows per page falls back to 25 for an unknown value', function () {
+test('rows per page is 10 by default, offers 50, 100 and all, and falls back to 10 for an unknown value', function () {
     User::factory()->count(12)->create();
 
-    expect($this->actingAs($this->admin)->get(route('users.index', ['per_page' => 10]))->viewData('users')->perPage())->toBe(10)
-        ->and($this->actingAs($this->admin)->get(route('users.index', ['per_page' => 7]))->viewData('perPage'))->toBe(25);
+    expect($this->actingAs($this->admin)->get(route('users.index'))->viewData('users')->perPage())->toBe(10)
+        ->and($this->actingAs($this->admin)->get(route('users.index', ['per_page' => '50']))->viewData('users')->perPage())->toBe(50)
+        ->and($this->actingAs($this->admin)->get(route('users.index', ['per_page' => 'all']))->viewData('users')->count())->toBe(User::count())
+        ->and($this->actingAs($this->admin)->get(route('users.index', ['per_page' => 7]))->viewData('perPage'))->toBe('10');
+
+    // The rows selector is part of the filter form: nothing changes until Apply.
+    $this->actingAs($this->admin)->get(route('users.index'))
+        ->assertSee('<option value="all"', false)
+        ->assertDontSee('onchange="this.form', false);
 });
 
 test('bulk actions suspend and activate selected users but never yourself', function () {
@@ -92,20 +99,51 @@ test('bulk actions suspend and activate selected users but never yourself', func
     expect($a->fresh()->is_active)->toBe('Yes');
 });
 
-test('bulk delete needs the delete permission and always keeps the last super admin', function () {
+test('bulk delete is not possible', function () {
     $victim = User::factory()->create();
-    $editor = User::factory()->create();
-    $editor->givePermissionTo('edit users');
 
-    $this->actingAs($editor)->post(route('users.bulk-update'), ['ids' => [$victim->id], 'action' => 'delete'])->assertForbidden();
+    $this->actingAs($this->admin)->post(route('users.bulk-update'), ['ids' => [$victim->id], 'action' => 'delete'])
+        ->assertSessionHasErrors('action');
+
     expect(User::whereKey($victim->id)->exists())->toBeTrue();
+});
 
-    $deleter = User::factory()->create();
-    $deleter->givePermissionTo(['edit users', 'delete users']);
+test('select all suspends every user matching the filters, not only the page, but never yourself', function () {
+    $worker = User::factory()->create(['branch_id' => $this->branch->id]);
+    $worker->assignRole($this->branchRole);
+    $other = User::factory()->create();
+    $other->assignRole($this->branchRole);
+    $outsider = User::factory()->create();
+    $this->admin->assignRole($this->branchRole);
 
-    $this->actingAs($deleter)->post(route('users.bulk-update'), ['ids' => [$victim->id, $this->admin->id], 'action' => 'delete']);
+    $this->actingAs($this->admin)->post(route('users.bulk-update'), [
+        'all_matching' => 1,
+        'action' => 'deactivate',
+        'filter' => ['role' => $this->branchRole->name],
+    ])->assertRedirect(route('users.index', ['filter' => ['role' => $this->branchRole->name]]));
 
-    expect(User::whereKey($victim->id)->exists())->toBeFalse()->and(User::whereKey($this->admin->id)->exists())->toBeTrue();
+    expect($worker->fresh()->is_active)->toBe('No')
+        ->and($other->fresh()->is_active)->toBe('No')
+        ->and($outsider->fresh()->is_active)->toBe('Yes')
+        ->and($this->admin->fresh()->is_active)->toBe('Yes');
+});
+
+test('the extra filters narrow the list by office type, permission and date added', function () {
+    $branchUser = User::factory()->create(['name' => 'Branch Bilal', 'branch_id' => $this->branch->id]);
+    $branchUser->givePermissionTo('view users');
+    $old = User::factory()->create(['name' => 'Old Omar', 'created_at' => now()->subYear()]);
+
+    $this->actingAs($this->admin)->get(route('users.index', ['filter' => ['office' => 'branch']]))
+        ->assertSee('Branch Bilal')->assertDontSee('Old Omar')->assertSee('Remove filter Office type', false);
+
+    $this->actingAs($this->admin)->get(route('users.index', ['filter' => ['permission' => 'view users']]))
+        ->assertSee('Branch Bilal')->assertDontSee('Old Omar');
+
+    $this->actingAs($this->admin)->get(route('users.index', ['filter' => ['created_to' => now()->subMonth()->toDateString()]]))
+        ->assertSee('Old Omar')->assertDontSee('Branch Bilal');
+
+    $this->actingAs($this->admin)->get(route('users.index', ['filter' => ['created_from' => 'not-a-date']]))
+        ->assertSuccessful()->assertSee('Old Omar')->assertSee('Branch Bilal');
 });
 
 test('bulk update is refused without the edit users permission', function () {
@@ -126,11 +164,13 @@ test('row actions follow the permissions', function () {
     $this->actingAs($viewer)->get(route('users.index'))
         ->assertSee(route('users.show', $target), false)
         ->assertDontSee(route('users.edit', $target), false)
-        ->assertDontSee('Delete Target Tariq');
+        ->assertDontSee('Suspend Target Tariq');
 
     $this->actingAs($this->admin)->get(route('users.index'))
         ->assertSee(route('users.edit', $target), false)
-        ->assertSee('Delete Target Tariq');
+        ->assertSee(route('users.toggle-active', $target), false)
+        ->assertSee('Suspend Target Tariq')
+        ->assertDontSee('Delete Target Tariq');
 });
 
 test('the user page lists the access by module with where each permission comes from', function () {
