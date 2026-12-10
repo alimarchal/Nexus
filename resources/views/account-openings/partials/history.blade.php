@@ -64,7 +64,7 @@
                 $stagesVisited = collect($visits)->pluck('key')->unique()->values();
             @endphp
             <div class="overflow-hidden bg-white p-4 shadow-xl dark:bg-gray-800 sm:rounded-lg sm:p-6" id="history" data-no-comment
-                 x-data="{ only: 'workflow', stage: null, earlier: {{ $timeline->isEmpty() ? 'true' : 'false' }}, shows(isWorkflow, key) { return (this.only === 'all' || isWorkflow) && (this.stage === null || this.stage === key); } }">
+                 x-data="{ only: 'workflow', stage: null, groups: {}, earlier: {{ $timeline->isEmpty() ? 'true' : 'false' }}, shows(isWorkflow, key) { return (this.only === 'all' || isWorkflow) && (this.stage === null || this.stage === key); } }">
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <h3 class="text-base font-bold text-green-800">Timeline <x-help.info topic="timeline" label="How to read the timeline" /></h3>
                     <div class="flex items-center gap-2 text-xs">
@@ -158,23 +158,80 @@
                             </tbody>
                         @endif
 
-                        {{-- An entry saved without a real stage (older print records said "system") shows the stage the case was in then. --}}
-                        @php $stageAtTime = null; $realStage = fn (?string $key): ?string => $key !== null && $stageNames->has($key) ? $key : null; @endphp
+                        @php
+                            // An entry saved without a real stage (older print records said "system") shows the stage the case was in then.
+                            $realStage = fn (?string $key): ?string => $key !== null && $stageNames->has($key) ? $key : null;
+                            $entryStages = [];
+                            $stageAtTime = null;
+                            foreach ($timeline as $index => $entry) {
+                                $entryStages[$index] = $realStage($entry->from_stage_key) ?? $stageAtTime;
+                                $stageAtTime = $realStage($entry->to_stage_key) ?? $entryStages[$index];
+                            }
+
+                            // The same audit entry repeated in a row (by the same person, at the same stage) folds into one row.
+                            $groupStarts = [];
+                            $groupOf = [];
+                            $runStart = null;
+                            $sameAsPrevious = fn (int $index): bool => $index > 0
+                                && ! in_array($timeline[$index]->event, [...$workflowEvents, 'started', 'created'], true)
+                                && $timeline[$index]->event === $timeline[$index - 1]->event
+                                && $timeline[$index]->actor_name === $timeline[$index - 1]->actor_name
+                                && $entryStages[$index] === $entryStages[$index - 1];
+                            foreach ($timeline as $index => $entry) {
+                                $runStart = $sameAsPrevious($index) ? $runStart : $index;
+                                if ($runStart !== $index) {
+                                    $groupStarts[$runStart] = $index;
+                                }
+                            }
+                            foreach ($groupStarts as $start => $end) {
+                                foreach (range($start, $end) as $member) {
+                                    $groupOf[$member] = 'g'.$start;
+                                }
+                            }
+                            $seqLabel = fn (int $number): string => '#'.str_pad((string) $number, 3, '0', STR_PAD_LEFT);
+                        @endphp
                         @forelse ($timeline as $entry)
                             @php
                                 $tone = $entry->event === 'transition' ? ($actionTone[$entry->action] ?? $eventTone['transition']) : ($eventTone[$entry->event] ?? (str_starts_with($entry->event, 'observation_') ? 'bg-orange-50 text-orange-900 ring-orange-200' : 'bg-gray-50 text-gray-700 ring-gray-200'));
-                                $fromKey = $realStage($entry->from_stage_key) ?? $stageAtTime;
-                                $stageAtTime = $realStage($entry->to_stage_key) ?? $fromKey;
+                                $fromKey = $entryStages[$loop->index];
+                                $group = $groupOf[$loop->index] ?? null;
                                 $from = $stageName($fromKey);
                                 $to = $stageName($entry->to_stage_key);
                                 $isWorkflow = in_array($entry->event, $workflowEvents, true);
                                 $rowStage = $fromKey ?? $realStage($entry->to_stage_key);
                                 $seq = $loop->iteration;
                             @endphp
-                            <tbody class="border-b border-gray-100 last:border-b-0" x-data="{ open: false }" x-show="shows({{ $isWorkflow ? 'true' : 'false' }}, @js($rowStage))"
+                            @if (isset($groupStarts[$loop->index]))
+                                @php $groupLast = $timeline[$groupStarts[$loop->index]]; $times = $groupStarts[$loop->index] - $loop->index + 1; @endphp
+                                <tbody class="border-b border-gray-100" x-show="shows(false, @js($rowStage))" data-timeline-group="{{ $entry->event }}">
+                                    <tr class="cursor-pointer align-top text-gray-600 hover:bg-gray-50" @click="groups.{{ $group }} = ! groups.{{ $group }}">
+                                        <td class="px-3 py-2.5 font-mono text-xs text-gray-400">{{ $seqLabel($loop->iteration) }}&ndash;{{ substr($seqLabel($groupStarts[$loop->index] + 1), 1) }}</td>
+                                        <td class="px-3 py-2.5 text-xs tabular-nums text-gray-700">
+                                            <div>{{ $entry->created_at?->format('d-m-Y') }}</div>
+                                            <div class="text-gray-500">{{ $entry->created_at?->format('H:i') }} to {{ $groupLast->created_at?->format($groupLast->created_at?->isSameDay($entry->created_at) ? 'H:i' : 'd-m-Y H:i') }}</div>
+                                        </td>
+                                        <td class="px-3 py-2.5"><div class="font-semibold break-words text-gray-900">{{ $entry->actor_name ?? 'System' }}</div></td>
+                                        <td class="px-3 py-2.5">
+                                            <span class="inline-flex rounded px-1.5 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $tone }}">{{ $entry->label() }}</span>
+                                            <span class="ms-1 text-xs font-semibold text-gray-700" data-group-count>{{ $times }} times</span>
+                                        </td>
+                                        <td class="px-3 py-2.5">
+                                            @if ($from)
+                                                <span class="text-xs font-medium text-gray-700">{{ $from }}</span>
+                                            @else
+                                                <span class="text-xs text-gray-400">&mdash;</span>
+                                            @endif
+                                        </td>
+                                        <td class="px-3 py-2.5 text-right">
+                                            <button type="button" class="text-xs font-semibold text-blue-800 hover:underline" :aria-expanded="!! groups.{{ $group }}" x-text="groups.{{ $group }} ? 'Hide' : 'Show'">Show</button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            @endif
+                            <tbody class="border-b border-gray-100 last:border-b-0" x-data="{ open: false }" x-show="shows({{ $isWorkflow ? 'true' : 'false' }}, @js($rowStage)){{ $group ? ' && groups.'.$group : '' }}" @if ($group) x-cloak @endif
                                    data-timeline-event="{{ $entry->event }}" data-history="{{ $entry->event === 'transition' ? $entry->action : $entry->event }}">
                                 <tr class="align-top {{ $isWorkflow ? '' : 'text-gray-600' }}">
-                                    <td class="px-3 py-2.5 font-mono text-xs text-gray-400">#{{ str_pad((string) $seq, 3, '0', STR_PAD_LEFT) }}</td>
+                                    <td class="px-3 py-2.5 font-mono text-xs text-gray-400">{{ $seqLabel($seq) }}</td>
                                     <td class="px-3 py-2.5 text-xs tabular-nums text-gray-700">
                                         <div>{{ $entry->created_at?->format('d-m-Y') }}</div>
                                         <div class="text-gray-500">{{ $entry->created_at?->format('H:i') }}</div>

@@ -3,6 +3,7 @@
 use App\Models\AccountOpeningRequest;
 use App\Models\Branch;
 use App\Models\CustomerCategory;
+use App\Models\User;
 use App\Services\AccountOpeningWorkflow;
 use Database\Seeders\BajkAccountOpeningSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -109,4 +110,51 @@ test('the desk board explains test mode and needs a reason before reassigning', 
     actAs($this, $this->manager)->get(route('account-openings.desk.board'))->assertOk()
         ->assertSee('data-sandbox-note', false)
         ->assertSee('! reason.trim()', false);
+});
+
+test('repeated prints by the same person fold into one row in the audit register', function (): void {
+    $request = completeAof($this, $this->maker);
+    foreach (range(1, 3) as $copy) {
+        actAs($this, $this->maker)->postJson(route('account-openings.print.record', $request))->assertSuccessful();
+    }
+
+    $html = actAs($this, $this->maker)->get(route('account-openings.show', $request))->assertOk()->getContent();
+
+    expect(substr_count($html, 'data-timeline-group="printed"'))->toBe(1)
+        ->and($html)->toContain('3 times')
+        ->and(substr_count($html, 'data-timeline-event="printed"'))->toBe(3);
+});
+
+test('the case page leaves out the summary cards the status bar already covers, and keeps print in a More menu', function (): void {
+    $request = completeAof($this, $this->maker);
+
+    actAs($this, $this->maker)->get(route('account-openings.show', $request))->assertOk()
+        ->assertDontSee('data-kpi-submitted', false)
+        ->assertDontSee('Steps complete')
+        ->assertSee('data-aof-more', false)
+        ->assertSee('data-aof-view-copy', false);
+});
+
+test('a shared branch login is shown as its branch, a person with designation and branch', function (): void {
+    $branchLogin = User::factory()->create(['name' => 'Branch 0001-1-1', 'branch_id' => $this->branch->id]);
+
+    expect($branchLogin->isBranchLogin())->toBeTrue()
+        ->and($branchLogin->actorName())->toBe($this->branch->name)
+        ->and($branchLogin->actorDetails())->toBe('Shared branch login · Branch 0001-1-1')
+        ->and($this->maker->isBranchLogin())->toBeFalse()
+        ->and($this->maker->actorName())->toBe('Branch Maker')
+        ->and($this->maker->actorDetails())->toContain($this->branch->code);
+});
+
+test('the waiting time turns red once the case has waited three days', function (): void {
+    $request = completeAof($this, $this->maker);
+    $this->workflow->submit($request->fresh(), $this->maker);
+
+    expect(actAs($this, $this->checker)->get(route('account-openings.show', $request))->getContent())
+        ->toMatch('/text-blue-800"\s+data-waiting-for/');
+
+    $this->travel(3)->days();
+
+    expect(actAs($this, $this->checker)->get(route('account-openings.show', $request))->getContent())
+        ->toMatch('/text-red-700"\s+data-waiting-for/');
 });

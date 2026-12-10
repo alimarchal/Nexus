@@ -48,7 +48,7 @@
                             <select name="holders[{{ $index }}][customer_id]" data-customer-search="{{ route('account-openings.customers.search') }}"
                                 data-placeholder="Search by name, CIF number or CNIC"
                                 class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                                <option value="">-</option>
+                                <option value="">Choose…</option>
                                 @if ($selectedCustomer)
                                     <option value="{{ $selectedCustomer->id }}" selected>
                                         {{ $selectedCustomer->cif_number }} - {{ $selectedCustomer->displayName() }}
@@ -75,7 +75,7 @@
                             <x-label value="Relationship with primary" />
                             <select name="holders[{{ $index }}][relationship_id]"
                                 class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                                <option value="">-</option>
+                                <option value="">Choose…</option>
                                 @foreach ($relationships as $relationship)
                                     <option value="{{ $relationship->id }}"
                                         @selected(old("holders.$index.relationship_id", $holder?->relationship_id) === $relationship->id)>

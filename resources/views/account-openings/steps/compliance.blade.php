@@ -98,7 +98,7 @@
                 <div>
                     <x-label value="Country of Incorporation (CoI)" />
                     <select name="incorporation_country_id" class="select2 mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($countries as $country)
                             <option value="{{ $country->id }}" @selected(old('incorporation_country_id', $fatca?->incorporation_country_id) === $country->id)>
                                 {{ $country->name }}
@@ -110,7 +110,7 @@
                 <div>
                     <x-label value="Entity Type" />
                     <select name="nfe_type" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         <option value="active" @selected(old('nfe_type', $fatca?->nfe_type) === 'active')>Active Non-Financial Entity</option>
                         <option value="passive" @selected(old('nfe_type', $fatca?->nfe_type) === 'passive')>Passive Non-Financial Entity</option>
                     </select>
@@ -134,7 +134,7 @@
             <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div class="md:col-span-3">
                     <select name="crs_entity_classification_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($crsClassifications as $classification)
                             <option value="{{ $classification->id }}"
                                 @selected(old('crs_entity_classification_id', $fatca?->crs_entity_classification_id) === $classification->id)>

@@ -75,7 +75,7 @@
                         <x-label value="Document Type" />
                         <select name="identifications[{{ $index }}][identification_document_type_id]"
                             class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                            <option value="">-</option>
+                            <option value="">Choose…</option>
                             @foreach ($identificationDocumentTypes as $type)
                                 <option value="{{ $type->id }}" data-mask="{{ \App\Support\PaperForm\PaperFieldFormats::forDocumentCode($type->code) }}" @selected(($row['identification_document_type_id'] ?? null) === $type->id)>
                                     {{ $type->name }}
@@ -153,7 +153,7 @@
                         <x-label value="Additional Document Type" />
                         <select name="identifications[{{ $extra }}][identification_document_type_id]"
                             class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                            <option value="">-</option>
+                            <option value="">Choose…</option>
                             @foreach ($identificationDocumentTypes as $type)
                                 <option value="{{ $type->id }}" data-mask="{{ \App\Support\PaperForm\PaperFieldFormats::forDocumentCode($type->code) }}">{{ $type->name }}</option>
                             @endforeach
@@ -241,7 +241,7 @@
                         <x-label value="Country" />
                         <select name="addresses[{{ $type }}][country_id]"
                             class="select2 mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                            <option value="">-</option>
+                            <option value="">Choose…</option>
                             @foreach ($countries as $country)
                                 <option value="{{ $country->id }}" @selected($addressValue($type, 'country_id') === $country->id)>
                                     {{ $country->name }}
@@ -326,7 +326,7 @@
                 <div>
                     <x-label for="zakat_exemption_reason_id" value="Exemption Code" />
                     <select id="zakat_exemption_reason_id" name="zakat_exemption_reason_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($zakatExemptionReasons as $reason)
                             <option value="{{ $reason->id }}" @selected(old('zakat_exemption_reason_id', $customer->zakat_exemption_reason_id) === $reason->id)>
                                 {{ $reason->name }}
@@ -364,7 +364,7 @@
                     <x-label value="Relationship" />
                     <select name="next_of_kin[{{ $index }}][relationship_id]"
                         class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($relationships->where('context_next_of_kin', true) as $relationship)
                             <option value="{{ $relationship->id }}" @selected(($row['relationship_id'] ?? null) === $relationship->id)>
                                 {{ $relationship->name }}
@@ -407,7 +407,7 @@
                     <x-label value="Country" />
                     <select name="next_of_kin[{{ $index }}][country_id]"
                         class="select2 mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($countries as $country)
                             <option value="{{ $country->id }}" @selected(($row['country_id'] ?? null) === $country->id)>
                                 {{ $country->name }}

@@ -157,7 +157,7 @@
                 <x-label for="statement_delivery_mode_id" value="Statement Delivery" />
                 <select id="statement_delivery_mode_id" name="statement_delivery_mode_id"
                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                    <option value="">-</option>
+                    <option value="">Choose…</option>
                     @foreach ($statementDeliveryModes as $mode)
                         <option value="{{ $mode->id }}" @selected(old('statement_delivery_mode_id', $account?->statement_delivery_mode_id) === $mode->id)>
                             {{ $mode->name }}
@@ -170,7 +170,7 @@
                 <x-label for="statement_frequency_id" value="E-Statement Frequency" />
                 <select id="statement_frequency_id" name="statement_frequency_id"
                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                    <option value="">-</option>
+                    <option value="">Choose…</option>
                     @foreach ($statementFrequencies as $frequency)
                         <option value="{{ $frequency->id }}" @selected(old('statement_frequency_id', $account?->statement_frequency_id) === $frequency->id)>
                             {{ $frequency->name }}
@@ -207,7 +207,7 @@
                 <div>
                     <x-label for="cheque_book_leaves" value="No. of Leaves" />
                     <select id="cheque_book_leaves" name="cheque_book_leaves" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($chequeLeafOptions as $leaves)
                             <option value="{{ $leaves }}" @selected((int) old('cheque_book_leaves', $chequeBook?->leaves_count) === $leaves)>
                                 {{ $leaves }} Leaves

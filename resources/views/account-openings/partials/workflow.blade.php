@@ -134,6 +134,9 @@
                         // How long the case has sat at its current stage: since the last move, or since it was started.
                         $waitingSince = $events->last()?->created_at ?? $instance->created_at;
                         $waitingFor = $waitingSince?->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE, false, 1);
+                        // Same limits as the inbox's Waiting column: amber from one day, red from three.
+                        $waitingDays = $waitingSince ? (int) $waitingSince->copy()->startOfDay()->diffInDays(now()->startOfDay()) : 0;
+                        $waitingTone = $waitingDays >= 3 ? 'text-red-700' : ($waitingDays >= 1 ? 'text-amber-700' : 'text-blue-800');
                     @endphp
                     <ol class="mb-5 flex items-stretch gap-2 overflow-x-auto p-1" aria-label="Workflow stages">
                         @foreach ($trackStages->values() as $index => $trackStage)
@@ -152,7 +155,7 @@
                                 @if ($last)
                                     <p class="mt-0.5 truncate text-[11px] text-gray-600">{{ $last->actor_name ?? 'System' }} · {{ $last->created_at?->format('d-m-Y') }}</p>
                                 @elseif ($current)
-                                    <p class="mt-0.5 text-[11px] font-semibold text-blue-800" data-waiting-for @if ($waitingSince) title="Since {{ $waitingSince->format('d-m-Y H:i') }}" @endif>
+                                    <p class="mt-0.5 text-[11px] font-semibold {{ $waitingTone }}" data-waiting-for @if ($waitingSince) title="Since {{ $waitingSince->format('d-m-Y H:i') }}" @endif>
                                         Waiting here{{ $waitingFor ? ' · '.$waitingFor : '' }}
                                     </p>
                                 @elseif ($currentPosition !== false && $index === $currentPosition + 1)
@@ -259,9 +262,13 @@
                     </form>
                 @endif
 
+                @php
+                    $creator = $accountOpeningRequest->creator?->loadMissing('designation', 'branch');
+                    $submitter = $accountOpeningRequest->submitter?->loadMissing('designation', 'branch');
+                @endphp
                 <dl class="grid grid-cols-1 gap-3 border-t border-gray-100 pt-4 text-sm md:grid-cols-3 dark:border-gray-700 [&_dt]:text-[11px] [&_dt]:font-semibold [&_dt]:uppercase [&_dt]:tracking-wide">
-                    <div><dt class="text-gray-500">Started by</dt><dd class="font-semibold">{{ $accountOpeningRequest->creator?->name ?? '—' }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->created_at?->format('d-m-Y H:i') }}</dd></div>
-                    <div><dt class="text-gray-500">Submitted by</dt><dd class="font-semibold">{{ $accountOpeningRequest->submitter?->name ?? '—' }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->submitted_at?->format('d-m-Y H:i') ?? 'Not submitted yet' }}</dd></div>
-                    <div><dt class="text-gray-500">Printed</dt><dd class="font-semibold" data-print-count>{{ $accountOpeningRequest->print_count }} {{ \Illuminate\Support\Str::plural('time', $accountOpeningRequest->print_count) }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->last_printed_at ? 'Last: '.($accountOpeningRequest->lastPrinter?->name ?? '—').', '.$accountOpeningRequest->last_printed_at->format('d-m-Y H:i') : 'Never printed' }}</dd></div>
+                    <div data-started-by><dt class="text-gray-500">Started by</dt><dd class="font-semibold">{{ $creator?->actorName() ?? '—' }}</dd>@if ($creator?->actorDetails())<dd class="text-xs text-gray-600">{{ $creator->actorDetails() }}</dd>@endif<dd class="text-xs text-gray-500">{{ $accountOpeningRequest->created_at?->format('d-m-Y H:i') }}</dd></div>
+                    <div><dt class="text-gray-500">Submitted by</dt><dd class="font-semibold">{{ $submitter?->actorName() ?? '—' }}</dd>@if ($submitter?->actorDetails())<dd class="text-xs text-gray-600">{{ $submitter->actorDetails() }}</dd>@endif<dd class="text-xs text-gray-500">{{ $accountOpeningRequest->submitted_at?->format('d-m-Y H:i') ?? 'Not submitted yet' }}</dd></div>
+                    <div><dt class="text-gray-500">Printed</dt><dd class="font-semibold" data-print-count>{{ $accountOpeningRequest->print_count }} {{ \Illuminate\Support\Str::plural('time', $accountOpeningRequest->print_count) }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->last_printed_at ? 'Last: '.($accountOpeningRequest->lastPrinter?->actorName() ?? '—').', '.$accountOpeningRequest->last_printed_at->format('d-m-Y H:i') : 'Never printed' }}</dd></div>
                 </dl>
             </div>

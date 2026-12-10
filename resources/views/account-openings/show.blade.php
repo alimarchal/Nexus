@@ -28,7 +28,7 @@
             <div class="ak-head-actions">
                 <x-help.button :topic="match($accountOpeningRequest->status) { 'draft' => 'steps', 'submitted', 'under_review' => 'verify', 'rejected' => 'returned', default => 'locked' }" />
                 <a href="{{ route('account-openings.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back to list</a>
-                <x-aof-print-button :request="$accountOpeningRequest" />
+                <x-aof-print-button :request="$accountOpeningRequest" variant="more" />
                 {{-- A returned form is edited from the "Edit form" button next to the reason (issue #298): one way only. --}}
                 @if (($canEdit ?? false) && ! ($accountOpeningRequest->rejection_reason || collect($observations ?? [])->whereIn('status', ['open', 'answered'])->isNotEmpty()))
                         <a href="{{ route('account-openings.steps.edit', [$accountOpeningRequest, $nextStep]) }}" class="ak-btn ak-btn-primary">
@@ -71,25 +71,9 @@
             $orNotGiven = fn ($value) => filled($value) ? $value : new \Illuminate\Support\HtmlString('<span class="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200" data-empty>Not given</span>');
         @endphp
 
-        {{-- KPI cards --}}
+        {{-- Summary cards: who the customer is and the account. Where the case stands is in the status bar and stage tracker below. --}}
         {{-- On a phone the summary cards are left out: the header already names the customer and the action bar comes first. --}}
-        <section class="ak-kpis max-sm:!hidden" aria-label="Request summary">
-            <div class="ak-kpi">
-                <span class="ak-kpi-icon {{ $accountOpeningRequest->status === 'approved' ? 'ak-tone-green' : ($accountOpeningRequest->status === 'rejected' ? 'ak-tone-amber' : 'ak-tone-navy') }}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Submitted</span>
-                    <span class="ak-kpi-value ak-kpi-value-sm" data-kpi-submitted>{{ $accountOpeningRequest->submitted_at?->format('d-m-Y') ?? 'Not yet' }}</span>
-                    <span class="ak-kpi-hint">{{ $accountOpeningRequest->return_count > 0 ? 'Returned '.$accountOpeningRequest->return_count.' '.\Illuminate\Support\Str::plural('time', $accountOpeningRequest->return_count) : ($accountOpeningRequest->submitted_at ? 'at '.$accountOpeningRequest->submitted_at->format('H:i') : 'Draft with the inputter') }}</span>
-                </span>
-            </div>
-            <div class="ak-kpi">
-                <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 0 1 0 3.75H5.625a1.875 1.875 0 0 1 0-3.75Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Steps complete</span>
-                    <span class="ak-kpi-value">{{ $stepsDone }} / {{ count($progress) }}</span>
-                    <span class="ak-kpi-hint">{{ ! $accountOpeningRequest->isEditable() ? 'Form locked' : ($allComplete ? 'Ready to submit' : 'Next: '.$steps[$nextStep]) }}</span>
-                </span>
-            </div>
+        <section class="ak-kpis max-sm:!hidden lg:!grid-cols-2" aria-label="Request summary">
             <div class="ak-kpi">
                 <span class="ak-kpi-icon ak-tone-slate" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.12a7.5 7.5 0 0 1 15 0A17.93 17.93 0 0 1 12 21.75c-2.68 0-5.22-.58-7.5-1.63Z" /></svg></span>
                 <span class="ak-kpi-body">

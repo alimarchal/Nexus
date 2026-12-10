@@ -101,7 +101,7 @@
                     <x-label for="customer_source" value="Type of Customer" />
                     <select id="customer_source" name="customer_source"
                         class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach (['walk_in' => 'Walk In', 'marketed' => 'Marketed', 'referred' => 'Referred By'] as $value => $label)
                             <option value="{{ $value }}" @selected(old('customer_source', $dueDiligence?->customer_source) === $value)>
                                 {{ $label }}
@@ -196,7 +196,7 @@
                     <x-label for="fund_provider_relationship_id" value="Relationship with Fund Provider" />
                     <select id="fund_provider_relationship_id" name="fund_provider_relationship_id"
                         class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($relationships->where('context_fund_provider', true) as $relationship)
                             <option value="{{ $relationship->id }}"
                                 @selected(old('fund_provider_relationship_id', $dueDiligence?->fund_provider_relationship_id) === $relationship->id)>
@@ -248,7 +248,7 @@
                     <x-label for="home_remittance_country_id" value="Home Remittance Country" />
                     <select id="home_remittance_country_id" name="home_remittance_country_id"
                         class="select2 mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($countries as $country)
                             <option value="{{ $country->id }}"
                                 @selected(old('home_remittance_country_id', $dueDiligence?->home_remittance_country_id) === $country->id)>
@@ -404,7 +404,7 @@
                         <x-label for="ubo_{{ $index }}_relationship" value="Relationship with customer" />
                         <select id="ubo_{{ $index }}_relationship" name="ubos[{{ $index }}][relationship_id]"
                             class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                            <option value="">-</option>
+                            <option value="">Choose…</option>
                             @foreach ($relationships->where('context_ubo', true) as $relationship)
                                 <option value="{{ $relationship->id }}" @selected(($row['relationship_id'] ?? null) === $relationship->id)>
                                     {{ $relationship->name }}
@@ -416,7 +416,7 @@
                         <x-label for="ubo_{{ $index }}_document_type" value="ID document type" />
                         <select id="ubo_{{ $index }}_document_type" name="ubos[{{ $index }}][identification_document_type_id]"
                             class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                            <option value="">-</option>
+                            <option value="">Choose…</option>
                             @foreach ($identificationDocumentTypes as $type)
                                 <option value="{{ $type->id }}" data-mask="{{ \App\Support\PaperForm\PaperFieldFormats::forDocumentCode($type->code) }}" @selected(($row['identification_document_type_id'] ?? null) === $type->id)>
                                     {{ $type->name }}

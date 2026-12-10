@@ -71,7 +71,7 @@
                 <div class="md:col-span-1">
                     <x-label for="title" value="Mr / Mrs / Ms" />
                     <select id="title" name="title" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach (['Mr', 'Mrs', 'Ms'] as $option)
                             <option value="{{ $option }}" @selected(old('title', $individual?->title) === $option)>{{ $option }}</option>
                         @endforeach
@@ -89,7 +89,7 @@
                     <x-label for="parentage_relationship_id" value="*S/o, D/o, W/o" />
                     <select id="parentage_relationship_id" name="parentage_relationship_id"
                         class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($relationships->where('context_parentage', true) as $relationship)
                             <option value="{{ $relationship->id }}"
                                 @selected(old('parentage_relationship_id', $individual?->parentage_relationship_id) === $relationship->id)>
@@ -115,7 +115,7 @@
                 <div class="md:col-span-2">
                     <x-label for="gender_id" value="*Gender" />
                     <select id="gender_id" name="gender_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($genders as $gender)
                             <option value="{{ $gender->id }}" @selected(old('gender_id', $individual?->gender_id) === $gender->id)>
                                 {{ $gender->name }}
@@ -128,7 +128,7 @@
                     <x-label for="marital_status_id" value="*Marital Status" />
                     <select id="marital_status_id" name="marital_status_id"
                         class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($maritalStatuses as $status)
                             <option value="{{ $status->id }}" @selected(old('marital_status_id', $individual?->marital_status_id) === $status->id)>
                                 {{ $status->name }}
@@ -147,7 +147,7 @@
                     <x-label for="education_level_id" value="Education" />
                     <select id="education_level_id" name="education_level_id"
                         class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($educationLevels as $level)
                             <option value="{{ $level->id }}" @selected(old('education_level_id', $individual?->education_level_id) === $level->id)>
                                 {{ $level->name }}
@@ -175,7 +175,7 @@
                         <x-label for="birth_country_id" value="Country of Birth" />
                         <select id="birth_country_id" name="birth_country_id"
                             class="select2 mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                            <option value="">-</option>
+                            <option value="">Choose…</option>
                             @foreach ($countries as $country)
                                 <option value="{{ $country->id }}" @selected(old('birth_country_id', $individual?->birth_country_id) === $country->id)>
                                     {{ $country->name }}
@@ -194,7 +194,7 @@
                         <x-label for="residence_country_id" value="*Country of Residence" />
                         <select id="residence_country_id" name="residence_country_id"
                             class="select2 mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                            <option value="">-</option>
+                            <option value="">Choose…</option>
                             @foreach ($countries as $country)
                                 <option value="{{ $country->id }}" @selected(old('residence_country_id', $individual?->residence_country_id) === $country->id)>
                                     {{ $country->name }}
@@ -209,7 +209,7 @@
                     <x-label for="profession_id" value="*Profession" />
                     <select id="profession_id" name="profession_id"
                         class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($professions as $profession)
                             <option value="{{ $profession->id }}" @selected(old('profession_id', $individual?->profession_id) === $profession->id)>
                                 {{ $profession->name }}
@@ -258,7 +258,7 @@
                         <x-label :value="$i === 0 ? '*Nationality (1)' : 'Other Nationality (' . ($i + 1) . ')'" />
                         <select name="nationalities[{{ $i }}]"
                             class="select2 mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                            <option value="">-</option>
+                            <option value="">Choose…</option>
                             @foreach ($countries as $country)
                                 <option value="{{ $country->id }}" @selected(($selectedNationalities[$i] ?? null) === $country->id)>
                                     {{ $country->name }}
@@ -268,16 +268,28 @@
                     </div>
                 @endfor
             </div>
+            {{-- A US nationality makes the customer a U.S. person for FATCA, so say now what the FATCA step will ask. --}}
+            @php $usaId = $countries->firstWhere('iso2', 'US')?->id; @endphp
+            <p class="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-us-nationality-note
+                @if (! $usaId || ! in_array($usaId, (array) $selectedNationalities, true)) hidden @endif>
+                <b>U.S. nationality:</b> the customer is a U.S. person for FATCA. On the <b>FATCA / CRS &amp; Tax Residency</b> step, answer "Yes" to the U.S. National / Citizen question and give their U.S. details there.
+            </p>
             {{-- A country chosen in one nationality box is disabled in the other two, so it cannot be picked twice. --}}
             <script>
                 (() => {
-                    const group = document.currentScript.previousElementSibling;
+                    const section = document.currentScript.parentElement;
+                    const group = section.querySelector('[data-distinct-nationalities]');
+                    const note = section.querySelector('[data-us-nationality-note]');
+                    const usaId = @js($usaId);
                     const selects = [...group.querySelectorAll('select')];
                     const sync = () => {
                         selects.forEach((select) => {
                             const takenElsewhere = selects.filter((other) => other !== select && other.value !== '').map((other) => other.value);
                             [...select.options].forEach((option) => { option.disabled = option.value !== '' && takenElsewhere.includes(option.value); });
                         });
+                        if (note) {
+                            note.hidden = ! usaId || ! selects.some((select) => select.value === usaId);
+                        }
                     };
                     selects.forEach((select) => select.addEventListener('change', sync));
                     window.jQuery?.(selects).on('change', sync);
@@ -307,7 +319,7 @@
                         <x-label for="guardian_relationship_id" value="Relationship with Guardian / Minor" />
                         <select id="guardian_relationship_id" name="guardian_relationship_id"
                             class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                            <option value="">-</option>
+                            <option value="">Choose…</option>
                             @foreach ($relationships->where('context_guardian', true) as $relationship)
                                 <option value="{{ $relationship->id }}"
                                     @selected(old('guardian_relationship_id', $individual?->guardian_relationship_id) === $relationship->id)>
@@ -407,7 +419,7 @@
                     <x-label for="business_nature_id" value="*Nature of Business" />
                     <select id="business_nature_id" name="business_nature_id"
                         class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($businessNatures as $nature)
                             <option value="{{ $nature->id }}" @selected(old('business_nature_id', $organization?->business_nature_id) === $nature->id)>
                                 {{ $nature->name }}
@@ -457,7 +469,7 @@
                     <x-label for="incorporation_country_id" value="Country of Incorporation" />
                     <select id="incorporation_country_id" name="incorporation_country_id"
                         class="select2 mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                        <option value="">-</option>
+                        <option value="">Choose…</option>
                         @foreach ($countries as $country)
                             <option value="{{ $country->id }}" @selected(old('incorporation_country_id', $organization?->incorporation_country_id) === $country->id)>
                                 {{ $country->name }}

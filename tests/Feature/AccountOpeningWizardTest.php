@@ -739,6 +739,20 @@ test('the same nationality chosen twice is a validation message, not a server er
         ->assertSessionDoesntHaveErrors('nationalities.0');
 });
 
+test('a U.S. nationality tells the inputter the FATCA step will need U.S. details', function () {
+    $accountOpeningRequest = startAccountOpening($this);
+    $url = route('account-openings.steps.edit', [$accountOpeningRequest, 'cif']);
+
+    expect($this->actingAs($this->admin)->get($url)->getContent())->toMatch('/data-us-nationality-note\s+hidden/');
+
+    $this->actingAs($this->admin)->put(route('account-openings.steps.update', [$accountOpeningRequest, 'cif']), [
+        'full_name' => 'Ali Raza', 'date_of_birth' => '1990-05-15',
+        'nationalities' => [Country::where('iso2', 'PK')->firstOrFail()->id, Country::where('iso2', 'US')->firstOrFail()->id],
+    ]);
+
+    expect($this->actingAs($this->admin)->get($url)->getContent())->toMatch('/data-us-nationality-note\s*>/');
+});
+
 test('the same identification document entered twice is a validation message, not a server error', function () {
     $accountOpeningRequest = startAccountOpening($this);
     $cnic = IdentificationDocumentType::code('CNIC')->firstOrFail()->id;
