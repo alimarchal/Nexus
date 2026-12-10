@@ -14,23 +14,29 @@
         ? \App\Models\WorkflowStage::query()->whereIn('version_id', \App\Models\WorkflowVersion::query()->where('definition_id', $auditInstance->version?->definition_id)->select('id'))->orderBy('version_id')->pluck('name', 'key')
         : collect();
     $auditObservations = $auditInstance ? \App\Models\WorkflowObservation::query()->where('instance_id', $auditInstance->id)->where('status', '!=', 'draft')->with('replies.media')->orderBy('id')->get() : collect();
-    $at = fn ($value) => $value ? $value->format('d.m.Y H:i') : '—';
+    $at = fn ($value) => $value ? $value->format('d-m-Y H:i') : '—';
     $labels = ['created' => 'Started', 'step_saved' => 'Saved', 'submitted' => 'Submitted', 'under_review' => 'Checker opened', 'verified' => 'Verified by checker', 'regional_review' => 'Region opened', 'approved' => 'Approved', 'rejected' => 'Returned to inputter', 'unlocked' => 'Unlocked', 'printed' => 'Printed', 'cbs_sent' => 'Sent to core banking', 'cbs_failed' => 'Core banking hand-off failed', 'cbs_acknowledged' => 'Core banking acknowledged', 'referred' => 'Referred for comments', 'referral_forwarded' => 'Referral forwarded', 'referral_returned' => 'Referral returned', 'referral_recalled' => 'Referral recalled', 'comments_submitted' => 'Comments submitted', 'comment_resolved' => 'Comment resolved'];
     $system = app(\App\Services\CoreBanking\CoreBankingSettings::class);
 @endphp
 
 <style>
-    .pa { page-break-before: always; font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #000; }
-    .pa h2 { font-size: 13px; margin: 14px 0 6px; padding-bottom: 3px; border-bottom: 1.5px solid #000; text-transform: uppercase; }
-    .pa table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
-    .pa th, .pa td { border: 1px solid #555; padding: 3px 5px; text-align: left; vertical-align: top; }
-    .pa th { background: #f2f2f2; }
-    .pa tr { page-break-inside: avoid; }
-    .pa .muted { color: #555; }
+    .pa { page-break-before: always; break-before: page; font-family: "Helvetica Neue", Arial, Helvetica, sans-serif; font-size: 10px; color: #111; }
+    .pa .pa-banner { display: flex; justify-content: space-between; align-items: baseline; background: #14532d; color: #fff; padding: 6px 10px; margin-bottom: 4px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .pa .pa-banner b { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+    .pa .pa-banner span { font-size: 9px; opacity: .85; }
+    .pa h2 { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: #14532d; border-bottom: 2px solid #14532d; padding: 0 0 3px; margin: 16px 0 0; break-after: avoid; page-break-after: avoid; }
+    .pa table { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
+    .pa th, .pa td { border: 1px solid #c4c4c4; padding: 4px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    .pa th { background: #f4f7f5; font-weight: 400; font-size: 9.5px; color: #555; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .pa tr { page-break-inside: avoid; break-inside: avoid; }
+    .pa .muted { color: #777; }
     .pa .wrap { word-break: break-all; }
+    .pa .when { white-space: nowrap; width: 1%; }
 </style>
 
 <div class="pa" data-print-audit>
+    <div class="pa-banner"><b>For Bank Use Only &mdash; Audit Trail</b><span>{{ $audit->request_number }} &middot; not part of the customer's copy</span></div>
+
     <h2>Workflow &amp; approvals</h2>
     <table data-print-workflow>
         <tr><th>Stage</th><th>Action</th><th>By</th><th>When</th><th>Reason / note</th></tr>
@@ -39,7 +45,7 @@
                 <td>{{ $event->from_stage_key ? ($auditStages[$event->from_stage_key] ?? $event->from_stage_key) : '—' }}@if ($event->event === 'transition' && $event->to_stage_key && $event->to_stage_key !== $event->from_stage_key)<br><span class="muted">&rarr; {{ $auditStages[$event->to_stage_key] ?? $event->to_stage_key }}</span>@endif</td>
                 <td>{{ $event->label() }}@if ($event->detail())<br><span class="muted">{{ $event->detail() }}</span>@endif</td>
                 <td>{{ $event->actorLine() }}</td>
-                <td>{{ $event->created_at?->format('d.m.Y H:i:s') }}</td>
+                <td>{{ $event->created_at?->format('d-m-Y H:i:s') }}</td>
                 <td>{{ $event->reason }}@if ($event->reason && $event->note)<br>@endif{{ $event->note }}</td>
             </tr>
         @empty
@@ -97,7 +103,7 @@
             <tr><th>Sent</th><th>From</th><th>To</th><th>Stage</th><th>Purpose</th><th>Status</th><th>Response</th></tr>
             @foreach ($audit->referrals as $referral)
                 <tr>
-                    <td>{{ $at($referral->created_at) }}@if ($referral->due_at)<br><span class="muted">due {{ $referral->due_at->format('d.m.Y') }}</span>@endif</td>
+                    <td>{{ $at($referral->created_at) }}@if ($referral->due_at)<br><span class="muted">due {{ $referral->due_at->format('d-m-Y') }}</span>@endif</td>
                     <td>{{ $referral->senderName() }}</td>
                     <td>{{ $referral->recipientName() }}</td>
                     <td>{{ ucfirst((string) $referral->stage) }}</td>
@@ -130,7 +136,7 @@
         <tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr>
         @foreach ($auditEvents as $entry)
             <tr>
-                <td>{{ $entry->created_at?->format('d.m.Y H:i:s') }}</td>
+                <td>{{ $entry->created_at?->format('d-m-Y H:i:s') }}</td>
                 <td>{{ $entry->actorLine() }}@if ($entry->ip_address)<br><span class="muted">{{ $entry->ip_address }}</span>@endif</td>
                 <td>{{ $entry->label() }}@if ($entry->step) · {{ \Illuminate\Support\Str::headline($entry->step) }}@endif</td>
                 <td>{{ $entry->detail() }}@if ($entry->detail() && ($entry->reason || $entry->note))<br>@endif{{ $entry->reason }}@if ($entry->reason && $entry->note)<br>@endif{{ $entry->note }}@if ($entry->changes)<br><span class="muted">{{ collect($entry->changes)->keys()->take(12)->implode(', ') }}{{ count($entry->changes) > 12 ? ' …' : '' }}</span>@endif</td>
@@ -144,7 +150,7 @@
             <tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr>
             @foreach ($audit->histories as $entry)
                 <tr>
-                    <td>{{ $entry->created_at?->format('d.m.Y H:i:s') }}</td>
+                    <td>{{ $entry->created_at?->format('d-m-Y H:i:s') }}</td>
                     <td>{{ $entry->user?->name ?? 'System' }}</td>
                     <td>{{ $labels[$entry->event] ?? \Illuminate\Support\Str::headline($entry->event) }}@if ($entry->step) · {{ \Illuminate\Support\Str::headline($entry->step) }}@endif</td>
                     <td>{{ $entry->note }}</td>

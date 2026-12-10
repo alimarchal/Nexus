@@ -1084,3 +1084,17 @@ test('the old form prints from its own page, and opening the copy is not counted
     $this->actingAs($this->admin)->postJson(route('account-openings.print.record', $request))->assertSuccessful();
     expect($request->fresh()->print_count)->toBe(1);
 });
+
+test('the print shows only the chosen answer of a one-choice question, and every item of the document checklist', function () {
+    $request = startOldForm($this);
+    saveOldForm($this, $request, [
+        'account_nature' => 'business', 'business_kind' => 'partnership', 'partnership_kind' => 'registered',
+        'nature_of_business' => 'other_services', 'nature_of_business_other' => 'Courier', 'docs_partnership' => ['d1'],
+    ])->assertSessionHasNoErrors();
+
+    $this->actingAs($this->admin)->get(route('account-openings.print', $request))
+        ->assertSuccessful()
+        ->assertSee('data-value="nature_of_business">Other Services: Courier</td>', false)
+        ->assertSee('<li class="on">☑ CNIC copies of all partners</li>', false)
+        ->assertSee('<li>☐ Partnership deed signed by all partners</li>', false);
+});

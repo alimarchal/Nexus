@@ -10,7 +10,7 @@
     $address = fn (string $type) => $customer?->addresses->firstWhere('address_type', $type);
     $contact = fn (string $type, int $sequence = 1) => $customer?->contacts
         ->first(fn ($row) => $row->contact_type === $type && (int) $row->sequence === $sequence);
-    $tick = fn ($value) => $value ? '&#9632;' : '&#9633;';
+    $tick = fn ($value) => $value ? '&#9745;' : '&#9744;';
     $val = fn ($value) => filled($value) ? e($value) : '&mdash;';
 @endphp
 <!DOCTYPE html>
@@ -19,72 +19,20 @@
     <meta charset="utf-8">
     <title>{{ $request->request_number }} — Account Opening Form</title>
     @include('account-openings.partials.print-frame')
-    <style>
-        * { box-sizing: border-box; }
-        body { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 10.5px; color: #111; margin: 0; padding: 24px; background: #f3f4f6; }
-        .sheet { max-width: 900px; margin: 0 auto; background: #fff; padding: 28px 32px; }
-        .toolbar { max-width: 900px; margin: 0 auto 12px; display: flex; justify-content: space-between; align-items: center; }
-        .btn { display: inline-block; padding: 8px 18px; background: #14532d; color: #fff; text-decoration: none; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; border: 0; border-radius: 4px; cursor: pointer; }
-        .btn.secondary { background: #1e3a5f; }
-        header.form-head { text-align: center; border-bottom: 3px double #14532d; padding-bottom: 10px; margin-bottom: 14px; }
-        header.form-head .bank { font-size: 19px; font-weight: 800; color: #14532d; letter-spacing: .02em; }
-        header.form-head .doc { font-size: 13px; font-weight: 700; margin-top: 2px; }
-        header.form-head .variant { font-size: 10px; color: #555; margin-top: 2px; }
-        h2.section { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; background: #14532d; color: #fff; padding: 4px 8px; margin: 14px 0 6px; }
-        table.grid { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
-        table.grid th, table.grid td { border: 1px solid #b8b8b8; padding: 4px 6px; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
-        table.grid th { width: 22%; background: #f1f5f2; font-weight: 600; font-size: 9.5px; text-transform: uppercase; letter-spacing: .03em; color: #333; }
-        table.list { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
-        table.list th { border: 1px solid #b8b8b8; background: #f1f5f2; padding: 4px 6px; font-size: 9.5px; text-transform: uppercase; text-align: left; }
-        table.list td { border: 1px solid #b8b8b8; padding: 4px 6px; overflow-wrap: anywhere; }
-        .checks span { display: inline-block; margin-right: 14px; white-space: nowrap; }
-        .muted { color: #777; }
-        .legal { border: 1px solid #999; padding: 6px 10px; font-size: 8.5pt; line-height: 1.35; margin-bottom: 8px; }
-        .legal h3 { margin: 0 0 4px; font-size: 9pt; }
-        .legal ol { margin: 0; padding-left: 18px; columns: 2; column-gap: 24px; }
-        .legal li { break-inside: avoid; margin-bottom: 2px; }
-        .legal p { margin: 0; white-space: pre-line; }
-        .sig-row { display: flex; gap: 18px; margin-top: 14px; }
-        .sig-box { flex: 1; border: 1px solid #b8b8b8; height: 82px; padding: 4px 6px; font-size: 9px; position: relative; }
-        .sig-box .cap { position: absolute; bottom: 4px; left: 6px; right: 6px; border-top: 1px solid #999; padding-top: 2px; color: #555; }
-        .sig-box img { max-height: 44px; max-width: 100%; }
-        .sig-box .pics { display: flex; gap: 6px; align-items: flex-start; }
-        .sig-box .pics img { max-width: 32%; }
-        .pictures { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0; }
-        .pictures figure { margin: 0; border: 1px solid #b8b8b8; padding: 4px; text-align: center; font-size: 9px; color: #555; }
-        .pictures img { display: block; max-height: 110px; max-width: 160px; margin: 0 auto 2px; }
-        footer.meta { margin-top: 16px; border-top: 1px solid #ccc; padding-top: 6px; font-size: 9px; color: #666; display: flex; justify-content: space-between; }
-        @media print {
-            body { background: #fff; padding: 0; font-size: 9.5px; }
-            .sheet { max-width: none; padding: 0; }
-            .toolbar { display: none; }
-            h2.section { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-            table.list th, table.grid th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-            .avoid-break { break-inside: avoid; page-break-inside: avoid; }
-        }
-    </style>
+    @include('account-openings.partials.print-styles', ['request' => $request])
 </head>
 <body data-print-copy>
-<div class="toolbar">
+<div class="toolbar no-print">
     <a class="btn secondary" href="{{ route('account-openings.show', $request) }}">&larr; Back</a>
     <button type="button" class="btn" onclick="aofPrintCopy()">Print</button>
 </div>
 
-<div class="sheet">
-    <header class="form-head">
-        <div class="bank">The Bank of Azad Jammu &amp; Kashmir</div>
-        <div class="doc">Account Opening Form</div>
-        <div class="variant">
-            {{ $isEntity
-                ? 'Government, Partnership, Public/Private Limited Companies, NGOs/NPOs/Charities, Clubs, Societies and Associations'
-                : 'Individual / Joint & Sole Proprietor Account' }}
-            &nbsp;&middot;&nbsp; {{ $request->aof_version }} &middot; {{ $request->editionLabel() }} form
-        </div>
-    </header>
+<div class="sheet aof-sheet">
+    @include('account-openings.partials.print-header', ['request' => $request])
 
     {{-- #01 / #02 Particulars of Account + Bank Use Only --}}
     <h2 class="section">#01&ndash;#02 &middot; Particulars of Account &mdash; For Bank Use Only</h2>
-    <table class="grid avoid-break">
+    <table class="kv">
         <tr>
             <th>Title of Account</th><td>{!! $val($account?->title_of_account) !!}</td>
             <th>Branch Code</th><td>{!! $val($request->branch?->code) !!} &mdash; {!! $val($request->branch?->name) !!}</td>
@@ -107,15 +55,11 @@
                 @endforelse
             </td>
         </tr>
-        <tr>
-            <th>Request No.</th><td>{{ $request->request_number }}</td>
-            <th>Status</th><td>{{ \Illuminate\Support\Str::headline($request->status) }}</td>
-        </tr>
     </table>
 
     {{-- #04 / #05 Customer Category --}}
     <h2 class="section">#03&ndash;#05 &middot; Customer Information Form (CIF)</h2>
-    <table class="grid avoid-break">
+    <table class="kv">
         <tr>
             <th>Client / Relationship ID</th><td>{!! $val($customer?->cif_number) !!}</td>
             <th>CIF Date</th><td>{!! $val($customer?->cif_date?->format('d-m-Y')) !!}</td>
@@ -144,7 +88,7 @@
     {{-- #06 Customer Details For Individuals --}}
     @if ($individual)
         <h2 class="section">#06 &middot; Customer Details For Individuals</h2>
-        <table class="grid avoid-break">
+        <table class="kv">
             <tr>
                 <th>Name</th><td>{!! $val(trim(($individual->title ? $individual->title.' ' : '').$individual->full_name)) !!}</td>
                 <th>S/o, D/o, W/o</th><td>{!! $val($individual->parentageRelationship?->name) !!} {!! $val($individual->parent_or_spouse_name) !!}</td>
@@ -200,7 +144,7 @@
             ]);
         @endphp
         @if ($individualPictures)
-            <div class="pictures avoid-break">
+            <div class="pictures">
                 @foreach ($individualPictures as $caption => $picture)
                     <figure><img src="{{ $picture }}" alt="{{ $caption }}"><figcaption>{{ $caption }}</figcaption></figure>
                 @endforeach
@@ -211,7 +155,7 @@
     {{-- #06 Customer Details For Business --}}
     @if ($organization)
         <h2 class="section">#06 &middot; Customer Details For Business</h2>
-        <table class="grid avoid-break">
+        <table class="kv">
             <tr>
                 <th>Company / Business Name</th><td>{!! $val($organization->business_name) !!}</td>
                 <th>Nature of Business</th><td>{!! $val($organization->businessNature?->name) !!}</td>
@@ -254,7 +198,7 @@
     {{-- #07 Identification (the entity AOF has no such block of its own) --}}
     @if ($customer?->identifications->isNotEmpty() || $customer?->needsIndividualProfile())
     <h2 class="section">#07 &middot; Identification</h2>
-    <table class="list avoid-break">
+    <table class="list">
         <thead>
             <tr><th>Document</th><th>Number</th><th>Issued</th><th>Expiry</th><th>Place of Issuance</th><th>Attested</th><th>Verisys</th></tr>
         </thead>
@@ -278,7 +222,7 @@
 
     {{-- #08 / #09 Contact Details --}}
     <h2 class="section">#08&ndash;#09 &middot; Contact Details</h2>
-    <table class="list avoid-break">
+    <table class="list">
         <thead><tr><th>Address</th><th>House / Office</th><th>Street / Area</th><th>Tehsil / District</th><th>City</th><th>Country</th><th>Postal Code</th></tr></thead>
         <tbody>
             @foreach ([
@@ -303,7 +247,7 @@
             @endforeach
         </tbody>
     </table>
-    <table class="grid avoid-break">
+    <table class="kv">
         <tr>
             <th>Mobile No.</th><td>{!! $val(trim(($contact('mobile')?->country_code ?? '').' '.($contact('mobile')?->value ?? ''))) !!}</td>
             <th>Telephone Res. / Office</th>
@@ -322,7 +266,7 @@
     {{-- #10 Zakat Exemption (printed when the form holds zakat data) --}}
     @if ($customer && ($customer->is_zakat_exempt || $customer->zakatExemptionReason || $customer->cz50_submitted_on))
         <h2 class="section">#10 &middot; Zakat Exemption</h2>
-        <table class="grid avoid-break">
+        <table class="kv">
         <tr>
             <th>Zakat Exemption</th>
             <td colspan="3" class="checks">
@@ -337,7 +281,7 @@
     {{-- #12 / #13 / #14 FATCA, CRS, Tax Residency --}}
     <h2 class="section">#12&ndash;#14 &middot; FATCA / CRS &amp; Tax Residency</h2>
     @php $fatca = $customer?->fatcaDetail; @endphp
-    <table class="grid avoid-break">
+    <table class="kv">
         @unless ($isEntity)
             <tr>
                 <th>US Person?</th><td>{!! $tick($fatca?->q1_is_us_person) !!} Yes</td>
@@ -381,7 +325,7 @@
         @endunless
     </table>
 
-    <table class="list avoid-break">
+    <table class="list">
         <thead><tr><th>Country / Jurisdiction of Tax Residence</th><th>TIN / NTN</th><th>Reason (A/B/C)</th><th>Explanation (Reason B)</th></tr></thead>
         <tbody>
             @forelse ($customer?->taxResidencies ?? collect() as $residency)
@@ -398,7 +342,7 @@
     </table>
 
     @if ($customer?->controllingPersons->isNotEmpty())
-        <table class="list avoid-break">
+        <table class="list">
             <thead><tr><th>#</th><th>Controlling Person / Shareholder</th><th>Designation</th><th>Share / Voting %</th><th>Type</th></tr></thead>
             <tbody>
                 @foreach ($customer->controllingPersons as $person)
@@ -417,7 +361,7 @@
     {{-- #15 Politically Exposed Person (printed when the form holds PEP data) --}}
     @if ($customer && ($customer->is_pep || $customer->pep_form_attached))
         <h2 class="section">#15 &middot; Politically Exposed Person (PEP)</h2>
-        <table class="grid avoid-break">
+        <table class="kv">
         <tr>
             <th>Politically Exposed Person</th>
             <td colspan="3" class="checks">
@@ -431,7 +375,7 @@
     {{-- #16 to #25 Account --}}
     <h2 class="section">#16&ndash;#25 &middot; Type of Account, Operating Instructions &amp; Services</h2>
     @php $chequeBook = $account?->chequeBooks->first(); $debitCard = $account?->debitCards->first(); @endphp
-    <table class="grid avoid-break">
+    <table class="kv">
         <tr>
             <th>Product</th><td>{!! $val($account?->product?->name) !!}</td>
             <th>Currency</th><td>{!! $val($account?->currency?->code) !!} ({{ $account?->is_foreign_currency ? 'FCY' : 'Rupee' }})</td>
@@ -468,7 +412,7 @@
                 @if ($debitCard)
                     {{ $debitCard->cardType?->name }} &mdash; {{ $debitCard->name_on_card }}
                 @else
-                    &#9633; Not requested
+                    &#9744; Not requested
                 @endif
             </td>
         </tr>
@@ -476,7 +420,7 @@
 
     {{-- #26 Terms & Conditions --}}
     <h2 class="section">#26 &middot; Terms &amp; Conditions</h2>
-    <table class="grid avoid-break">
+    <table class="kv">
         <tr>
             <th>Customer Acceptance</th>
             <td colspan="3" class="checks">
@@ -499,7 +443,7 @@
 
     {{-- #27 Documentation --}}
     <h2 class="section">#27 &middot; Minimum Documentation to be Obtained</h2>
-    <table class="list avoid-break">
+    <table class="list">
         <thead><tr><th>Document</th><th>Status</th><th>Attested</th><th>Remarks</th></tr></thead>
         <tbody>
             @forelse ($request->documents as $document)
@@ -525,14 +469,14 @@
     @if ($documentPictures->isNotEmpty())
         <div class="pictures">
             @foreach ($documentPictures as $picture)
-                <figure class="avoid-break"><img src="{{ $picture['src'] }}" alt="{{ $picture['caption'] }}"><figcaption>{{ $picture['caption'] }}</figcaption></figure>
+                <figure><img src="{{ $picture['src'] }}" alt="{{ $picture['caption'] }}"><figcaption>{{ $picture['caption'] }}</figcaption></figure>
             @endforeach
         </div>
     @endif
 
     {{-- #28 Indemnity & Undertaking --}}
     <h2 class="section">#28 &middot; Indemnity &amp; Undertaking</h2>
-    <table class="grid avoid-break">
+    <table class="kv">
         <tr>
             <th>Customer Undertaking</th>
             <td colspan="3" class="checks">
@@ -550,7 +494,7 @@
     {{-- #29 Next of kin --}}
     @if ($customer?->nextOfKin->isNotEmpty())
         <h2 class="section">#29 &middot; Contact Persons (Next of Kin)</h2>
-        <table class="list avoid-break">
+        <table class="list">
             <thead><tr><th>Name</th><th>Relationship</th><th>ID Number</th><th>Address</th><th>City</th><th>Telephone</th><th>Email</th></tr></thead>
             <tbody>
                 @foreach ($customer->nextOfKin as $kin)
@@ -570,7 +514,7 @@
 
     {{-- #30 Applicants --}}
     <h2 class="section">#30 &middot; Applicants &amp; Specimen Signatures</h2>
-    <table class="list avoid-break">
+    <table class="list">
         <thead><tr><th>#</th><th>Client / Relationship ID</th><th>Name</th><th>Role</th><th>Designation</th><th>Signatory</th></tr></thead>
         <tbody>
             @forelse ($account?->holders ?? collect() as $holder)
@@ -588,7 +532,7 @@
         </tbody>
     </table>
 
-    <div class="sig-row avoid-break">
+    <div class="sig-row">
         @foreach (($account?->holders ?? collect())->take(3) as $holder)
             @php $specimen = $holder->specimenSignatures->firstWhere('is_active', true); @endphp
             <div class="sig-box">
@@ -611,7 +555,7 @@
     {{-- #31 to #33 CDD --}}
     @if ($dueDiligence)
         <h2 class="section">#31&ndash;#33 &middot; Customer Due Diligence &mdash; For Bank Use Only</h2>
-        <table class="grid avoid-break">
+        <table class="kv">
             <tr>
                 <th>Type of Customer</th>
                 <td>{!! $val($dueDiligence->customer_source ? \Illuminate\Support\Str::headline($dueDiligence->customer_source) : null) !!}
@@ -655,7 +599,7 @@
         </table>
 
         @if ($account?->ultimateBeneficialOwners->isNotEmpty())
-            <table class="list avoid-break">
+            <table class="list">
                 <thead><tr><th>Ultimate Beneficial Owner</th><th>Relationship with Customer</th><th>ID Document</th><th>ID Number</th></tr></thead>
                 <tbody>
                     @foreach ($account->ultimateBeneficialOwners as $ubo)
@@ -673,7 +617,7 @@
 
     {{-- #34 Recommendation --}}
     <h2 class="section">#34 &middot; Recommendation</h2>
-    <table class="grid avoid-break">
+    <table class="kv">
         <tr>
             <th>Sales Staff / RM (1)</th><td>{!! $val($request->sales_staff_name_1) !!} {{ $request->sales_staff_employee_no_1 ? '('.$request->sales_staff_employee_no_1.')' : '' }}</td>
             <th>Sales Staff / RM (2)</th><td>{!! $val($request->sales_staff_name_2) !!} {{ $request->sales_staff_employee_no_2 ? '('.$request->sales_staff_employee_no_2.')' : '' }}</td>
@@ -684,7 +628,7 @@
         </tr>
     </table>
 
-    <div class="sig-row avoid-break">
+    <div class="sig-row">
         <div class="sig-box"><div class="cap">Signature of Sales Staff / Relationship Manager</div></div>
         <div class="sig-box"><div class="cap">Authorized by (Signature &amp; Stamp)</div></div>
         <div class="sig-box"><div class="cap">{{ $isEntity ? 'Branch Manager' : 'Branch Supervisor' }} / Data Entry Checker</div></div>
