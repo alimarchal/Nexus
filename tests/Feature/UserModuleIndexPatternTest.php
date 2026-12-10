@@ -35,7 +35,6 @@ test('user module users index uses shared page pattern', function () {
     $response->assertViewIs('users.index');
     $response->assertSeeText('Users');
     // Same list pattern as the Account Opening list: KPI cards, status tabs, one search box, chips, dense table.
-    $response->assertSee('class="ak-kpis"', false);
     $response->assertSee('class="ak-tabs"', false);
     $response->assertSee('name="filter[search]"', false);
     $response->assertSee('id="f_role"', false);
@@ -43,9 +42,10 @@ test('user module users index uses shared page pattern', function () {
     $response->assertSee('class="ak-dt"', false);
     $response->assertSee('Rows per page');
     $response->assertSee('Delete Candidate');
-    // Delete uses the in-page confirmation (no browser confirm()).
-    $response->assertSee('Delete user', false);
-    $response->assertSee('This cannot be undone.', false);
+    // Users are suspended, never deleted, through the in-page confirmation (no browser confirm()).
+    $response->assertSee('Suspend Delete Candidate', false);
+    $response->assertSee('Their records and history are retained', false);
+    $response->assertDontSee('Delete user', false);
     $response->assertDontSee('onsubmit="return confirm', false);
 });
 
@@ -62,7 +62,7 @@ test('user module roles index uses shared page pattern and filters', function ()
     $response->assertSeeText('branch-manager');
     $response->assertDontSeeText('super-admin');
     // Same list pattern as the Users list: KPI cards, one search box, chips and a dense table.
-    $response->assertSee('class="ak-kpis"', false);
+    $response->assertDontSee('class="ak-kpis"', false);
     $response->assertSee('name="filter[search]"', false);
     $response->assertSee('class="ak-dt"', false);
 });
@@ -71,7 +71,7 @@ test('user module permissions index uses shared page pattern and filters', funct
     Permission::create(['name' => 'approve reports']);
 
     $response = $this->actingAs($this->user)
-        ->get(route('permissions.index', ['filter' => ['name' => 'approve']]));
+        ->get(route('permissions.index', ['filter' => ['name' => 'approve'], 'per_page' => 'all']));
 
     $response->assertSuccessful();
     $response->assertViewIs('permissions.index');
@@ -80,7 +80,7 @@ test('user module permissions index uses shared page pattern and filters', funct
     $response->assertSeeText('approve reports');
     $response->assertDontSeeText('view users');
     // Same list pattern as the Users and Roles lists.
-    $response->assertSee('class="ak-kpis"', false);
+    $response->assertDontSee('class="ak-kpis"', false);
     $response->assertSee('name="filter[search]"', false);
     $response->assertSee('class="ak-dt"', false);
 });
@@ -108,9 +108,9 @@ test('user module managers index uses shared page pattern and functional filters
     $response->assertSeeText('Division Managers');
     $response->assertSeeText('Operations Lead');
     $response->assertDontSeeText('Finance Lead');
-    $response->assertSee('id="filters"', false);
-    $response->assertSee('class="select2 border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm block mt-1 w-full"', false);
-    $response->assertSee('open-delete-manager-modal', false);
-    $response->assertSee('Delete Manager', false);
+    $response->assertSee('id="list-filters"', false);
+    $response->assertSee('class="ak-dt"', false);
+    $response->assertSee('Remove filter Division', false);
+    $response->assertSee('Remove this manager?', false);
     $response->assertDontSee('onsubmit="return confirm', false);
 });

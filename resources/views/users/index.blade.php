@@ -1,20 +1,12 @@
 {{--
-    Settings -> Users list (/settings/users). Same layout as the AKSIC list:
-    KPI cards that double as filters, Active / Suspended tabs, one search box,
-    removable filter chips, sortable dense table with comfortable / compact
-    density, bulk actions on selected rows, and a pager with rows-per-page.
-    Routes and query parameters are unchanged (filter[...], sort, per_page).
-    Styles are plain CSS (settings.partials.ui-style) -- no Tailwind rebuild needed.
---}}
-{{--
-    Settings > User module > Users (/settings/user-module/users). Same layout as the Account Opening and
-    AKSIC lists: KPI cards that double as filters, Active / Suspended tabs, one search box, removable filter
-    chips, a sortable dense table (comfortable / compact), bulk actions on selected rows and a pager with
-    rows-per-page. Query parameters stay filter[...], sort, per_page.
+    Settings > User module > Users (/settings/user-module/users). Same layout as the Suppliers list:
+    Active / Suspended tabs (no KPI cards), compact rows by default, one search box, removable filter chips, a sortable
+    dense table (comfortable / compact), bulk activate / suspend on the ticked rows or on every matching user
+    ("Select all"), and a pager with rows-per-page. Users are never deleted: the power icon suspends a user
+    (they can no longer sign in) and activates them again. Query parameters stay filter[...], sort, per_page.
 --}}
 @php
     $authUser = auth()->user();
-    $isSuperAdmin = $authUser->is_super_admin === 'Yes' || $authUser->hasRole('super-admin');
     $filters = array_filter((array) request('filter', []), fn ($v) => $v !== null && $v !== '');
     $sort = (string) request('sort', '-created_at');
     $tab = $filters['is_active'] ?? '';
@@ -29,21 +21,35 @@
 
         return $withFilters($f);
     };
-    $onlyUrl = fn (array $f) => $withFilters($f);
     $sortUrl = fn (string $field) => request()->fullUrlWithQuery(['sort' => $sort === $field ? '-'.$field : $field, 'page' => null]);
     $ariaSort = fn (string $field) => $sort === $field ? 'ascending' : ($sort === '-'.$field ? 'descending' : 'none');
     $sortMark = fn (string $field) => $sort === $field ? "\u{25B2}" : ($sort === '-'.$field ? "\u{25BC}" : '');
 
     $branchNames = $branches->mapWithKeys(fn ($b) => [$b->id => trim(($b->code ? $b->code.' - ' : '').$b->name)]);
+    $regionNames = $regions->pluck('name', 'id');
+    $divisionNames = $divisions->pluck('name', 'id');
+    $headOfficeNames = $headOffices->pluck('name', 'id');
+    $designationNames = $designations->pluck('name', 'id');
+    $officeTypes = ['branch' => 'Branch', 'region' => 'Region', 'division' => 'Division', 'head_office' => 'Head Office', 'president' => 'President Office', 'none' => 'No office'];
     $chipLabels = [
-        'search' => 'Search', 'role' => 'Role', 'branch_id' => 'Branch', 'is_super_admin' => 'Super admin',
-        'access' => 'Access', 'name' => 'Name', 'email' => 'Email',
+        'search' => 'Search', 'role' => 'Role', 'branch_id' => 'Branch', 'region_id' => 'Region', 'division_id' => 'Division',
+        'head_office_id' => 'Head office', 'designation_id' => 'Designation', 'office' => 'Office type', 'permission' => 'Has permission',
+        'is_super_admin' => 'Super admin', 'access' => 'Access', 'two_factor' => 'Two-factor', 'created_from' => 'Added from',
+        'created_to' => 'Added to', 'name' => 'Name', 'email' => 'Email',
     ];
     $chipValue = fn (string $key, $value) => match ($key) {
         'branch_id' => $branchNames[$value] ?? $value,
+        'region_id' => $regionNames[$value] ?? $value,
+        'division_id' => $divisionNames[$value] ?? $value,
+        'head_office_id' => $headOfficeNames[$value] ?? $value,
+        'designation_id' => $designationNames[$value] ?? $value,
+        'office' => $officeTypes[$value] ?? $value,
         'access' => $value === 'none' ? 'No role or permission' : $value,
+        'two_factor' => $value === 'Yes' ? 'On' : 'Off',
+        'created_from', 'created_to' => rescue(fn () => \Illuminate\Support\Carbon::parse($value)->format('d M Y'), $value, false),
         default => $value,
     };
+    $select = fn (string $key) => (string) ($filters[$key] ?? '');
     $sortNames = ['name' => 'Name', 'email' => 'Email', 'created_at' => 'Date added'];
     $sortField = ltrim($sort, '-');
     $canBulk = $authUser->can('edit users');
@@ -75,9 +81,10 @@
     </x-slot>
 
     @include('settings.partials.ui-style')
+    @include('settings.partials.apple-ui')
     <style>@page { size: A4 landscape; margin: 10mm; }</style>
 
-    <div class="ak-page" x-data="userList()">
+    <div class="ak-page apple-ui" x-data="userList()">
         <div class="ak-print-head">
             <div class="ak-print-bank">The Bank of Azad Jammu &amp; Kashmir</div>
             <div class="ak-print-title">Users</div>
@@ -92,48 +99,13 @@
             <div class="ak-alert ak-alert-error" role="alert">{{ $errors->first() }}</div>
         @endif
 
-        {{-- KPI cards (also filters) --}}
-        <section class="ak-kpis" aria-label="User summary">
-            <a href="{{ $tabUrl('') }}" class="ak-kpi{{ $tab === '' && ! isset($filters['is_super_admin']) && ! isset($filters['access']) ? ' is-active' : '' }}">
-                <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.13a9.38 9.38 0 0 0 2.63.37 9.34 9.34 0 0 0 4.12-.95 4.13 4.13 0 0 0-7.53-2.49M15 19.13v-.01a6.37 6.37 0 0 0-.97-3.4M15 19.13v.1A12.32 12.32 0 0 1 8.62 21a12.32 12.32 0 0 1-6.37-1.77v-.11a6.38 6.38 0 0 1 11.96-3.4M12 6.38a3.38 3.38 0 1 1-6.75 0 3.38 3.38 0 0 1 6.75 0Zm8.25 2.25a2.63 2.63 0 1 1-5.25 0 2.63 2.63 0 0 1 5.25 0Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Users</span>
-                    <span class="ak-kpi-value">{{ number_format($stats['total']) }}</span>
-                    <span class="ak-kpi-hint">{{ $chips ? 'matching the filters' : 'all accounts' }}</span>
-                </span>
-            </a>
-            <a href="{{ $tabUrl('Yes') }}" class="ak-kpi{{ $tab === 'Yes' ? ' is-active' : '' }}">
-                <span class="ak-kpi-icon ak-tone-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Active</span>
-                    <span class="ak-kpi-value">{{ number_format($stats['active']) }}</span>
-                    <span class="ak-kpi-hint">{{ number_format($stats['inactive']) }} suspended</span>
-                </span>
-            </a>
-            <a href="{{ $onlyUrl(['is_super_admin' => 'Yes']) }}" class="ak-kpi{{ ($filters['is_super_admin'] ?? '') === 'Yes' ? ' is-active' : '' }}">
-                <span class="ak-kpi-icon ak-tone-slate" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.04A11.96 11.96 0 0 1 3.6 6 12 12 0 0 0 3 9.75c0 5.6 3.82 10.3 9 11.62 5.18-1.33 9-6.03 9-11.62 0-1.31-.21-2.57-.6-3.75h-.15c-3.2 0-6.1-1.25-8.25-3.29Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Super admins</span>
-                    <span class="ak-kpi-value">{{ number_format($stats['super_admins']) }}</span>
-                    <span class="ak-kpi-hint">skip every permission check</span>
-                </span>
-            </a>
-            <a href="{{ $onlyUrl(['access' => 'none', 'is_active' => 'Yes']) }}" class="ak-kpi{{ $stats['no_access'] ? ' ak-kpi-action' : '' }}{{ ($filters['access'] ?? '') === 'none' ? ' is-active' : '' }}">
-                <span class="ak-kpi-icon ak-tone-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.01" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">No access yet</span>
-                    <span class="ak-kpi-value">{{ number_format($stats['no_access']) }}</span>
-                    <span class="ak-kpi-hint">{{ $stats['no_access'] ? 'Active, but no role or permission →' : 'Everyone has access set' }}</span>
-                </span>
-            </a>
-        </section>
 
         <form method="GET" action="{{ route('users.index') }}" id="list-filters" data-filter-panel class="nexus-filter-surface print:hidden" @if (! $chips) hidden @endif
             x-data="{ busy: false }" @submit="busy = true" @pageshow.window="busy = false">
             @if ($tab !== '') <input type="hidden" name="filter[is_active]" value="{{ $tab }}"> @endif
             @if (request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
 
-            <div class="ak-filter-row">
+            <div class="ak-filter-row ak-filter-row-users">
                 <div class="ak-field">
                     <label for="f_search">Search</label>
                     <div class="ak-search">
@@ -149,39 +121,8 @@
                     <select id="f_role" name="filter[role]">
                         <option value="">All roles</option>
                         @foreach ($roles as $role)
-                            <option value="{{ $role->name }}" @selected(($filters['role'] ?? '') === $role->name)>{{ \Illuminate\Support\Str::headline($role->name) }}</option>
+                            <option value="{{ $role->name }}" @selected($select('role') === $role->name)>{{ \Illuminate\Support\Str::headline($role->name) }}</option>
                         @endforeach
-                    </select>
-                </div>
-                <div class="ak-field">
-                    <label for="f_per_page">Rows per page</label>
-                    <select id="f_per_page" name="per_page" onchange="this.form.requestSubmit()">
-                        @foreach (\App\Http\Controllers\UserController::PER_PAGE as $n)
-                            <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="ak-filter-buttons">
-                    <button type="submit" class="nexus-toolbar-action nexus-toolbar-primary" :disabled="busy">
-                        <span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Searching…</span>
-                    </button>
-                </div>
-            </div>
-
-            <div id="ak-advanced" class="ak-filter-advanced">
-                <div class="ak-field">
-                    <label for="f_super">Super admin</label>
-                    <select id="f_super" name="filter[is_super_admin]">
-                        <option value="">Any</option>
-                        <option value="Yes" @selected(($filters['is_super_admin'] ?? '') === 'Yes')>Yes</option>
-                        <option value="No" @selected(($filters['is_super_admin'] ?? '') === 'No')>No</option>
-                    </select>
-                </div>
-                <div class="ak-field">
-                    <label for="f_access">Access</label>
-                    <select id="f_access" name="filter[access]">
-                        <option value="">Any</option>
-                        <option value="none" @selected(($filters['access'] ?? '') === 'none')>No role or permission</option>
                     </select>
                 </div>
                 <div class="ak-field">
@@ -189,9 +130,104 @@
                     <select id="f_branch" name="filter[branch_id]">
                         <option value="">All branches</option>
                         @foreach ($branches as $branch)
-                            <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branchNames[$branch->id] }}</option>
+                            <option value="{{ $branch->id }}" @selected($select('branch_id') === (string) $branch->id)>{{ $branchNames[$branch->id] }}</option>
                         @endforeach
                     </select>
+                </div>
+                @include('settings.partials.per-page-field')
+                <div class="ak-filter-buttons">
+                    <a href="{{ route('users.index', $tab !== '' ? ['filter' => ['is_active' => $tab]] : []) }}" class="ak-btn ak-btn-ghost" title="Remove every filter">&times; Clear</a>
+                    <button type="submit" class="nexus-toolbar-action nexus-toolbar-primary" :disabled="busy">
+                        <span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Searching…</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="ak-advanced" class="ak-filter-advanced ak-filter-advanced-users">
+                <div class="ak-field">
+                    <label for="f_office">Office type</label>
+                    <select id="f_office" name="filter[office]">
+                        <option value="">Any</option>
+                        @foreach ($officeTypes as $value => $label)
+                            <option value="{{ $value }}" @selected($select('office') === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_region">Region</label>
+                    <select id="f_region" name="filter[region_id]">
+                        <option value="">All regions</option>
+                        @foreach ($regionNames as $id => $name)
+                            <option value="{{ $id }}" @selected($select('region_id') === (string) $id)>{{ $name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_division">Division</label>
+                    <select id="f_division" name="filter[division_id]">
+                        <option value="">All divisions</option>
+                        @foreach ($divisionNames as $id => $name)
+                            <option value="{{ $id }}" @selected($select('division_id') === (string) $id)>{{ $name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_head_office">Head office</label>
+                    <select id="f_head_office" name="filter[head_office_id]">
+                        <option value="">All head offices</option>
+                        @foreach ($headOfficeNames as $id => $name)
+                            <option value="{{ $id }}" @selected($select('head_office_id') === (string) $id)>{{ $name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_designation">Designation</label>
+                    <select id="f_designation" name="filter[designation_id]">
+                        <option value="">All designations</option>
+                        @foreach ($designationNames as $id => $name)
+                            <option value="{{ $id }}" @selected($select('designation_id') === (string) $id)>{{ $name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_permission">Has permission</label>
+                    <select id="f_permission" name="filter[permission]">
+                        <option value="">Any permission</option>
+                        @foreach ($permissionNames as $permissionName)
+                            <option value="{{ $permissionName }}" @selected($select('permission') === $permissionName)>{{ $permissionName }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_super">Super admin</label>
+                    <select id="f_super" name="filter[is_super_admin]">
+                        <option value="">Any</option>
+                        <option value="Yes" @selected($select('is_super_admin') === 'Yes')>Yes</option>
+                        <option value="No" @selected($select('is_super_admin') === 'No')>No</option>
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_access">Access</label>
+                    <select id="f_access" name="filter[access]">
+                        <option value="">Any</option>
+                        <option value="none" @selected($select('access') === 'none')>No role or permission</option>
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_two_factor">Two-factor sign-in</label>
+                    <select id="f_two_factor" name="filter[two_factor]">
+                        <option value="">Any</option>
+                        <option value="Yes" @selected($select('two_factor') === 'Yes')>On</option>
+                        <option value="No" @selected($select('two_factor') === 'No')>Off</option>
+                    </select>
+                </div>
+                <div class="ak-field">
+                    <label for="f_created_from">Added from</label>
+                    <input id="f_created_from" type="date" name="filter[created_from]" value="{{ $select('created_from') }}">
+                </div>
+                <div class="ak-field">
+                    <label for="f_created_to">Added to</label>
+                    <input id="f_created_to" type="date" name="filter[created_to]" value="{{ $select('created_to') }}">
                 </div>
             </div>
         </form>
@@ -222,15 +258,26 @@
             @if ($users->count() > 0)
                 {{-- Bulk actions: checkboxes point at this form with form="bulk-form" (no nested forms). --}}
                 @if ($canBulk)
-                    <form id="bulk-form" method="POST" action="{{ route('users.bulk-update') }}" class="ak-bulk" x-show="selected.length" x-cloak @submit.prevent="askBulk($el)">
+                    <form id="bulk-form" method="POST" action="{{ route('users.bulk-update') }}" class="ak-bulk" x-show="selected.length || allMatching" x-cloak @submit.prevent="askBulk($el)">
                         @csrf
-                        <b x-text="selected.length + ' selected'"></b>
+                        <input type="hidden" name="all_matching" :value="allMatching ? 1 : 0">
+                        @foreach ($filters as $key => $value)
+                            <input type="hidden" name="filter[{{ $key }}]" value="{{ $value }}">
+                        @endforeach
+                        <b x-text="selectedCount() + ' selected'"></b>
+                        <span x-show="allSelected() && !allMatching && totalMatching > pageIds.length" x-cloak>
+                            All <span x-text="pageIds.length"></span> on this page.
+                            <button type="button" class="ak-link-btn" @click="allMatching = true">Select all {{ number_format($users->total()) }} matching users</button>
+                        </span>
+                        <span x-show="allMatching" x-cloak>
+                            Every user matching the filters is selected (your own account is excluded).
+                            <button type="button" class="ak-link-btn" @click="clearSelection()">Undo</button>
+                        </span>
                         <label for="bulk_action" class="sr-only">Bulk action</label>
                         <select id="bulk_action" name="action" x-model="bulkAction" required>
                             <option value="">Choose action…</option>
                             <option value="activate">Activate</option>
-                            <option value="deactivate">Suspend</option>
-                            @if ($isSuperAdmin)<option value="delete">Delete</option>@endif
+                            <option value="deactivate">Suspend (cannot sign in)</option>
                         </select>
                         <button type="submit" class="ak-btn ak-btn-primary ak-btn-sm" :disabled="!bulkAction">Apply</button>
                         <button type="button" class="ak-btn ak-btn-ghost ak-btn-sm" @click="clearSelection()">Clear selection</button>
@@ -238,7 +285,7 @@
                 @endif
 
                 <div class="ak-table-wrap" x-data="{
-                        compact: (() => { try { return localStorage.getItem('users-density') === 'compact'; } catch (e) { return false; } })(),
+                        compact: (() => { try { return localStorage.getItem('users-density') !== 'comfortable'; } catch (e) { return true; } })(),
                         setDensity(v) { this.compact = v; try { localStorage.setItem('users-density', v ? 'compact' : 'comfortable'); } catch (e) {} }
                     }">
                     <div class="ak-dt-toolbar">
@@ -258,7 +305,7 @@
                                 <tr>
                                     <th scope="col" class="ak-c ak-sticky-1">
                                         @if ($canBulk)
-                                            <input type="checkbox" aria-label="Select all users on this page" :checked="allSelected()" @change="toggleAll($event.target.checked)">
+                                            <input type="checkbox" aria-label="Select all users on this page" :checked="allSelected() || allMatching" @change="toggleAll($event.target.checked)">
                                         @else
                                             #
                                         @endif
@@ -285,7 +332,7 @@
                                     <tr>
                                         <td class="ak-c ak-sticky-1" data-label="">
                                             @if ($canBulk && ! $isSelf)
-                                                <input type="checkbox" name="ids[]" value="{{ $user->id }}" form="bulk-form" x-model="selected" aria-label="Select {{ $user->name }}">
+                                                <input type="checkbox" name="ids[]" value="{{ $user->id }}" form="bulk-form" x-model="selected" @change="allMatching = false" aria-label="Select {{ $user->name }}">
                                             @elseif ($isSelf)
                                                 <span class="ak-muted" title="Your own account">You</span>
                                             @else
@@ -370,13 +417,18 @@
                                                 </span>
                                                 <span class="ak-slot">
                                                     @if (! $isSelf)
-                                                        @can('delete users')
-                                                            <form method="POST" action="{{ route('users.destroy', $user) }}" @submit.prevent="askDelete($el, @js($user->name))">
+                                                        @can('edit users')
+                                                            <form method="POST" action="{{ route('users.toggle-active', $user) }}" @submit.prevent="askToggle($el, @js($user->name), {{ $user->is_active === 'Yes' ? 'true' : 'false' }})">
                                                                 @csrf
-                                                                @method('DELETE')
-                                                                <button type="submit" class="ak-icon ak-icon-danger" title="Delete user" aria-label="Delete {{ $user->name }}">
-                                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.35 9m-4.78 0L9.26 9m9.97-3.21c.34.05.68.11 1.02.17m-1.02-.17L18.16 19.67A2.25 2.25 0 0 1 15.92 21.75H8.08a2.25 2.25 0 0 1-2.24-2.08L4.77 5.79m14.46 0a48.1 48.1 0 0 0-3.48-.4m-12 .57c.34-.06.68-.12 1.02-.17m0 0a48.1 48.1 0 0 1 3.48-.4m7.5 0v-.92c0-1.18-.91-2.16-2.09-2.2a51.96 51.96 0 0 0-3.32 0c-1.18.04-2.09 1.02-2.09 2.2v.92m7.5 0a48.67 48.67 0 0 0-7.5 0" /></svg>
-                                                                </button>
+                                                                @if ($user->is_active === 'Yes')
+                                                                    <button type="submit" class="ak-icon ak-icon-danger" title="Suspend user" aria-label="Suspend {{ $user->name }}">
+                                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M18.36 6.64A9 9 0 1 1 5.64 6.64M12 3v9" /></svg>
+                                                                    </button>
+                                                                @else
+                                                                    <button type="submit" class="ak-icon" style="color:#15803d" title="Activate user" aria-label="Activate {{ $user->name }}">
+                                                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
+                                                                    </button>
+                                                                @endif
                                                             </form>
                                                         @endcan
                                                     @endif
@@ -393,21 +445,6 @@
                 <div class="ak-pager">
                     <p>Showing <b>{{ number_format($users->firstItem()) }}–{{ number_format($users->lastItem()) }}</b> of <b>{{ number_format($users->total()) }}</b> users</p>
                     <div class="ak-pager-right">
-                        <form method="GET" action="{{ route('users.index') }}" class="ak-perpage">
-                            @foreach (request()->except(['per_page', 'page']) as $key => $value)
-                                @if (is_array($value))
-                                    @foreach ($value as $k => $v) <input type="hidden" name="{{ $key }}[{{ $k }}]" value="{{ $v }}"> @endforeach
-                                @else
-                                    <input type="hidden" name="{{ $key }}" value="{{ $value }}">
-                                @endif
-                            @endforeach
-                            <label for="per_page">Rows per page</label>
-                            <select id="per_page" name="per_page" onchange="this.form.submit()">
-                                @foreach (\App\Http\Controllers\UserController::PER_PAGE as $n)
-                                    <option value="{{ $n }}" @selected($perPage === $n)>{{ $n }}</option>
-                                @endforeach
-                            </select>
-                        </form>
                         <div>{{ $users->onEachSide(1)->links() }}</div>
                     </div>
                 </div>
@@ -454,25 +491,35 @@
                 return {
                     selected: [],
                     pageIds: {{ \Illuminate\Support\Js::from($pageIds) }},
+                    totalMatching: {{ (int) $users->total() }},
+                    allMatching: false,
                     bulkAction: '',
                     confirm: { open: false, title: '', message: '', button: '', danger: false, busy: false, form: null },
                     allSelected() { return this.pageIds.length > 0 && this.pageIds.every((id) => this.selected.includes(id)); },
-                    toggleAll(on) { this.selected = on ? [...this.pageIds] : []; },
-                    clearSelection() { this.selected = []; this.bulkAction = ''; },
+                    toggleAll(on) { this.selected = on ? [...this.pageIds] : []; this.allMatching = false; },
+                    selectedCount() { return this.allMatching ? this.totalMatching.toLocaleString() + ' (all matching)' : this.selected.length; },
+                    clearSelection() { this.selected = []; this.allMatching = false; this.bulkAction = ''; },
                     ask(form, title, message, button, danger) {
                         this.confirm = { open: true, title, message, button, danger, busy: false, form };
                     },
-                    askDelete(form, name) {
-                        this.ask(form, 'Delete ' + name + '?', 'The user will no longer be able to sign in. This cannot be undone.', 'Delete user', true);
+                    askToggle(form, name, isActive) {
+                        this.ask(form,
+                            (isActive ? 'Suspend ' : 'Activate ') + name + '?',
+                            isActive
+                                ? 'This user will no longer be able to sign in. Their records and history are retained, and the account can be reactivated at any time.'
+                                : 'This user will be able to sign in again with their current roles and permissions.',
+                            isActive ? 'Suspend user' : 'Activate user',
+                            isActive);
                     },
                     askBulk(form) {
-                        if (!this.bulkAction || !this.selected.length) return;
-                        const words = { activate: 'Activate', deactivate: 'Suspend', delete: 'Delete' };
-                        const count = this.selected.length + (this.selected.length === 1 ? ' user' : ' users');
-                        const message = this.bulkAction === 'delete'
-                            ? 'Selected users will be deleted (the last super admin is always kept). This cannot be undone.'
-                            : (this.bulkAction === 'deactivate' ? 'Suspended users cannot sign in until activated again.' : 'Selected users will be able to sign in.');
-                        this.ask(form, words[this.bulkAction] + ' ' + count + '?', message, words[this.bulkAction] + ' ' + count, this.bulkAction === 'delete');
+                        if (!this.bulkAction || (!this.selected.length && !this.allMatching)) return;
+                        const word = this.bulkAction === 'activate' ? 'Activate' : 'Suspend';
+                        const n = this.allMatching ? this.totalMatching : this.selected.length;
+                        const count = n.toLocaleString() + (n === 1 ? ' user' : ' users');
+                        const message = this.bulkAction === 'deactivate'
+                            ? 'The selected users will no longer be able to sign in. Their records are retained. Your own account is always excluded.'
+                            : 'The selected users will be able to sign in again.';
+                        this.ask(form, word + ' ' + count + '?', message, word + ' ' + count, this.bulkAction === 'deactivate');
                     },
                     runConfirm() {
                         if (this.confirm.busy || !this.confirm.form) return;

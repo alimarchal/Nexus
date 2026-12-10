@@ -1,4 +1,7 @@
-<x-settings-form-page :title="'Edit Manager: '.($manager->title ?: optional($manager->division)->name)" subtitle="Settings → User Module → Managers" :back="route('managers.index')"
-    :action="route('managers.update', $manager)" method="PUT" cardTitle="Division manager" confirmTitle="Save changes to this manager?">
+<x-apple-form-page :title="'Edit Manager: '.($manager->division->name ?? 'Division')"
+    :crumbs="['User module' => route('user.module'), 'Division managers' => route('managers.index'), 'Edit' => null]"
+    :subtitle="'Currently '.($manager->managerUser->name ?? 'not assigned').'.'"
+    :back="route('managers.index')" backLabel="Back to Managers" :action="route('managers.update', $manager)" method="PUT"
+    cardTitle="Division manager" confirmTitle="Save this assignment?" confirmButton="Save changes">
     @include('managers._fields')
-</x-settings-form-page>
+</x-apple-form-page>

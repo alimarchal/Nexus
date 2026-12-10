@@ -15,17 +15,15 @@ beforeEach(function () {
     $this->admin->assignRole($this->superRole);
 });
 
-test('the roles list counts roles, permissions, users with roles and unused roles', function () {
-    $rolesFromMigrations = Role::query()->where('name', '!=', 'super-admin')->count();
+test('the roles list shows the roles without summary cards', function () {
     $used = Role::create(['name' => 'branch-checker']);
     $used->givePermissionTo('view file management systems');
-    Role::create(['name' => 'spare-role']);
     User::factory()->create()->assignRole($used);
 
-    $response = $this->actingAs($this->admin)->get(route('roles.index'))->assertSuccessful();
-
-    expect($response->viewData('stats'))->toBe(['roles' => 3 + $rolesFromMigrations, 'permissions' => Permission::count(), 'users_with_roles' => 2, 'unused' => 1 + $rolesFromMigrations]);
-    $response->assertSee('Unused roles')->assertSee('Branch Checker');
+    $this->actingAs($this->admin)->get(route('roles.index'))
+        ->assertSuccessful()
+        ->assertSee('Branch Checker')
+        ->assertDontSee('class="ak-kpis"', false);
 });
 
 test('the unused roles card filters to roles nobody has', function () {
@@ -56,11 +54,11 @@ test('roles can be sorted by user count and rows per page falls back to 25', fun
     $response = $this->actingAs($this->admin)->get(route('roles.index', ['sort' => '-users_count']))->assertSuccessful();
     expect($response->viewData('roles')->first()->name)->toBe('busy-role');
 
-    expect($this->actingAs($this->admin)->get(route('roles.index', ['per_page' => 7]))->viewData('perPage'))->toBe(25)
+    expect($this->actingAs($this->admin)->get(route('roles.index', ['per_page' => 7]))->viewData('perPage'))->toBe('10')
         ->and($this->actingAs($this->admin)->get(route('roles.index', ['sort' => 'evil; drop table']))->viewData('sort'))->toBe('name');
 });
 
-test('row actions follow the permissions and super admin cannot be deleted from the list', function () {
+test('row actions follow the permissions and super admin cannot be deactivated from the list', function () {
     $role = Role::create(['name' => 'branch-checker']);
     $viewer = User::factory()->create();
     $viewer->givePermissionTo('view roles');
@@ -68,12 +66,13 @@ test('row actions follow the permissions and super admin cannot be deleted from 
     $this->actingAs($viewer)->get(route('roles.index'))
         ->assertSee(route('roles.show', $role), false)
         ->assertDontSee(route('roles.edit', $role), false)
-        ->assertDontSee('Delete branch-checker');
+        ->assertDontSee('Deactivate branch-checker');
 
-    $response = $this->actingAs($this->admin)->get(route('roles.index'))
+    $this->actingAs($this->admin)->get(route('roles.index'))
         ->assertSee(route('roles.edit', $role), false)
-        ->assertSee('Delete branch-checker')
-        ->assertDontSee('Delete super-admin');
+        ->assertSee('Deactivate branch-checker')
+        ->assertDontSee('Deactivate super-admin')
+        ->assertDontSee('Delete branch-checker');
 });
 
 test('the role page shows what the role grants by module and who has it', function () {
@@ -106,11 +105,47 @@ test('a role with no permissions says so', function () {
     $this->actingAs($this->admin)->get(route('roles.show', $role))->assertSee('This role has no permissions yet.');
 });
 
-test('deleting a role in use is refused from the list action too', function () {
+test('a role in use cannot be deactivated', function () {
     $role = Role::create(['name' => 'branch-checker']);
     User::factory()->create()->assignRole($role);
 
-    $this->actingAs($this->admin)->delete(route('roles.destroy', $role))->assertSessionHas('error');
+    $this->actingAs($this->admin)->post(route('roles.toggle-active', $role))
+        ->assertSessionHas('error', 'The role “branch-checker” is assigned to 1 user(s). Remove it from them before deactivating it.');
 
-    expect(Role::where('name', 'branch-checker')->exists())->toBeTrue();
+    expect((bool) $role->fresh()->is_active)->toBeTrue();
+});
+
+test('the super-admin role cannot be deactivated', function () {
+    $this->actingAs($this->admin)->post(route('roles.toggle-active', Role::findByName('super-admin', 'web')))->assertSessionHas('error');
+
+    expect((bool) Role::findByName('super-admin', 'web')->is_active)->toBeTrue();
+});
+
+test('an unused role is deactivated, hidden from the user form, refused on assignment and activated again', function () {
+    $role = Role::create(['name' => 'spare-role']);
+    Permission::firstOrCreate(['name' => 'create users']);
+    Permission::firstOrCreate(['name' => 'edit users']);
+    Permission::firstOrCreate(['name' => 'assign permissions']);
+    $this->admin->givePermissionTo(['create users', 'edit users', 'assign permissions']);
+
+    $this->actingAs($this->admin)->post(route('roles.toggle-active', $role))->assertSessionHas('success');
+    expect((bool) $role->fresh()->is_active)->toBeFalse();
+
+    $this->actingAs($this->admin)->get(route('users.create'))->assertSuccessful()->assertDontSee('Spare Role');
+
+    $target = User::factory()->create();
+    $this->actingAs($this->admin)->put(route('users.update', $target), [
+        'name' => $target->name, 'email' => $target->email, 'is_super_admin' => 'No', 'is_active' => 'Yes', 'roles' => [$role->id],
+    ])->assertSessionHasErrors('roles.0');
+
+    $this->actingAs($this->admin)->post(route('roles.toggle-active', $role))->assertSessionHas('success');
+    expect((bool) $role->fresh()->is_active)->toBeTrue();
+});
+
+test('roles cannot be deleted', function () {
+    $role = Role::create(['name' => 'spare-role']);
+
+    $this->actingAs($this->admin)->delete('/settings/user-module/roles/'.$role->id)->assertMethodNotAllowed();
+
+    expect(Role::whereKey($role->id)->exists())->toBeTrue();
 });

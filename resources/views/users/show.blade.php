@@ -1,15 +1,12 @@
 {{--
-    Settings > User module > Users > View (/settings/users/{user}).
-    Profile, access summary, what the user can actually open (arranged by module, with where each
-    permission comes from) and recent activity. Read only; changes happen on Edit.
+    Settings > User module > Users > View (/settings/user-module/users/{user}). Same layout as the erp user page:
+    "what this user can open" as a permission matrix (module tabs, one row per subject, one pill
+    per action tagged role / extra, with search), the profile, recent activity and the profile change log.
+    Read only; changes happen on Edit. Users are never deleted: Suspend / Activate sits in the header.
 --}}
 @php
     $isSuper = $user->is_super_admin === 'Yes' || $user->roles->contains('name', 'super-admin');
     $initials = collect(explode(' ', trim((string) $user->name)))->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('');
-    $fromRoles = collect($grants)->filter(fn ($g) => ! empty($g['roles']))->count();
-    $extra = collect($grants)->filter(fn ($g) => ! empty($g['direct']))->count();
-    $onlyExtra = collect($grants)->filter(fn ($g) => ! empty($g['direct']) && empty($g['roles']))->count();
-    $total = collect($grants)->count();
 
     $office = match (true) {
         (bool) $user->branch => ['Branch', trim(($user->branch->code ? $user->branch->code.' - ' : '').$user->branch->name)],
@@ -64,6 +61,36 @@
                 <a href="{{ route('users.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back to Users</a>
                 <button type="button" class="ak-btn ak-btn-outline" onclick="window.print()">Print</button>
                 @can('edit users')
+                    @unless ($user->is(auth()->user()))
+                        {{-- Users are never deleted: suspend (cannot sign in) or activate again. --}}
+                        <form method="POST" action="{{ route('users.toggle-active', $user) }}" x-data="{ open: false, busy: false }" @submit.prevent="open = true" style="display:inline">
+                            @csrf
+                            <button type="submit" class="ak-btn {{ $user->is_active === 'Yes' ? 'ak-btn-danger-outline' : 'ak-btn-outline' }}">{{ $user->is_active === 'Yes' ? 'Suspend user' : 'Activate user' }}</button>
+                            <div class="uf-modal" x-show="open" x-cloak style="display:none" @keydown.escape.window="open = false" role="dialog" aria-modal="true" aria-labelledby="us-toggle-title">
+                                <div class="uf-modal-bg" @click="open = false"></div>
+                                <div class="uf-modal-box">
+                                    <div class="uf-modal-body">
+                                        <span class="uf-modal-icon {{ $user->is_active === 'Yes' ? 'ak-pill-red' : 'ak-tone-green' }}" aria-hidden="true">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.01" /></svg>
+                                        </span>
+                                        <div>
+                                            <h3 id="us-toggle-title">{{ ($user->is_active === 'Yes' ? 'Suspend ' : 'Activate ').$user->name }}?</h3>
+                                            <p style="margin:8px 0 0; font-size:14px; color:#334155">
+                                                {{ $user->is_active === 'Yes'
+                                                    ? 'This user will no longer be able to sign in. Their records and history are retained, and the account can be reactivated at any time.'
+                                                    : 'This user will be able to sign in again with their current roles and permissions.' }}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div class="uf-modal-foot">
+                                        <button type="button" class="ak-btn ak-btn-outline" @click="open = false">Cancel</button>
+                                        <button type="button" class="ak-btn {{ $user->is_active === 'Yes' ? 'ak-btn-danger-outline' : 'ak-btn-primary' }}" :disabled="busy" @click="busy = true; $el.closest('form').submit()"
+                                            x-text="busy ? 'Working…' : @js($user->is_active === 'Yes' ? 'Suspend user' : 'Activate user')"></button>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+                    @endunless
                     <a href="{{ route('users.edit', $user) }}" class="ak-btn ak-btn-primary">Edit user &amp; access</a>
                 @endcan
             </div>
@@ -71,6 +98,7 @@
     </x-slot>
 
     @include('settings.partials.ui-style')
+    @include('settings.partials.apple-ui')
     <style>
         .us-grid { display: grid; gap: 20px; grid-template-columns: 1fr; }
         @media (min-width: 1024px) { .us-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
@@ -79,7 +107,6 @@
         .us-list > div:last-child { border-bottom: 0; }
         .us-list dt { color: var(--ak-muted); }
         .us-list dd { margin: 0; font-weight: 600; color: var(--ak-text); text-align: right; word-break: break-word; }
-        .us-src { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
         .us-feed { margin: 0; padding: 0; list-style: none; }
         .us-feed li { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
         .us-feed li:last-child { border-bottom: 0; }
@@ -88,98 +115,96 @@
         @media print { .us-grid { display: block; } .uf-card { break-inside: avoid; box-shadow: none; margin-bottom: 12px; } }
     </style>
 
-    <div class="ak-page">
+    <div class="ak-page apple-ui">
         <x-status-message />
 
-        <section class="ak-kpis" aria-label="Access summary">
-            <div class="ak-kpi">
-                <span class="ak-kpi-icon {{ $user->is_active === 'Yes' ? 'ak-tone-green' : 'ak-tone-amber' }}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.12a7.5 7.5 0 0 1 15 0A17.93 17.93 0 0 1 12 21.75c-2.68 0-5.22-.58-7.5-1.63Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Sign in</span>
-                    <span class="ak-kpi-value ak-kpi-value-sm">{{ $user->is_active === 'Yes' ? 'Allowed' : 'Blocked (suspended)' }}</span>
-                    <span class="ak-kpi-hint">since {{ $user->created_at?->format('d M Y') ?? '—' }}</span>
-                </span>
-            </div>
-            <div class="ak-kpi">
-                <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.1 9.1 0 0 0 3.74-.48 3 3 0 0 0-4.68-2.72m.94 3.2v.03c0 .34-.02.67-.06 1A11.94 11.94 0 0 1 12 21c-2.17 0-4.2-.58-5.95-1.58a6.06 6.06 0 0 1-.06-1.02m12.01 0a5.97 5.97 0 0 0-.94-3.2m0 0A5.99 5.99 0 0 0 12 12.75a6 6 0 0 0-5.06 2.77M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Roles</span>
-                    <span class="ak-kpi-value ak-kpi-value-sm">{{ $user->roles->pluck('name')->map(fn ($n) => \Illuminate\Support\Str::headline($n))->implode(', ') ?: 'None' }}</span>
-                    <span class="ak-kpi-hint">{{ $fromRoles }} permissions from roles</span>
-                </span>
-            </div>
-            <div class="ak-kpi">
-                <span class="ak-kpi-icon ak-tone-slate" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.04A11.96 11.96 0 0 1 3.6 6 12 12 0 0 0 3 9.75c0 5.6 3.82 10.3 9 11.62 5.18-1.33 9-6.03 9-11.62 0-1.31-.21-2.57-.6-3.75h-.15c-3.2 0-6.1-1.25-8.25-3.29Z" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Total access</span>
-                    <span class="ak-kpi-value">{{ $isSuper ? 'Everything' : number_format($total) }}</span>
-                    <span class="ak-kpi-hint">{{ $isSuper ? 'super admins skip every check' : 'permissions in all' }}</span>
-                </span>
-            </div>
-            <div class="ak-kpi">
-                <span class="ak-kpi-icon ak-tone-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg></span>
-                <span class="ak-kpi-body">
-                    <span class="ak-kpi-label">Extra permissions</span>
-                    <span class="ak-kpi-value">{{ number_format($extra) }}</span>
-                    <span class="ak-kpi-hint">{{ $onlyExtra }} beyond the roles</span>
-                </span>
-            </div>
-        </section>
 
         <div class="us-grid">
-            <section class="uf-card" aria-label="What this user can open">
+            <section class="uf-card" aria-label="What this user can open" x-data="{ module: @js($grantedModules->first()['key'] ?? 'all'), search: '' }">
                 <header class="uf-card-head">
-                    <h2 class="uf-card-title">What this user can open</h2>
-                    <span class="ak-sub" style="margin:0">Grouped by module; the tag shows where each permission comes from.</span>
+                    <div>
+                        <h2 class="uf-card-title">What this user can open</h2>
+                        <p class="uf-card-sub" style="margin-left:0">
+                            Arranged by module. <span class="pm-act is-role" style="height:20px; font-size:11px; cursor:default">role</span> comes from a role,
+                            <span class="pm-act is-on" style="height:20px; font-size:11px; cursor:default">extra</span> was given individually.
+                        </p>
+                    </div>
                 </header>
-                <div style="padding: 16px 20px" x-data="{ module: 'all' }">
-                    @if ($isSuper)
-                        <p class="ak-sub" style="margin:0 0 12px">Super admins can open everything regardless of the lists below.</p>
-                    @endif
-                    @if ($grantedModules->isEmpty())
-                        <p class="ak-sub" style="margin:0">No role or permission is assigned yet, so this user cannot open anything.</p>
-                    @else
-                        <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Modules" style="margin-bottom:14px">
-                            <button type="button" role="tab" data-module-tab="all" @click="module = 'all'" :class="module === 'all' ? 'ak-btn ak-btn-primary ak-btn-sm' : 'ak-btn ak-btn-outline ak-btn-sm'">All modules ({{ $grantedModules->sum('given') }})</button>
-                            @foreach ($grantedModules as $module)
-                                <button type="button" role="tab" data-module-tab="{{ $module['key'] }}" @click="module = '{{ $module['key'] }}'" :class="module === '{{ $module['key'] }}' ? 'ak-btn ak-btn-primary ak-btn-sm' : 'ak-btn ak-btn-outline ak-btn-sm'">{{ $module['label'] }} ({{ $module['given'] }}/{{ $module['total'] }})</button>
-                            @endforeach
+                @if ($isSuper)
+                    <p class="pm-hint">Super admins can open everything regardless of the lists below.</p>
+                @endif
+                @if ($grantedModules->isEmpty())
+                    <p class="pm-empty">No role or permission is assigned yet, so this user cannot open anything.</p>
+                @else
+                    <div class="pm-toolbar">
+                        <div class="ak-search">
+                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
+                            <input type="search" x-model.debounce.150ms="search" placeholder="Find a screen, report or permission" aria-label="Search what this user can open">
                         </div>
+                    </div>
+                    <div class="pm-tabs" role="tablist" aria-label="Modules" x-show="search.trim() === ''">
+                        <button type="button" role="tab" data-module-tab="all" @click="module = 'all'" :class="module === 'all' && 'is-active'" :aria-selected="module === 'all'">
+                            All <span class="ak-count">{{ $grantedModules->sum('given') }}</span>
+                        </button>
                         @foreach ($grantedModules as $module)
-                            <div data-module="{{ $module['key'] }}" x-show="module === 'all' || module === '{{ $module['key'] }}'" style="margin-bottom:16px">
-                                <h3 style="margin:0 0 6px; font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--ak-navy)">{{ $module['label'] }}</h3>
+                            <button type="button" role="tab" data-module-tab="{{ $module['key'] }}" @click="module = '{{ $module['key'] }}'" :class="module === '{{ $module['key'] }}' && 'is-active'" :aria-selected="module === '{{ $module['key'] }}'">
+                                {{ $module['label'] }} <span class="ak-count">{{ $module['given'] }} / {{ $module['total'] }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                    <div class="pm-scroll">
+                        @foreach ($grantedModules as $module)
+                            <div class="pm-section" data-module="{{ $module['key'] }}" x-show="search.trim() !== '' || module === 'all' || module === '{{ $module['key'] }}'">
+                                <div class="pm-section-head">
+                                    <h4>{{ $module['label'] }} <span>{{ $module['given'] }} of {{ $module['total'] }} given</span></h4>
+                                </div>
                                 @foreach ($module['groups'] as $group)
-                                    <div style="margin-bottom:10px">
-                                        <div style="font-size:13px; font-weight:700">{{ $group['label'] }} <span class="ak-muted">({{ $group['permissions']->count() }}/{{ $group['count'] }})</span></div>
-                                        <ul style="margin:4px 0 0; padding:0; list-style:none; display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:4px 16px; font-size:13px">
+                                    @php($hay = strtolower($module['label'].' '.$group['label'].' '.$group['permissions']->pluck('name')->implode(' ')))
+                                    <div class="pm-row" x-show="search.trim() === '' || @js($hay).includes(search.trim().toLowerCase())">
+                                        <div class="pm-row-name">
+                                            <span>{{ $group['label'] }}</span>
+                                            <span class="ak-count">{{ $group['permissions']->count() }}/{{ $group['count'] }}</span>
+                                        </div>
+                                        <div class="pm-acts">
                                             @foreach ($group['permissions'] as $permission)
                                                 @php($grant = $grants[(string) $permission->id])
-                                                <li class="flex items-center justify-between gap-2">
-                                                    <span>{{ $permission->name }}</span>
-                                                    <span class="us-src" style="color: {{ ! empty($grant['direct']) ? '#b45309' : '#1e3a8a' }}">
-                                                        {{ ! empty($grant['direct']) ? 'extra' : '' }}{{ ! empty($grant['direct']) && ! empty($grant['roles']) ? ' + ' : '' }}{{ ! empty($grant['roles']) ? implode(', ', array_unique($grant['roles'])) : '' }}
-                                                    </span>
-                                                </li>
+                                                @php($viaRoles = array_values(array_unique($grant['roles'] ?? [])))
+                                                <span class="pm-act {{ $viaRoles ? 'is-role' : 'is-on' }}" style="cursor:default"
+                                                    title="{{ $permission->name }} — {{ $viaRoles ? 'from role: '.implode(', ', $viaRoles) : '' }}{{ $viaRoles && ! empty($grant['direct']) ? ' + ' : '' }}{{ ! empty($grant['direct']) ? 'given individually' : '' }}">
+                                                    <span class="pm-tick">✓</span> {{ \Illuminate\Support\Str::before($permission->name, ' ') }}
+                                                    <small>{{ $viaRoles ? 'role' : 'extra' }}{{ $viaRoles && ! empty($grant['direct']) ? ' + extra' : '' }}</small>
+                                                </span>
                                             @endforeach
-                                        </ul>
+                                        </div>
                                     </div>
                                 @endforeach
                             </div>
                         @endforeach
-                    @endif
-                </div>
+                    </div>
+                @endif
             </section>
 
             <div style="display:flex; flex-direction:column; gap:20px">
                 <section class="uf-card" aria-label="Profile">
                     <header class="uf-card-head"><h2 class="uf-card-title">Profile</h2></header>
                     <dl class="us-list" style="padding: 6px 20px 12px">
-                        <div><dt>Email</dt><dd>{{ $user->email }}</dd></div>
+                        <div><dt>Full name</dt><dd>{{ $user->name }}</dd></div>
+                        <div><dt>Email (login)</dt><dd>{{ $user->email }}</dd></div>
                         <div><dt>Designation</dt><dd>{{ $user->designation?->name ?? '—' }}</dd></div>
                         <div><dt>{{ $office[0] ?? 'Office' }}</dt><dd>{{ $office[1] ?? '—' }}</dd></div>
-                        <div><dt>Status</dt><dd>{{ $user->is_active === 'Yes' ? 'Active' : 'Suspended' }}</dd></div>
+                        <div><dt>Status</dt><dd style="color: {{ $user->is_active === 'Yes' ? '#15803d' : '#b91c1c' }}">{{ $user->is_active === 'Yes' ? 'Active' : 'Suspended (cannot sign in)' }}</dd></div>
                         <div><dt>Super admin</dt><dd>{{ $isSuper ? 'Yes' : 'No' }}</dd></div>
-                        <div><dt>Added</dt><dd>{{ $user->created_at?->format('d M Y H:i') ?? '—' }}</dd></div>
+                        <div><dt>Access</dt><dd>{{ $isSuper ? 'Everything' : number_format(count($grants)).' '.\Illuminate\Support\Str::plural('permission', count($grants)) }}</dd></div>
+                        <div><dt>Roles</dt><dd>
+                            @forelse ($user->roles as $role)
+                                <span class="ak-pill" style="margin:0 0 4px 4px">{{ \Illuminate\Support\Str::headline($role->name) }}</span>
+                            @empty
+                                —
+                            @endforelse
+                        </dd></div>
+                        <div><dt>Two-factor sign-in</dt><dd>{{ $user->two_factor_confirmed_at ? 'On' : 'Off' }}</dd></div>
+                        <div><dt>Added</dt><dd>{{ $user->created_at?->format('d M Y, h:i A') ?? '—' }}</dd></div>
+                        <div><dt>Last updated</dt><dd>{{ $user->updated_at?->format('d M Y, h:i A') ?? '—' }}</dd></div>
                     </dl>
                 </section>
 
