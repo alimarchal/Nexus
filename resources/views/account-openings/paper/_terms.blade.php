@@ -4,7 +4,7 @@
     $indemnity = config('paper_form.indemnity', '');
 @endphp
 
-<div class="paper-terms md:col-span-2" data-terms>
+<div class="paper-terms md:col-span-full" data-terms>
     @if ($terms === [] && $indemnity === '')
         {{-- An internal set-up note for the person filling the form in; it never goes on a printed form. --}}
         @unless ($printing ?? false)

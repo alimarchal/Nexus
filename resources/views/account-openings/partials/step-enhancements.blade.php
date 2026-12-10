@@ -2,11 +2,12 @@
     Screen helpers shared by every step of the new account opening form (included by the aof-step component):
       - the required-fields count in the sticky save bar;
       - an "Others (please specify)" box (data-other-for="field") shows only while its list has "Other" chosen;
-      - dates are typed and shown as dd-mm-yyyy, while the form still sends yyyy-mm-dd;
+      - dates are typed and shown as dd-mm-yyyy (the date-inputs partial), while the form still sends yyyy-mm-dd;
       - file boxes become drop areas that show the chosen file (and a preview for an image without its own);
       - an address can be copied from another address of the same step (data-copy-address).
     Everything is progressive: without JavaScript the plain fields still work and post the same values.
 --}}
+@include('account-openings.partials.date-inputs')
 <style>
     /* Drop-downs in the same white, bordered box as the text fields (the workspace default is a grey fill). */
     .aof-wizard .select2-container .select2-selection,
@@ -31,8 +32,6 @@
     /* The save bar stays at the bottom of the screen. */
     .aof-save-bar { position: sticky; bottom: 0; z-index: 20; }
 
-    /* Date: the typed dd-mm-yyyy box, with the browser's own picker behind the calendar button. */
-    .aof-date-native { position: absolute; right: 0; bottom: 0; width: 2.5rem; height: 2.625rem; opacity: 0; pointer-events: none; }
 
     /* File drop area. */
     .aof-file { display: flex; align-items: center; gap: .75rem; border: 1.5px dashed #cbd5e1; border-radius: .5rem; padding: .625rem .75rem; background: #f8fafc; cursor: pointer; transition: border-color .15s, background .15s; }
@@ -108,70 +107,7 @@
                 }
             });
 
-            /* Dates typed and shown as dd-mm-yyyy; the named <input type="date"> still sends yyyy-mm-dd. */
-            const toDisplay = (iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('-') : '';
-            form.querySelectorAll('input[type="date"]').forEach((date, index) => {
-                const wrapper = document.createElement('div');
-                const layout = [...date.classList].filter((name) => /^(mt-|mb-|block$|w-full$)/.test(name));
-                wrapper.className = 'relative ' + layout.join(' ');
-                date.before(wrapper);
-
-                const text = document.createElement('input');
-                text.type = 'text';
-                text.inputMode = 'numeric';
-                text.placeholder = 'dd-mm-yyyy';
-                text.maxLength = 10;
-                text.autocomplete = 'off';
-                text.id = (date.id || 'aof-date-' + index) + '-display';
-                text.className = [...date.classList].filter((name) => ! layout.includes(name)).join(' ') + ' block w-full pe-10';
-                text.disabled = date.disabled;
-                text.readOnly = date.readOnly;
-                text.value = toDisplay(date.value);
-                text.dataset.dateFor = date.name;
-                // The browser cannot point at a hidden box when a required date is empty, so the typed box carries it.
-                text.required = date.required;
-                date.required = false;
-
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'absolute inset-y-0 end-0 flex items-center px-3 text-gray-500 hover:text-green-800';
-                button.setAttribute('aria-label', 'Open calendar');
-                button.tabIndex = -1;
-                button.innerHTML = '<svg class="size-4" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"/></svg>';
-                button.disabled = date.disabled || date.readOnly;
-
-                date.classList.add('aof-date-native');
-                date.tabIndex = -1;
-                date.setAttribute('aria-hidden', 'true');
-                wrapper.append(text, date, button);
-
-                // The field's label now points at the box the user types in.
-                if (date.id) {
-                    form.querySelectorAll('label[for="' + CSS.escape(date.id) + '"]').forEach((label) => label.htmlFor = text.id);
-                }
-
-                button.addEventListener('click', () => {
-                    try {
-                        date.showPicker();
-                    } catch (error) {
-                        text.focus();
-                    }
-                });
-                date.addEventListener('change', () => {
-                    text.value = toDisplay(date.value);
-                    text.classList.remove('border-red-500');
-                });
-                text.addEventListener('input', () => {
-                    const digits = text.value.replace(/\D/g, '').slice(0, 8);
-                    text.value = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join('-');
-                    const [day, month, year] = text.value.split('-');
-                    const iso = digits.length === 8 ? year + '-' + month + '-' + day : '';
-                    const valid = iso !== '' && ! Number.isNaN(Date.parse(iso)) && new Date(iso).toISOString().startsWith(iso);
-                    date.value = valid ? iso : '';
-                    text.classList.toggle('border-red-500', digits.length === 8 && ! valid);
-                    date.dispatchEvent(new Event('input', { bubbles: true }));
-                });
-            });
+            window.aofDateInputs(form);
 
             /* File boxes as drop areas. */
             form.querySelectorAll('input[type="file"]').forEach((input) => {

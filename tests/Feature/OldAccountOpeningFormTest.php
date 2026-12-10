@@ -875,7 +875,7 @@ test('the upload screen uploads without reloading the page', function () {
     $request = oldFormForUploads($this);
 
     $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))->assertSuccessful()
-        ->assertSee('paperUpload(', false)->assertSee('@submit.prevent="send($event.target)"', false);
+        ->assertSee('paperUpload(', false)->assertSee('@change="sendFile($refs.file)"', false)->assertDontSee('<form method="POST" action="'.route('account-openings.paper.uploads.store', $request), false);
 });
 
 test('the print of an old form never shows the "text has not been loaded" warning, while the edit screen still does', function () {
@@ -1035,7 +1035,7 @@ test('only one special category of account can be chosen, and it can be cleared 
         ->assertSee('name="data[special_category][]"', false);
 });
 
-test('without a nature of account, section 19 and the uploads box say to choose it in section 3 (issue #300)', function () {
+test('without a nature of account, section 19 says to choose it in section 3 (issue #300)', function () {
     $request = startOldForm($this);
 
     $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))
@@ -1043,8 +1043,7 @@ test('without a nature of account, section 19 and the uploads box say to choose 
         ->assertSee('data-documents-empty', false)
         ->assertSee('Choose the <b>Nature of Account</b> in section 3 first', false)
         ->assertSee('go(\'nature\')', false)
-        ->assertSee('$dispatch(\'paper-go\', \'nature\')', false)
-        ->assertDontSee('@click="sendFile($refs.file)"', false);
+        ->assertDontSee('data-document-upload', false);
 });
 
 test('each document of section 19 is uploaded on its own row next to its tick box (issue #300)', function () {
@@ -1056,9 +1055,11 @@ test('each document of section 19 is uploaded on its own row next to its tick bo
     foreach (range(1, 6) as $n) {
         $response->assertSee('data-document-slot="document:docs_individual.d'.$n.'"', false);
     }
-    $response->assertSee('@click="sendFile($refs.file)"', false)
+    // Choosing or dropping a file uploads it at once; the signatures card shows with the Documents step.
+    $response->assertSee('@change="sendFile($refs.file)"', false)
+        ->assertSee('dropInto($refs.file, $event) && sendFile($refs.file)', false)
         ->assertSee('signature.png')
-        ->assertSee('Upload documents in section 19')
+        ->assertSee('x-show="showAll || current === \'documents\'"', false)
         ->assertDontSee('data-slot="document:', false);
 });
 

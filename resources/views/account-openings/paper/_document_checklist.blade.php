@@ -40,10 +40,13 @@
                     <div class="flex flex-wrap items-center gap-2" x-show="upload || picked(@js($name), @js((string) $value))" @if (! $media && ! in_array((string) $value, array_map('strval', (array) ($values[$name] ?? [])), true)) x-cloak @endif>
                         <a x-show="upload" @if (! $media) x-cloak @endif :href="upload?.show_url" x-text="upload?.name" target="_blank" rel="noopener"
                             class="max-w-[12rem] truncate text-xs text-blue-700 underline" href="{{ $media ? route('account-openings.paper.uploads.show', [$accountOpeningRequest, $media->id]) : '#' }}">{{ $media?->getCustomProperty('original_filename', $media->file_name) }}</a>
-                        <input type="file" x-ref="file" accept=".jpg,.jpeg,.png,.pdf" class="w-48 text-xs" aria-label="File for {{ $optionLabel }}">
-                        <button type="button" :disabled="busy" @click="sendFile($refs.file)" data-document-upload
-                            class="rounded-md bg-blue-950 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-white hover:bg-green-800 disabled:opacity-50"
-                            x-text="upload ? 'Replace' : 'Upload'">{{ $media ? 'Replace' : 'Upload' }}</button>
+                        {{-- Choosing or dropping a file uploads it at once. --}}
+                        <label class="paper-drop" :class="{ 'is-over': over, 'is-busy': busy }" data-document-upload
+                            @dragover.prevent="over = true" @dragleave="over = false" @drop.prevent="over = false; dropInto($refs.file, $event) && sendFile($refs.file)">
+                            <svg class="size-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5"/></svg>
+                            <span x-text="busy ? 'Uploading…' : (upload ? 'Replace: choose or drop' : 'Choose or drop a file')">{{ $media ? 'Replace: choose or drop' : 'Choose or drop a file' }}</span>
+                            <input type="file" x-ref="file" accept=".jpg,.jpeg,.png,.pdf" class="sr-only" aria-label="File for {{ $optionLabel }}" :disabled="busy" @change="sendFile($refs.file)">
+                        </label>
                         <button type="button" x-show="upload" @if (! $media) x-cloak @endif :disabled="busy" @click="removeUpload()"
                             class="rounded-md border border-red-300 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-red-700 hover:bg-red-50 disabled:opacity-50">Remove</button>
                     </div>

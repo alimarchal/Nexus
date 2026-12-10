@@ -125,8 +125,19 @@
                         this.current = list.some((step) => step.key === stepKey) ? stepKey : (list[0] || {}).key;
                         const sectionKey = this.stepOf[key] === this.current ? key : this.shownSections(this.current)[0];
                         try { localStorage.setItem(this.storeKey, this.current); } catch (e) {}
+                        this.markCompact();
                         history.replaceState(null, '', '#' + (sectionKey || this.current));
                         if (focus || sectionKey !== this.shownSections(this.current)[0]) { this.$nextTick(() => { const el = document.getElementById('step-' + sectionKey); if (el) { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); if (focus) { el.focus({ preventScroll: true }); } } }); }
+                    },
+                    // A section showing a single short question (Currency, Nature, Zakat …) takes half the row, so two sit side by side.
+                    markCompact() {
+                        // After the frame in which x-show has opened the step's sections, so what is on screen can be measured.
+                        this.$nextTick(() => requestAnimationFrame(() => this.$root.querySelectorAll('.paper-section').forEach((section) => {
+                            const shown = [...section.querySelectorAll('[data-field]')].filter((field) => field.getClientRects().length > 0);
+                            const wide = shown.some((field) => field.classList.contains('md:col-span-full'))
+                                || [...section.querySelectorAll('fieldset')].some((group) => group.getClientRects().length > 0);
+                            section.toggleAttribute('data-compact', shown.length === 1 && ! wide);
+                        })));
                     },
                     step(delta) { const list = this.visible(); const next = list[this.position() + delta]; if (next) { this.go(next.key); } },
                     hasError(stepKey) { return ((this.steps.find((step) => step.key === stepKey) || {}).sections || []).some((key) => !! this.$root.querySelector('[data-section=&quot;' + key + '&quot;] [data-invalid]')); },
@@ -136,6 +147,8 @@
                         try { saved = localStorage.getItem(this.storeKey); } catch (e) {}
                         this.go(bad ? bad.closest('[data-section]').dataset.section : (location.hash.slice(1) || saved), false);
                         this.prune();
+                        this.$watch('showAll', () => this.markCompact());
+                        this.$watch('d', () => this.markCompact());
                         // Another identification type means another number format: the old number is cleared.
                         for (const [name, answer] of Object.entries(@js((object) $followers))) { this.$watch('d.' + answer, () => { this.d[name] = ''; }); }
                         this.$watch('d', () => { this.prune(); if (! this.visible().some((step) => step.key === this.current)) { this.go(this.current, false); } });
@@ -159,54 +172,56 @@
                 @csrf
                 @method('PUT')
 
-                <div class="lg:grid lg:grid-cols-[16rem_1fr] lg:gap-6">
-                    {{-- Steps: a strip on phones, a list on wide screens --}}
-                    <nav aria-label="Form sections" class="mb-4 px-4 sm:px-0 lg:mb-0">
-                        <div class="lg:sticky lg:top-4">
-                            <div class="mb-2 flex items-center justify-between text-xs text-gray-600">
-                                <span x-show="! showAll">Step <b x-text="position() + 1"></b> of <b x-text="visible().length"></b></span>
-                                <button type="button" class="font-semibold text-blue-900 underline" @click="showAll = ! showAll" x-text="showAll ? 'One section at a time' : 'Show all sections'" data-paper-show-all></button>
-                            </div>
-                            <ol class="flex gap-2 overflow-x-auto pb-2 lg:block lg:space-y-1 lg:overflow-visible lg:rounded-lg lg:bg-white lg:p-2 lg:shadow" data-paper-steps>
-                                <template x-for="(step, i) in visible()" :key="step.key">
-                                    <li class="shrink-0">
-                                        <button type="button" @click="showAll = false; go(step.key)"
-                                            class="flex w-full items-center gap-2 whitespace-nowrap rounded-md border px-3 py-2 text-left text-xs lg:whitespace-normal lg:border-0"
-                                            :class="current === step.key && ! showAll ? 'border-blue-900 bg-blue-950 text-white' : 'border-gray-300 bg-white text-gray-800 hover:bg-gray-100'"
-                                            :aria-current="current === step.key ? 'step' : null" :data-paper-step="step.key">
-                                            <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                                                :class="hasError(step.key) ? 'bg-red-600 text-white' : (current === step.key && ! showAll ? 'bg-white text-blue-950' : 'bg-gray-200 text-gray-800')" x-text="i + 1"></span>
-                                            <span class="min-w-0 flex-1">
-                                                <span class="block" x-text="step.title"></span>
-                                                <span class="block text-[10px] opacity-75" x-text="(step.numbers.includes('–') ? 'Sections ' : 'Section ') + step.numbers"></span>
-                                            </span>
-                                            <span x-show="hasError(step.key)" class="sr-only">(has errors)</span>
-                                            {{-- Mandatory boxes still empty in the step's sections, or a tick once they are all filled. --}}
-                                            <template x-if="hasRequired(step.key)">
-                                                <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" data-paper-left
-                                                    :class="left(step.key) === 0 ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'"
-                                                    :title="left(step.key) === 0 ? 'All mandatory boxes filled' : left(step.key) + ' mandatory left'"
-                                                    x-text="left(step.key) === 0 ? '✓' : left(step.key) + ' left'"></span>
-                                            </template>
-                                            {{-- Section 19: how many of the ticked documents have their file uploaded. --}}
-                                            <template x-if="step.key === 'documents' && documentCount().ticked > 0">
-                                                <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" data-paper-documents-count
-                                                    :class="documentCount().done === documentCount().ticked ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'"
-                                                    x-text="documentCount().done + ' of ' + documentCount().ticked + ' uploaded'"></span>
-                                            </template>
-                                        </button>
-                                    </li>
-                                </template>
-                            </ol>
+                <div>
+                    {{-- Steps in a row above the form, like the new form's step tabs: the form keeps the full width. --}}
+                    <nav aria-label="Form sections" class="mb-4 px-4 sm:px-0">
+                        <div class="mb-2 flex items-center justify-between text-xs text-gray-600">
+                            <span x-show="! showAll">Step <b x-text="position() + 1"></b> of <b x-text="visible().length"></b></span>
+                            <button type="button" class="ms-auto font-semibold text-blue-900 underline" @click="showAll = ! showAll" x-text="showAll ? 'One section at a time' : 'Show all sections'" data-paper-show-all></button>
                         </div>
+                        <ol class="flex gap-2 overflow-x-auto pb-1 lg:grid lg:grid-cols-6 lg:overflow-visible lg:pb-0" data-paper-steps>
+                            <template x-for="(step, i) in visible()" :key="step.key">
+                                <li class="flex w-48 shrink-0 lg:w-auto">
+                                    <button type="button" @click="showAll = false; go(step.key)"
+                                        class="flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-xs transition"
+                                        :class="current === step.key && ! showAll ? 'border-blue-950 bg-blue-950 text-white shadow-sm' : 'border-gray-200 bg-white text-gray-800 hover:border-gray-400'"
+                                        :aria-current="current === step.key ? 'step' : null" :data-paper-step="step.key">
+                                        <span class="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                                            :class="hasError(step.key) ? 'bg-red-600 text-white' : (current === step.key && ! showAll ? 'bg-white text-blue-950' : (hasRequired(step.key) && left(step.key) === 0 ? 'bg-green-700 text-white' : 'border border-gray-300 bg-white text-gray-700'))"
+                                            x-text="i + 1"></span>
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block font-semibold leading-tight" x-text="step.title"></span>
+                                            <span class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                                <span class="text-[10px] opacity-75" x-text="(step.numbers.includes('–') ? 'Sections ' : 'Section ') + step.numbers"></span>
+                                                {{-- Mandatory boxes still empty in the step's sections, or a tick once they are all filled. --}}
+                                                <template x-if="hasRequired(step.key)">
+                                                    <span class="rounded-full px-1.5 text-[10px] font-bold" data-paper-left
+                                                        :class="left(step.key) === 0 ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'"
+                                                        :title="left(step.key) === 0 ? 'All mandatory boxes filled' : left(step.key) + ' mandatory left'"
+                                                        x-text="left(step.key) === 0 ? '✓' : left(step.key) + ' left'"></span>
+                                                </template>
+                                                {{-- Section 19: how many of the ticked documents have their file uploaded. --}}
+                                                <template x-if="step.key === 'documents' && documentCount().ticked > 0">
+                                                    <span class="rounded-full px-1.5 text-[10px] font-bold" data-paper-documents-count
+                                                        :class="documentCount().done === documentCount().ticked ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'"
+                                                        x-text="documentCount().done + ' of ' + documentCount().ticked + ' uploaded'"></span>
+                                                </template>
+                                            </span>
+                                        </span>
+                                        <span x-show="hasError(step.key)" class="sr-only">(has errors)</span>
+                                    </button>
+                                </li>
+                            </template>
+                        </ol>
                     </nav>
 
                     <div>
-                        <div class="overflow-hidden bg-white p-4 shadow-xl dark:bg-gray-800 sm:rounded-lg sm:p-6">
+                        {{-- Sections with a single short question (Currency, Nature, Zakat …) sit two to a row. --}}
+                        <div class="overflow-hidden bg-white p-4 shadow-xl dark:bg-gray-800 sm:rounded-t-lg sm:p-6 md:grid md:grid-cols-2 md:gap-x-8">
                             @foreach ($sections as $section)
                                 {{-- A wrapper carries the x-show: Blade does not compile @js inside a component tag. --}}
                                 <div data-section="{{ $section['key'] }}" x-show="holds(@js($section['show'] ?? [])) && isOpen(@js($section['key']))" x-cloak
-                                    id="step-{{ $section['key'] }}" tabindex="-1" class="scroll-mt-4 outline-none">
+                                    id="step-{{ $section['key'] }}" tabindex="-1" class="paper-section scroll-mt-4 outline-none">
                                     @if (isset($help[$section['key']]))
                                         <div class="float-right ms-2" x-data="{ open: false }">
                                             <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-gray-300 text-sm font-bold text-blue-900 hover:bg-blue-50"
@@ -234,14 +249,14 @@
                                                 <button type="button" @click="showAll = false; go('nature')" class="rounded-md bg-blue-950 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-white hover:bg-green-800">Go to section 3</button>
                                             </div>
                                         @endif
-                                        <div class="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
+                                        <div class="paper-fields grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2 lg:grid-cols-3">
                                             @foreach (\App\Support\PaperForm\PaperFormLayout::groups($section) as $layoutGroup)
                                                 @if ($layoutGroup['legend'] !== null)
                                                     {{-- Boxes that belong together (Applicant 1, Mailing Address …) in one frame, in the paper's order. --}}
-                                                    <fieldset class="paper-group md:col-span-2" data-group="{{ \Illuminate\Support\Str::slug($layoutGroup['legend']) }}"
+                                                    <fieldset class="paper-group md:col-span-full" data-group="{{ \Illuminate\Support\Str::slug($layoutGroup['legend']) }}"
                                                         @if ($layoutGroup['show'] !== []) x-show="holds(@js($layoutGroup['show']))" x-cloak @endif>
                                                         <legend class="paper-legend">{{ $layoutGroup['legend'] }}@if ($layoutGroup['required']) <span class="text-red-600">*</span>@endif</legend>
-                                                        <div class="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
+                                                        <div class="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2 lg:grid-cols-3">
                                                             @foreach ($layoutGroup['items'] as $item)
                                                                 @include('account-openings.paper._field', ['field' => $item['field'], 'values' => $values, 'label' => $item['label'], 'number' => $item['number']])
                                                             @endforeach
@@ -257,10 +272,14 @@
                                     </x-aof-section>
                                 </div>
                             @endforeach
+
+                            @include('account-openings.paper._upload_forms')
                         </div>
 
-                        <div class="sticky bottom-0 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white/95 px-4 py-3 shadow backdrop-blur">
-                            <p class="hidden text-xs text-gray-600 sm:block">Fields marked <span class="font-bold text-red-600">*</span> are mandatory; they must be filled before the form can be submitted for approval.</p>
+                        {{-- Joined to the bottom of the form card, and kept on screen while the section scrolls. --}}
+                        <div class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-white/95 px-4 py-3 shadow-[0_-4px_12px_-6px_rgba(15,23,42,0.15)] backdrop-blur sm:rounded-b-lg sm:px-6 dark:bg-gray-800/95"
+                            data-paper-save-bar>
+                            <p class="hidden text-xs text-gray-500 sm:block" title="Mandatory boxes must be filled before the form can be submitted for approval."><span class="font-bold text-red-600">*</span> required to submit for approval</p>
                             <div class="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
                                 <button type="button" x-show="! showAll" :disabled="position() === 0" @click="step(-1)" data-paper-prev
                                     class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-widest text-gray-800 hover:bg-gray-50 disabled:opacity-40">← Previous</button>
@@ -311,12 +330,40 @@
                 #paper-form .select2-container .select2-selection__placeholder { color: #6b7280; }
                 .paper-dialog { width: min(94vw, 34rem); max-height: 85vh; border-radius: 0.75rem; padding: 0; box-shadow: 0 20px 45px rgba(15, 23, 42, .25); }
                 .paper-dialog::backdrop { background: rgba(15, 23, 42, .45); }
+                /* A line and some air between the sections shown together on a step. */
+                .paper-section:not([style*="display: none"]) ~ .paper-section:not([style*="display: none"]) { margin-top: 1.75rem; padding-top: 1.5rem; border-top: 1px solid #e5e7eb; }
+                .paper-section > section { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+                @media (min-width: 768px) {
+                    #paper-form .paper-section { grid-column: 1 / -1; }
+                    #paper-form .paper-section[data-compact] { grid-column: auto; }
+                    #paper-form .paper-section[data-compact] .paper-fields { grid-template-columns: minmax(0, 1fr); }
+                }
+                /* A multi-select (Products of interest) as tall as the other boxes, in the same type. */
+                #paper-form .select2-container .select2-selection--multiple { display: flex; align-items: center; min-height: 2.625rem; padding: .25rem .5rem; }
+                #paper-form .select2-selection--multiple .select2-selection__rendered { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0; padding: 0; }
+                #paper-form .select2-selection--multiple .select2-selection__rendered { flex: 0 1 auto; }
+                #paper-form .select2-selection--multiple .select2-selection__rendered:empty { display: none; }
+                #paper-form .select2-selection--multiple .select2-search--inline { flex: 1 1 8rem; }
+                #paper-form .select2-selection--multiple .select2-search--inline .select2-search__field { width: 100% !important; margin: 0; padding-left: .25rem; height: 1.75rem; font-family: inherit; font-size: 1rem; line-height: 1.75rem; text-align: left; }
+                #paper-form .select2-selection--multiple .select2-search__field::placeholder { color: #6b7280; }
+                /* A file box: choosing or dropping a file uploads it at once. */
+                .paper-drop { position: relative; display: inline-flex; align-items: center; gap: .5rem; border: 1.5px dashed #cbd5e1; border-radius: .5rem; padding: .4rem .75rem; background: #f8fafc; color: #334155; font-size: .75rem; font-weight: 600; cursor: pointer; transition: border-color .15s, background .15s; }
+                .paper-drop:hover, .paper-drop.is-over, .paper-drop:focus-within { border-color: #166534; background: #f0fdf4; color: #14532d; }
+                .paper-drop.is-busy { opacity: .6; cursor: progress; }
                 .paper-legend { padding: 0 0.4rem; font-size: 0.85rem; font-weight: 700; color: #14532d; text-transform: uppercase; letter-spacing: .03em; }
             </style>
 
             @include('account-openings.partials.input-masks')
 
-            @include('account-openings.paper._upload_forms')
+            {{-- Dates typed and shown as dd-mm-yyyy; the form still sends yyyy-mm-dd. --}}
+            @include('account-openings.partials.date-inputs')
+            <script>
+                (() => {
+                    const start = () => window.aofDateInputs(document.getElementById('paper-form'));
+                    document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
+                })();
+            </script>
+
         </div>
     </div>
 </x-app-layout>
