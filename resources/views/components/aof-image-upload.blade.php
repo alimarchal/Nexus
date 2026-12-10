@@ -106,7 +106,7 @@
         },
     }">
     <x-label :for="$inputId" :value="$label" />
-    <input id="{{ $inputId }}" type="file" name="{{ $name }}" accept="image/*" x-on:change="picked($event)"
+    <input id="{{ $inputId }}" type="file" name="{{ $name }}" accept="image/*" x-on:change="picked($event)" data-has-preview
         class="mt-1 block w-full text-xs text-gray-700 dark:text-gray-300">
     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">JPG or PNG. Large photos are resized automatically.</p>
 

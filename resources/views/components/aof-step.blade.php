@@ -46,7 +46,7 @@
 
     <x-help.window :guide="'account-opening-new'" :topic="'steps'" />
 
-    <div class="py-6">
+    <div class="aof-wizard py-6">
         <div class="mx-auto max-w-7xl sm:px-6 lg:px-8">
             <x-status-message />
             @if ($errors->any())
@@ -74,28 +74,36 @@
                         $done = $progress[$key]['complete'] ?? false;
                         $isCurrent = $key === $step;
                     @endphp
-                    <li>
+                    <li class="flex">
                         @if (isset($lockedSteps[$key]))
-                            <span class="block cursor-not-allowed rounded-lg border border-gray-200 bg-gray-100 px-3 py-2 text-xs text-gray-500" aria-disabled="true"
+                            <span class="flex w-full cursor-not-allowed items-center gap-2.5 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-400" aria-disabled="true"
                                 data-step-locked="{{ $key }}" title="Complete “{{ $steps[$lockedSteps[$key]] }}” first">
-                                <span class="block font-bold">Step {{ $loop->iteration }} &#128274;</span>
-                                <span class="block leading-tight">{{ $label }}</span>
+                                <span class="flex size-7 shrink-0 items-center justify-center rounded-full border border-gray-300 bg-white" aria-hidden="true">
+                                    <svg class="size-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 1a4.5 4.5 0 0 0-4.5 4.5V9H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-.5V5.5A4.5 4.5 0 0 0 10 1Zm3 8V5.5a3 3 0 1 0-6 0V9h6Z" clip-rule="evenodd"/></svg>
+                                </span>
+                                <span class="min-w-0">
+                                    <span class="block font-semibold uppercase tracking-wide text-[10px]">Step {{ $loop->iteration }} &middot; locked</span>
+                                    <span class="block leading-tight">{{ $label }}</span>
+                                </span>
                             </span>
                         @else
                         <a href="{{ route('account-openings.steps.edit', [$accountOpeningRequest, $key]) }}"
-                            class="block rounded-lg border px-3 py-2 text-xs transition
+                            @if ($isCurrent) aria-current="step" @endif
+                            class="flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-xs transition
                                 {{ $isCurrent
-                                    ? 'border-green-800 bg-green-800 text-white'
+                                    ? 'border-green-800 bg-green-800 text-white shadow-sm'
                                     : ($done
                                         ? 'border-green-200 bg-green-50 text-green-900 hover:border-green-400'
                                         : 'border-gray-200 bg-white text-gray-600 hover:border-gray-400 dark:bg-gray-800 dark:text-gray-300') }}">
-                            <span class="block font-bold">
-                                Step {{ $loop->iteration }}
-                                @if ($done && ! $isCurrent)
-                                    &#10003;
-                                @endif
+                            <span class="flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold
+                                {{ $isCurrent ? 'bg-white text-green-800' : ($done ? 'bg-green-700 text-white' : 'border border-gray-300 bg-white text-gray-600') }}"
+                                aria-hidden="true">
+                                {!! $done && ! $isCurrent ? '&#10003;' : $loop->iteration !!}
                             </span>
-                            <span class="block leading-tight">{{ $label }}</span>
+                            <span class="min-w-0">
+                                <span class="block text-[10px] font-semibold uppercase tracking-wide opacity-80">Step {{ $loop->iteration }}</span>
+                                <span class="block font-medium leading-tight">{{ $label }}</span>
+                            </span>
                         </a>
                         @endif
                     </li>
@@ -107,18 +115,25 @@
                 @csrf
                 @method('PUT')
 
-                <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg">
+                <div class="bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg">
                     {{ $slot }}
                 </div>
 
-                <div class="mt-4 flex items-center justify-between">
-                    <div>
+                {{-- Save bar: stays at the bottom of the screen, with how many required fields are filled. --}}
+                <div class="aof-save-bar mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
+                    <div class="flex min-w-0 items-center gap-4">
                         @if ($currentIndex > 0)
                             <a href="{{ route('account-openings.steps.edit', [$accountOpeningRequest, $stepKeys[$currentIndex - 1]]) }}"
                                 class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-widest text-gray-700 hover:bg-gray-50">
                                 Previous
                             </a>
                         @endif
+                        <div class="hidden min-w-0 sm:block" aria-live="polite">
+                            <p class="text-xs font-medium text-gray-600" data-aof-required-count></p>
+                            <div class="mt-1 h-1.5 w-48 overflow-hidden rounded-full bg-gray-200">
+                                <div class="h-full rounded-full bg-green-700 transition-all" style="width: 0" data-aof-required-meter></div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="flex space-x-3">
@@ -138,6 +153,7 @@
     </div>
 
     @include('account-openings.partials.input-masks')
+    @include('account-openings.partials.step-enhancements')
 
     @if ($errors->any())
         <script>

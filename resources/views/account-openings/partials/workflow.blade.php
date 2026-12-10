@@ -38,7 +38,7 @@
             @endphp
             {{-- Action bar: one status line and the actions open to this user. It stays at the top while the form is read. --}}
             <div id="workflow" data-no-comment data-stage="{{ $stageKey }}"
-                class="sticky top-2 z-30 rounded-lg border border-gray-200 bg-white/95 px-4 py-3 shadow-md backdrop-blur dark:bg-gray-800">
+                class="sticky top-16 z-30 rounded-lg border border-gray-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur sm:px-6 dark:bg-gray-800">
                 @if (session('error'))
                     <div class="mb-3 rounded-md border border-red-300 bg-red-50 px-4 py-2 text-sm font-semibold text-red-800" role="alert">{{ session('error') }}</div>
                 @endif
@@ -120,11 +120,18 @@
                 </div>
             </div>
 
-            <div class="overflow-hidden bg-white p-4 shadow-xl dark:bg-gray-800 sm:rounded-lg sm:p-6" id="workflow-details" data-no-comment>
+            {{-- Tucked under the status bar so the two read as one card; the bar alone stays on screen while the page scrolls. --}}
+            <div class="!-mt-3 overflow-hidden rounded-b-lg bg-white p-4 pt-7 shadow-xl dark:bg-gray-800 sm:p-6 sm:pt-8" id="workflow-details" data-no-comment>
                 @if ($instance)
                     {{-- Stage tracker: one row, the stages the case passes (Compliance and the observation stages only when it went
                          there), then the outcome. It scrolls sideways on a phone. --}}
-                    <ol class="mb-4 flex gap-1.5 overflow-x-auto pb-1" aria-label="Workflow stages">
+                    @php
+                        $currentPosition = $instance->isActive() ? $trackStages->values()->search(fn ($s) => $s->key === $stageKey) : false;
+                        // How long the case has sat at its current stage: since the last move, or since it was started.
+                        $waitingSince = $events->last()?->created_at ?? $instance->created_at;
+                        $waitingFor = $waitingSince?->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE, false, 1);
+                    @endphp
+                    <ol class="mb-5 flex items-stretch gap-2 overflow-x-auto p-1" aria-label="Workflow stages">
                         @foreach ($trackStages->values() as $index => $trackStage)
                             @php
                                 $last = $doneBy($trackStage->key);
@@ -132,7 +139,7 @@
                                 $done = $last !== null && ! $current;
                                 $tone = $done ? 'border-green-300 bg-green-50' : ($current ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-200' : 'border-gray-200 bg-white');
                             @endphp
-                            <li class="min-w-[7.5rem] flex-1 rounded-lg border px-2 py-1.5 {{ $tone }}" data-level="{{ $trackStage->key }}" @if ($current) aria-current="step" @endif
+                            <li class="min-w-[7.5rem] flex-1 rounded-lg border px-2.5 py-2 {{ $tone }}" data-level="{{ $trackStage->key }}" @if ($current) aria-current="step" @endif
                                 @if ($last) title="{{ $last->actor_name ?? 'System' }}{{ $last->actor_designation ? ', '.$last->actor_designation : '' }} · {{ \App\Models\WorkflowTransition::ACTIONS[$last->action] ?? $last->action }} · {{ $last->created_at?->format('d-m-Y H:i') }}" @endif>
                                 <div class="flex items-center gap-1.5">
                                     <span class="inline-grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold {{ $done ? 'bg-green-700 text-white' : ($current ? 'bg-blue-700 text-white' : 'bg-gray-200 text-gray-700') }}">@if ($done)&#10003;@else{{ $index + 1 }}@endif</span>
@@ -141,14 +148,25 @@
                                 @if ($last)
                                     <p class="mt-0.5 truncate text-[11px] text-gray-600">{{ $last->actor_name ?? 'System' }} · {{ $last->created_at?->format('d-m-Y') }}</p>
                                 @elseif ($current)
-                                    <p class="mt-0.5 text-[11px] font-semibold text-blue-800">Waiting here</p>
+                                    <p class="mt-0.5 text-[11px] font-semibold text-blue-800" data-waiting-for @if ($waitingSince) title="Since {{ $waitingSince->format('d-m-Y H:i') }}" @endif>
+                                        Waiting here{{ $waitingFor ? ' · '.$waitingFor : '' }}
+                                    </p>
+                                @elseif ($currentPosition !== false && $index === $currentPosition + 1)
+                                    <p class="mt-0.5 text-[11px] text-gray-500">Next</p>
+                                @else
+                                    <p class="mt-0.5 text-[11px] text-gray-400">Not reached yet</p>
                                 @endif
                             </li>
                         @endforeach
                         @php $outcome = $instance->isActive() ? null : $instance->status; @endphp
-                        <li class="min-w-[7.5rem] flex-1 rounded-lg border px-2 py-1.5 {{ $outcome === 'completed' ? 'border-green-300 bg-green-50' : ($outcome === 'declined' ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white') }}" data-level="outcome">
-                            <span class="text-xs font-bold text-gray-900">{{ $outcome === 'declined' ? 'Declined' : 'Completed' }}</span>
-                            <p class="mt-0.5 text-[11px] text-gray-600">{{ $outcome ? $instance->ended_at?->format('d-m-Y H:i') : 'Account opened' }}</p>
+                        <li class="min-w-[7.5rem] flex-1 rounded-lg border px-2.5 py-2 {{ $outcome === 'completed' ? 'border-green-300 bg-green-50' : ($outcome === 'declined' ? 'border-red-300 bg-red-50' : 'border-dashed border-gray-300 bg-gray-50') }}" data-level="outcome">
+                            <div class="flex items-center gap-1.5">
+                                <span class="inline-grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold {{ $outcome === 'completed' ? 'bg-green-700 text-white' : ($outcome === 'declined' ? 'bg-red-700 text-white' : 'bg-gray-200 text-gray-600') }}" aria-hidden="true">
+                                    @if ($outcome === 'completed')&#10003;@elseif ($outcome === 'declined')&#10005;@else<svg class="size-3" viewBox="0 0 20 20" fill="currentColor"><path d="M3.5 2.75a.75.75 0 0 0-1.5 0v14.5a.75.75 0 0 0 1.5 0v-4.392l1.657-.348a6.449 6.449 0 0 1 4.271.572 7.948 7.948 0 0 0 5.965.524l2.078-.64A.75.75 0 0 0 18 12.25v-8.5a.75.75 0 0 0-.904-.734l-2.38.501a7.25 7.25 0 0 1-4.186-.363l-.502-.2a8.75 8.75 0 0 0-5.053-.439l-1.475.31V2.75Z"/></svg>@endif
+                                </span>
+                                <span class="text-xs font-bold leading-tight text-gray-900">{{ $outcome === 'declined' ? 'Declined' : 'Completed' }}</span>
+                            </div>
+                            <p class="mt-0.5 text-[11px] text-gray-500">{{ $outcome ? $instance->ended_at?->format('d-m-Y H:i') : 'Account opened' }}</p>
                         </li>
                     </ol>
                 @endif
@@ -237,7 +255,7 @@
                     </form>
                 @endif
 
-                <dl class="grid grid-cols-1 gap-3 text-sm md:grid-cols-3">
+                <dl class="grid grid-cols-1 gap-3 border-t border-gray-100 pt-4 text-sm md:grid-cols-3 dark:border-gray-700 [&_dt]:text-[11px] [&_dt]:font-semibold [&_dt]:uppercase [&_dt]:tracking-wide">
                     <div><dt class="text-gray-500">Started by</dt><dd class="font-semibold">{{ $accountOpeningRequest->creator?->name ?? '—' }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->created_at?->format('d-m-Y H:i') }}</dd></div>
                     <div><dt class="text-gray-500">Submitted by</dt><dd class="font-semibold">{{ $accountOpeningRequest->submitter?->name ?? '—' }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->submitted_at?->format('d-m-Y H:i') ?? 'Not submitted yet' }}</dd></div>
                     <div><dt class="text-gray-500">Printed</dt><dd class="font-semibold" data-print-count>{{ $accountOpeningRequest->print_count }} {{ \Illuminate\Support\Str::plural('time', $accountOpeningRequest->print_count) }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->last_printed_at ? 'Last: '.($accountOpeningRequest->lastPrinter?->name ?? '—').', '.$accountOpeningRequest->last_printed_at->format('d-m-Y H:i') : 'Never printed' }}</dd></div>

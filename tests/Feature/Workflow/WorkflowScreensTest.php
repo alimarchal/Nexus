@@ -34,6 +34,15 @@ test('the action bar comes before the form steps, with one status line in the ba
         ->and(substr_count($html, 'data-status='))->toBe(1);
 });
 
+test('the stage tracker says how long the case has waited at its current stage', function (): void {
+    $request = completeAof($this, $this->maker);
+    $this->workflow->submit($request->fresh(), $this->maker);
+    $this->travel(3)->days();
+
+    actAs($this, $this->checker)->get(route('account-openings.show', $request))->assertOk()
+        ->assertSeeInOrder(['data-level="branch_check"', 'Waiting here · 3 days'], false);
+});
+
 test('the form steps fold once the form is submitted', function (): void {
     $request = completeAof($this, $this->maker);
 

@@ -66,10 +66,11 @@
 
     <x-aof-section title="Identification"
         reference="AOF page 2 — CNIC / NICOP / POC / ARC / PoR / Passport, Issued & Expiry Date">
-        <div x-data="{ rows: {{ count($identifications) }} }">
+        <div x-data="{ extra: 0 }">
 
             @foreach ($identifications as $index => $row)
-                <div class="mb-3 grid grid-cols-1 gap-3 rounded-lg border border-gray-200 p-3 md:grid-cols-6 dark:border-gray-700">
+                <div class="mb-3 grid grid-cols-1 gap-3 rounded-lg border border-gray-200 p-3 md:grid-cols-6 dark:border-gray-700"
+                    x-data="{ expired: {{ ($row['is_expired_accepted'] ?? false) ? 'true' : 'false' }} }">
                     <div class="md:col-span-2">
                         <x-label value="Document Type" />
                         <select name="identifications[{{ $index }}][identification_document_type_id]"
@@ -107,8 +108,8 @@
                             class="mt-1 block w-full" :value="$row['place_of_issuance'] ?? null" />
                     </div>
 
-                    <div class="md:col-span-6">
-                        <div class="flex flex-wrap gap-6 text-sm">
+                    <div class="flex items-end md:col-span-4">
+                        <div class="flex flex-wrap gap-x-6 gap-y-2 pb-2 text-sm">
                             <label class="inline-flex items-center">
                                 <input type="hidden" name="identifications[{{ $index }}][is_attested]" value="0">
                                 <input type="checkbox" name="identifications[{{ $index }}][is_attested]" value="1"
@@ -127,22 +128,27 @@
 
                             <label class="inline-flex items-center">
                                 <input type="hidden" name="identifications[{{ $index }}][is_expired_accepted]" value="0">
-                                <input type="checkbox" name="identifications[{{ $index }}][is_expired_accepted]" value="1"
+                                <input type="checkbox" name="identifications[{{ $index }}][is_expired_accepted]" value="1" x-model="expired"
                                     @checked($row['is_expired_accepted'] ?? false)
                                     class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">
                                 <span class="ml-2">Expired CNIC accepted on NADRA token</span>
                             </label>
-
-                            <x-input name="identifications[{{ $index }}][nadra_token_number]" type="text"
-                                class="block w-48" placeholder="NADRA token no."
-                                :value="$row['nadra_token_number'] ?? null" />
                         </div>
+                    </div>
+
+                    {{-- The token number matters only once an expired CNIC is accepted on it. --}}
+                    <div class="md:col-span-2" x-show="expired || {{ filled($row['nadra_token_number'] ?? null) ? 'true' : 'false' }}" x-cloak>
+                        <x-label value="NADRA Token No." />
+                        <x-input name="identifications[{{ $index }}][nadra_token_number]" type="text"
+                            class="mt-1 block w-full" :value="$row['nadra_token_number'] ?? null" />
                     </div>
                 </div>
             @endforeach
 
+            {{-- Up to two more documents, each shown when "Add another document" is clicked. --}}
             @for ($extra = count($identifications); $extra < count($identifications) + 2; $extra++)
-                <div class="mb-3 grid grid-cols-1 gap-3 rounded-lg border border-dashed border-gray-200 p-3 md:grid-cols-6 dark:border-gray-700">
+                <div class="mb-3 grid grid-cols-1 gap-3 rounded-lg border border-dashed border-gray-300 p-3 md:grid-cols-6 dark:border-gray-700"
+                    x-show="extra > {{ $extra - count($identifications) }}" x-cloak>
                     <div class="md:col-span-2">
                         <x-label value="Additional Document Type" />
                         <select name="identifications[{{ $extra }}][identification_document_type_id]"
@@ -172,6 +178,11 @@
                     </div>
                 </div>
             @endfor
+
+            <button type="button" x-show="extra < 2" x-on:click="extra++"
+                class="inline-flex items-center gap-1 rounded-md border border-dashed border-gray-300 px-3 py-2 text-xs font-semibold text-green-800 hover:border-green-700 hover:bg-green-50">
+                <span aria-hidden="true">+</span> Add another document
+            </button>
         </div>
     </x-aof-section>
 
@@ -179,15 +190,34 @@
         subtitle="Do not use a PO Box or in-care-of address."
         reference="AOF page 2 & 4 — Permanent / Registered, Current and Mailing address">
         @foreach ($addressTypes as $type => $label)
-            <div class="mb-4">
-                <p class="mb-2 text-sm font-semibold text-gray-700 dark:text-gray-300">{{ $label }}</p>
+            <div class="mb-5 rounded-lg border border-gray-200 p-4 last:mb-0 dark:border-gray-700">
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-sm font-semibold text-gray-800 dark:text-gray-200">{{ $label }}</p>
+                    @unless ($loop->first)
+                        {{-- Copies every box of the chosen address into this one; nothing is saved until Save. --}}
+                        <div class="flex items-center gap-2 text-xs text-gray-600">
+                            <label for="copy-address-{{ $type }}">Same as</label>
+                            <div class="w-72">
+                                <select id="copy-address-{{ $type }}" data-copy-address="{{ $type }}" data-allow-clear="false"
+                                    class="block w-full rounded-md border-gray-300 text-xs shadow-sm">
+                                    <option value="">Copy from another address…</option>
+                                    @foreach ($addressTypes as $otherType => $otherLabel)
+                                        @if ($otherType !== $type)
+                                            <option value="{{ $otherType }}">{{ $otherLabel }}</option>
+                                        @endif
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+                    @endunless
+                </div>
                 <div class="grid grid-cols-1 gap-3 md:grid-cols-4">
                     <div>
                         <x-label value="House / Office No." />
                         <x-input name="addresses[{{ $type }}][house_office_no]" type="text" class="mt-1 block w-full"
                             :value="$addressValue($type, 'house_office_no')" />
                     </div>
-                    <div>
+                    <div class="md:col-span-2">
                         <x-label value="Street / Area" />
                         <x-input name="addresses[{{ $type }}][street_area]" type="text" class="mt-1 block w-full"
                             :value="$addressValue($type, 'street_area')" />
@@ -232,9 +262,9 @@
     <x-aof-section title="Contact Details — Phone, Email, Fax"
         subtitle="Country code is mandatory with mobile and telephone numbers. Mobile is mandatory for Mobile Banking, e-mail for Internet Banking and e-Statement."
         reference="AOF page 3 (Individual) / page 2 (Entity)">
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-                <x-label value="***Mobile No." />
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-6">
+            <div class="md:col-span-3">
+                <x-label for="contact_mobile" value="***Mobile No." />
                 {{-- +92 numbers are exactly 10 digits (no leading 0); every code accepts digits only. --}}
                 <div class="mt-1 flex space-x-2"
                     x-data="{
@@ -244,8 +274,8 @@
                         clean() { this.number = this.number.replace(/\D/g, '').slice(0, this.limit); },
                     }" x-init="clean()">
                     <x-input name="contacts[mobile][1][country_code]" type="text" class="block w-24" placeholder="+92"
-                        x-model="code" x-on:input="clean()" />
-                    <x-input name="contacts[mobile][1][value]" type="text" class="block w-full" inputmode="numeric"
+                        aria-label="Mobile country code" x-model="code" x-on:input="clean()" />
+                    <x-input id="contact_mobile" name="contacts[mobile][1][value]" type="text" class="block w-full" inputmode="numeric"
                         autocomplete="tel-national" placeholder="3008169924" x-bind:maxlength="limit"
                         x-model="number" x-on:input="clean()" />
                 </div>
@@ -253,36 +283,30 @@
                 <x-input-error for="contacts.mobile.1.value" class="mt-1" />
             </div>
 
-            <div>
-                <x-label value="Telephone No. Residential / Office (1)" />
-                <div class="mt-1 flex space-x-2">
-                    <x-input name="contacts[telephone_residence_office][1][country_code]" type="text" class="block w-24"
-                        placeholder="+92" :value="$contactValue('telephone_residence_office', 1, 'country_code')" />
-                    <x-input name="contacts[telephone_residence_office][1][value]" type="text" inputmode="tel" maxlength="18" data-mask="local_phone" class="block w-full"
-                        :value="$contactValue('telephone_residence_office', 1, 'value')" />
-                </div>
-            </div>
-
-            <div>
-                <x-label value="Telephone No. Residential / Office (2)" />
-                <div class="mt-1 flex space-x-2">
-                    <x-input name="contacts[telephone_residence_office][2][country_code]" type="text" class="block w-24"
-                        placeholder="+92" :value="$contactValue('telephone_residence_office', 2, 'country_code')" />
-                    <x-input name="contacts[telephone_residence_office][2][value]" type="text" inputmode="tel" maxlength="18" data-mask="local_phone" class="block w-full"
-                        :value="$contactValue('telephone_residence_office', 2, 'value')" />
-                </div>
-            </div>
-
-            <div>
-                <x-label value="**Personal / Office E-Mail ID" />
-                <x-input name="contacts[email_personal_office][1][value]" type="email" class="mt-1 block w-full"
-                    :value="$contactValue('email_personal_office', 1, 'value')" />
+            <div class="md:col-span-3">
+                <x-label for="contact_email" value="**Personal / Office E-Mail ID" />
+                <x-input id="contact_email" name="contacts[email_personal_office][1][value]" type="email" class="mt-1 block w-full"
+                    placeholder="name@example.com" :value="$contactValue('email_personal_office', 1, 'value')" />
                 <x-input-error for="contacts.email_personal_office.1.value" class="mt-1" />
             </div>
 
-            <div>
-                <x-label value="Personal / Office Fax" />
-                <x-input name="contacts[fax_personal_office][1][value]" type="text" class="mt-1 block w-full"
+            @foreach ([1, 2] as $sequence)
+                <div class="md:col-span-2">
+                    <x-label for="contact_telephone_{{ $sequence }}" value="Telephone No. Residential / Office ({{ $sequence }})" />
+                    <div class="mt-1 flex space-x-2">
+                        <x-input name="contacts[telephone_residence_office][{{ $sequence }}][country_code]" type="text" class="block w-20"
+                            aria-label="Telephone ({{ $sequence }}) country code" placeholder="+92"
+                            :value="$contactValue('telephone_residence_office', $sequence, 'country_code')" />
+                        <x-input id="contact_telephone_{{ $sequence }}" name="contacts[telephone_residence_office][{{ $sequence }}][value]" type="text"
+                            inputmode="tel" maxlength="18" data-mask="local_phone" class="block w-full"
+                            :value="$contactValue('telephone_residence_office', $sequence, 'value')" />
+                    </div>
+                </div>
+            @endforeach
+
+            <div class="md:col-span-2">
+                <x-label for="contact_fax" value="Personal / Office Fax" />
+                <x-input id="contact_fax" name="contacts[fax_personal_office][1][value]" type="text" class="mt-1 block w-full"
                     :value="$contactValue('fax_personal_office', 1, 'value')" />
             </div>
         </div>
@@ -300,8 +324,8 @@
 
             <div class="mt-3 grid grid-cols-1 gap-4 md:grid-cols-3" x-show="exempt" x-cloak>
                 <div>
-                    <x-label value="Exemption Code" />
-                    <select name="zakat_exemption_reason_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                    <x-label for="zakat_exemption_reason_id" value="Exemption Code" />
+                    <select id="zakat_exemption_reason_id" name="zakat_exemption_reason_id" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
                         <option value="">-</option>
                         @foreach ($zakatExemptionReasons as $reason)
                             <option value="{{ $reason->id }}" @selected(old('zakat_exemption_reason_id', $customer->zakat_exemption_reason_id) === $reason->id)>
@@ -312,14 +336,14 @@
                     <x-input-error for="zakat_exemption_reason_id" class="mt-1" />
                 </div>
                 <div>
-                    <x-label value="Others (please specify)" />
-                    <x-input name="zakat_exemption_other" type="text" class="mt-1 block w-full"
-                        :value="old('zakat_exemption_other', $customer->zakat_exemption_other)" />
-                </div>
-                <div>
-                    <x-label value="CZ-50 Declaration Submitted On" />
-                    <x-input name="cz50_submitted_on" type="date" max="{{ now()->toDateString() }}" class="mt-1 block w-full"
+                    <x-label for="cz50_submitted_on" value="CZ-50 Declaration Submitted On" />
+                    <x-input id="cz50_submitted_on" name="cz50_submitted_on" type="date" max="{{ now()->toDateString() }}" class="mt-1 block w-full"
                         :value="old('cz50_submitted_on', $customer->cz50_submitted_on?->toDateString())" />
+                </div>
+                <div data-other-for="zakat_exemption_reason_id">
+                    <x-label for="zakat_exemption_other" value="Exemption — Others (please specify)" />
+                    <x-input id="zakat_exemption_other" name="zakat_exemption_other" type="text" class="mt-1 block w-full"
+                        :value="old('zakat_exemption_other', $customer->zakat_exemption_other)" />
                 </div>
             </div>
         </div>
@@ -330,6 +354,7 @@
         reference="AOF-Individual page 14">
         @foreach ($nextOfKin as $index => $row)
             <div class="mb-3 grid grid-cols-1 gap-3 rounded-lg border border-gray-200 p-3 md:grid-cols-4 dark:border-gray-700">
+                <p class="aof-group md:col-span-4">Contact person {{ $loop->iteration }}</p>
                 <div>
                     <x-label value="Name" />
                     <x-input name="next_of_kin[{{ $index }}][name]" type="text" maxlength="150" data-mask="name" class="mt-1 block w-full"

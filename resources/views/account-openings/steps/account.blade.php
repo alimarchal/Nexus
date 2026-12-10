@@ -47,7 +47,7 @@
 
     <x-aof-section title="Type of Account" subtitle="Current and Saving products, local or foreign currency."
         reference="AOF page 4 (Individual) / page 5 (Entity)">
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
                 <x-label for="account_product_id" value="Product" />
                 <select id="account_product_id" name="account_product_id" required
@@ -95,7 +95,7 @@
 
     <x-aof-section title="Operating Instructions" reference="AOF page 4 / 5">
         <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div>
+            <div data-widen-when-hidden="operating_instruction_id">
                 <x-label for="operating_instruction_id" value="Instruction" />
                 <select id="operating_instruction_id" name="operating_instruction_id" required
                     class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
@@ -109,8 +109,8 @@
                 <x-input-error for="operating_instruction_id" class="mt-1" />
             </div>
 
-            <div class="md:col-span-2">
-                <x-label for="operating_instruction_other" value="Other (please specify)" />
+            <div class="md:col-span-2" data-other-for="operating_instruction_id">
+                <x-label for="operating_instruction_other" value="Instruction — Other (please specify)" />
                 <x-input id="operating_instruction_other" name="operating_instruction_other" type="text"
                     class="mt-1 block w-full" :value="old('operating_instruction_other', $account?->operating_instruction_other)" />
             </div>
@@ -125,6 +125,7 @@
 
     <x-aof-section title="Services" reference="AOF page 4 — SMS Alerts, BAJK Digital Channels/App, Statement">
         <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <p class="aof-group md:col-span-3">Alerts &amp; digital channels</p>
             <div class="space-y-2 md:col-span-3">
                 <label class="flex items-center text-sm">
                     <input type="hidden" name="sms_alerts_subscribed" value="0">
@@ -151,6 +152,7 @@
                 </label>
             </div>
 
+            <p class="aof-group md:col-span-3">Statement &amp; deposit</p>
             <div>
                 <x-label for="statement_delivery_mode_id" value="Statement Delivery" />
                 <select id="statement_delivery_mode_id" name="statement_delivery_mode_id"
@@ -197,14 +199,14 @@
 
             <div class="mt-3 grid grid-cols-1 gap-4 md:grid-cols-3" x-show="required" x-cloak>
                 <div>
-                    <x-label value="Quantity Required" />
-                    <x-input name="cheque_book_quantity" type="number" min="1" class="mt-1 block w-full"
+                    <x-label for="cheque_book_quantity" value="Quantity Required" />
+                    <x-input id="cheque_book_quantity" name="cheque_book_quantity" type="number" min="1" class="mt-1 block w-full"
                         :value="old('cheque_book_quantity', $chequeBook?->quantity_required)" />
                     <x-input-error for="cheque_book_quantity" class="mt-1" />
                 </div>
                 <div>
-                    <x-label value="No. of Leaves" />
-                    <select name="cheque_book_leaves" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                    <x-label for="cheque_book_leaves" value="No. of Leaves" />
+                    <select id="cheque_book_leaves" name="cheque_book_leaves" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
                         <option value="">-</option>
                         @foreach ($chequeLeafOptions as $leaves)
                             <option value="{{ $leaves }}" @selected((int) old('cheque_book_leaves', $chequeBook?->leaves_count) === $leaves)>
@@ -215,8 +217,8 @@
                     <x-input-error for="cheque_book_leaves" class="mt-1" />
                 </div>
                 <div>
-                    <x-label value="Others (please specify)" />
-                    <x-input name="cheque_book_leaves_other" type="text" class="mt-1 block w-full"
+                    <x-label for="cheque_book_leaves_other" value="Leaves — Others (please specify)" />
+                    <x-input id="cheque_book_leaves_other" name="cheque_book_leaves_other" type="text" class="mt-1 block w-full"
                         :value="old('cheque_book_leaves_other', $chequeBook?->leaves_other)" />
                 </div>
             </div>

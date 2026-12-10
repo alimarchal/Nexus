@@ -735,7 +735,8 @@ test('the same nationality chosen twice is a validation message, not a server er
             'full_name' => 'Ali Raza', 'date_of_birth' => '1990-05-15',
             'nationalities' => [$pakistan, $pakistan],
         ])
-        ->assertSessionHasErrors(['nationalities.1' => 'Each nationality must be a different country.']);
+        ->assertSessionHasErrors(['nationalities.1' => 'Each nationality must be a different country.'])
+        ->assertSessionDoesntHaveErrors('nationalities.0');
 });
 
 test('the same identification document entered twice is a validation message, not a server error', function () {
