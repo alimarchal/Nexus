@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\WorkflowEvent;
 use App\Services\AccountOpeningWorkflow;
 use App\Services\Workflow\Subjects\AccountOpeningSubject;
+use App\Support\PaperForm\PaperFieldHelp;
 use App\Support\PaperForm\PaperFormLayout;
 use App\Support\PaperForm\PaperFormSchema;
 use App\Support\PaperForm\PaperUploads;
@@ -1098,4 +1099,29 @@ test('the print shows only the chosen answer of a one-choice question, and every
         ->assertSee('data-value="nature_of_business">Other Services: Courier</td>', false)
         ->assertSee('<li class="on">☑ CNIC copies of all partners</li>', false)
         ->assertSee('<li>☐ Partnership deed signed by all partners</li>', false);
+});
+
+test('the old form offers the joint applicant a copy of applicant 1, the field notes on focus and a padlock on the branch boxes', function () {
+    $request = startOldForm($this);
+
+    $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))
+        ->assertSuccessful()
+        ->assertSee('data-copy-applicant', false)
+        ->assertSee('Same as Applicant 1')
+        ->assertSee('data-focus-note', false)
+        ->assertSee(PaperFieldHelp::all()['form_date']['note'])
+        ->assertSee('data-readonly-lock', false)
+        ->assertSee('data-paper-save', false);
+});
+
+test('next, previous and ctrl+s save the old form and keep it open, while save goes to the summary', function () {
+    $request = startOldForm($this);
+
+    $this->actingAs($this->admin)->put(route('account-openings.paper.update', $request), ['data' => ['account_no' => '1234567'], 'save_and_stay' => '1'])
+        ->assertRedirect(route('account-openings.paper.edit', $request))
+        ->assertSessionHas('success', 'The old account opening form was saved.');
+
+    expect($request->paperForm()->firstOrFail()->values()['account_no'] ?? null)->toBe('1234567');
+
+    saveOldForm($this, $request, ['a1_name' => 'Ali Raza'])->assertRedirect(route('account-openings.show', $request));
 });

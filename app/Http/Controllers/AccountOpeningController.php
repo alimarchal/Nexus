@@ -449,6 +449,14 @@ class AccountOpeningController extends Controller implements HasMiddleware
         if ($accountOpeningRequest->isOldEdition()) {
             return redirect()->route('account-openings.paper.edit', $accountOpeningRequest);
         }
+
+        // "Continue form" from the list: the first step that is not complete yet.
+        if ($step === 'next') {
+            return redirect()->route('account-openings.steps.edit', [
+                $accountOpeningRequest,
+                AccountOpeningSteps::next($this->progress($accountOpeningRequest)),
+            ]);
+        }
         abort_unless(array_key_exists($step, self::STEPS), 404);
 
         if ($blocked = $this->blockedFromEditing($accountOpeningRequest) ?? $this->blockedByEarlierStep($accountOpeningRequest, $step)) {
@@ -499,6 +507,13 @@ class AccountOpeningController extends Controller implements HasMiddleware
                 };
             });
         });
+
+        // Ctrl+S: save and stay on the same step.
+        if ($request->boolean('save_and_stay')) {
+            return redirect()
+                ->route('account-openings.steps.edit', [$accountOpeningRequest, $step])
+                ->with('success', self::STEPS[$step].' saved.');
+        }
 
         $next = $this->nextStep($step);
 

@@ -40,6 +40,9 @@
             <label for="{{ $id }}" class="flex items-center gap-2 text-sm font-semibold text-gray-800">
                 @if ($number) <span class="paper-num" aria-hidden="true">{{ $number }}</span> @endif
                 <span>{{ $shown }}@if ($isRequired) <span class="font-bold text-red-600" title="Mandatory">*</span>@endif</span>
+                @if ($field['readonly'] ?? false)
+                    <svg class="size-3.5 shrink-0 text-gray-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" data-readonly-lock><title>Taken from the branch chosen when the request was started</title><path fill-rule="evenodd" d="M10 1a4.5 4.5 0 0 0-4.5 4.5V9H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-.5V5.5A4.5 4.5 0 0 0 10 1Zm3 8V5.5a3 3 0 1 0-6 0V9h6Z" clip-rule="evenodd"/></svg>
+                @endif
             </label>
             @include('account-openings.paper._help_button')
         </div>
@@ -49,7 +52,7 @@
                 @if ($field['readonly'] ?? false)
                     <input id="{{ $id }}" name="data[{{ $name }}]" type="text" value="{{ $current }}" readonly aria-readonly="true" tabindex="-1"
                         class="mt-1 block w-full cursor-not-allowed rounded-md border-gray-200 bg-gray-100 text-gray-700 shadow-sm" aria-describedby="{{ $id }}_hint">
-                    <p id="{{ $id }}_hint" class="mt-1 text-xs text-gray-500">Taken from the branch chosen when the request was started. It cannot be changed here.</p>
+                    <p id="{{ $id }}_hint" class="sr-only">Taken from the branch chosen when the request was started. It cannot be changed here.</p>
                 @elseif ($byAnswer)
                     {{-- The identification number follows the identification type: CNIC, passport or registration card. --}}
                     @php($specs = collect($byAnswer['map'])->map(fn ($f) => ['mask' => $f] + \Illuminate\Support\Arr::only($formats[$f], ['pattern', 'inputmode', 'max', 'placeholder']))->all())
@@ -58,14 +61,14 @@
                         x-bind:pattern="(specs[d.{{ $byAnswer['field'] }}] || {}).pattern || @js($formats['code']['pattern'])" x-bind:inputmode="(specs[d.{{ $byAnswer['field'] }}] || {}).inputmode || 'text'"
                         x-bind:maxlength="(specs[d.{{ $byAnswer['field'] }}] || {}).max || 40" x-bind:placeholder="(specs[d.{{ $byAnswer['field'] }}] || {}).placeholder || ''"
                         aria-describedby="{{ $id }}_hint">
-                    <p id="{{ $id }}_hint" class="mt-1 text-xs text-gray-500" x-text="d.{{ $byAnswer['field'] }} === 'cnic' ? 'CNIC: 13 digits, the dashes are added for you.' : (d.{{ $byAnswer['field'] }} === 'passport' ? 'Passport: 6 to 15 letters and digits.' : 'Letters, digits, - and /.')"></p>
+                    <p id="{{ $id }}_hint" class="paper-format-hint mt-1 text-xs text-gray-500" x-text="d.{{ $byAnswer['field'] }} === 'cnic' ? 'CNIC: 13 digits, the dashes are added for you.' : (d.{{ $byAnswer['field'] }} === 'passport' ? 'Passport: 6 to 15 letters and digits.' : 'Letters, digits, - and /.')"></p>
                 @else
                     <x-input :id="$id" :name="'data['.$name.']'" type="{{ $format === 'phone' ? 'tel' : 'text' }}" autocomplete="off"
                         :maxlength="$maxLength" :value="$current" class="{{ $control }}" x-model="d.{{ $name }}"
                         :pattern="$spec['pattern'] ?? null" :inputmode="$spec['inputmode'] ?? null" :placeholder="$spec['placeholder'] ?? null" :data-mask="$format"
                         :title="$spec ? \Illuminate\Support\Str::ucfirst(\Illuminate\Support\Str::after($spec['message'], 'must be ')) : null" />
                     @if ($format && $format !== 'name')
-                        <p class="mt-1 text-xs text-gray-500">{{ \App\Support\PaperForm\PaperFormHelp::HINTS[$format] }}</p>
+                        <p class="paper-format-hint mt-1 text-xs text-gray-500">{{ \App\Support\PaperForm\PaperFormHelp::HINTS[$format] }}</p>
                     @endif
                 @endif
                 @break
@@ -189,6 +192,11 @@
 
         @if (! empty($field['help']))
             <p class="mt-1 text-xs text-gray-500">{{ $field['help'] }}</p>
+        @endif
+
+        {{-- What to write, shown while the box has focus; the "?" keeps the full help with its rules. --}}
+        @if (! ($field['readonly'] ?? false) && ($focusNote = $fieldHelp[$name]['note'] ?? null))
+            <p class="paper-focus-note mt-1 text-xs text-gray-500" data-focus-note>{{ $focusNote }}</p>
         @endif
     @endif
 

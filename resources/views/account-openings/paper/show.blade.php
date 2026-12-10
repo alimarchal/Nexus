@@ -1,6 +1,10 @@
 @php
     $steps = ['paper' => 'Old paper form'];
     $allComplete = $missing === [];
+    $submitBlocked = $allComplete ? null : [
+        'text' => 'Fill '.count($missing).' more mandatory '.\Illuminate\Support\Str::plural('field', count($missing)).' to submit',
+        'url' => route('account-openings.paper.edit', $accountOpeningRequest),
+    ];
 @endphp
 
 <x-app-layout>

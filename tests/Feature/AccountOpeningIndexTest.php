@@ -152,7 +152,7 @@ test('row actions follow the permissions and the empty state offers a first requ
         ->assertDontSee('Delete '.$request->request_number);
 
     actAs($this, $maker)->get(route('account-openings.index'))
-        ->assertSee(route('account-openings.steps.edit', [$request, 'cif']), false)
+        ->assertSee(route('account-openings.steps.edit', [$request, 'next']), false)
         ->assertSee('Delete '.$request->request_number)
         ->assertDontSee('Delete '.$submitted->request_number);
 });
@@ -243,4 +243,16 @@ test('an individual account row does not get a CNIC line on the list', function 
     ]);
 
     $this->actingAs($this->admin)->get(route('account-openings.index'))->assertSuccessful()->assertDontSee('CNIC 35202-1111111-1');
+});
+
+test('each open request on the list says which stage it waits at and for how long', function () {
+    $request = makeAof($this, $this->branchA);
+    $stage = $request->workflowInstance()->firstOrFail()->stage->name;
+
+    $this->travel(2)->days();
+
+    $this->actingAs($this->admin)->get(route('account-openings.index'))
+        ->assertSuccessful()
+        ->assertSee('data-waiting', false)
+        ->assertSee($stage.' · waiting 2d');
 });

@@ -229,15 +229,41 @@
                 const required = requiredFields();
                 const filled = required.filter(isFilled).length;
                 if (count) {
+                    const left = required.length - filled;
                     count.textContent = required.length === 0
                         ? 'No required fields on this step'
-                        : filled + ' of ' + required.length + ' required fields filled';
+                        : filled + ' of ' + required.length + ' required fields filled' + (left > 0 ? ' · Go to next empty field' : '');
+                    count.disabled = left === 0;
                 }
                 if (meter) {
                     meter.style.width = (required.length === 0 ? 0 : Math.round(filled / required.length * 100)) + '%';
                     meter.parentElement.hidden = required.length === 0;
                 }
             };
+
+            /* Clicking the count jumps to the next empty required field, after the one in focus. */
+            let lastField = null;
+            form.addEventListener('focusin', (event) => {
+                if (event.target !== count && event.target.matches('input, select, textarea')) {
+                    lastField = event.target;
+                }
+            });
+            count?.addEventListener('click', () => {
+                const empty = requiredFields().filter((field) => ! isFilled(field));
+                if (empty.length === 0) {
+                    return;
+                }
+                const after = (candidate) => lastField && candidate !== lastField && (lastField.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING);
+                const field = empty.find(after) ?? empty[0];
+                lastField = field;
+                const select2 = field.nextElementSibling?.classList.contains('select2') ? field.nextElementSibling : null;
+                (select2 ?? field).scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (select2 && window.jQuery) {
+                    window.jQuery(field).select2('open');
+                } else {
+                    field.focus({ preventScroll: true });
+                }
+            });
 
             let pending = null;
             const later = () => {

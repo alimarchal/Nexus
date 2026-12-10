@@ -105,8 +105,8 @@
                             @endforeach
                         </div>
                         <div class="mt-1 flex justify-between text-[11px] tabular-nums text-gray-500">
-                            <span>{{ $visits[0]['from']->format('d M Y, H:i') }}</span>
-                            <span>{{ $isOpen ? 'Open '.$duration((int) $visits[0]['from']->diffInSeconds(now(), true)) : 'Closed '.$visits[array_key_last($visits)]['from']->format('d M Y, H:i') }}</span>
+                            <span>{{ $visits[0]['from']->format('d-m-Y H:i') }}</span>
+                            <span>{{ $isOpen ? 'Open '.$duration((int) $visits[0]['from']->diffInSeconds(now(), true)) : 'Closed '.$visits[array_key_last($visits)]['from']->format('d-m-Y H:i') }}</span>
                         </div>
                     </div>
                 @endif
@@ -138,7 +138,7 @@
                                     <tr class="border-b border-gray-100 align-top text-gray-600" x-show="earlier" x-cloak data-history="{{ $entry->event }}">
                                         <td class="px-3 py-2 font-mono text-xs text-gray-300">&mdash;</td>
                                         <td class="px-3 py-2 text-xs tabular-nums">
-                                            <div>{{ $entry->created_at?->format('d M Y') }}</div>
+                                            <div>{{ $entry->created_at?->format('d-m-Y') }}</div>
                                             <div class="text-gray-500">{{ $entry->created_at?->format('H:i') }}</div>
                                         </td>
                                         <td class="px-3 py-2 font-semibold text-gray-800">{{ $entry->user?->name ?? 'System' }}</td>
@@ -158,13 +158,17 @@
                             </tbody>
                         @endif
 
+                        {{-- An entry saved without a real stage (older print records said "system") shows the stage the case was in then. --}}
+                        @php $stageAtTime = null; $realStage = fn (?string $key): ?string => $key !== null && $stageNames->has($key) ? $key : null; @endphp
                         @forelse ($timeline as $entry)
                             @php
                                 $tone = $entry->event === 'transition' ? ($actionTone[$entry->action] ?? $eventTone['transition']) : ($eventTone[$entry->event] ?? (str_starts_with($entry->event, 'observation_') ? 'bg-orange-50 text-orange-900 ring-orange-200' : 'bg-gray-50 text-gray-700 ring-gray-200'));
-                                $from = $stageName($entry->from_stage_key);
+                                $fromKey = $realStage($entry->from_stage_key) ?? $stageAtTime;
+                                $stageAtTime = $realStage($entry->to_stage_key) ?? $fromKey;
+                                $from = $stageName($fromKey);
                                 $to = $stageName($entry->to_stage_key);
                                 $isWorkflow = in_array($entry->event, $workflowEvents, true);
-                                $rowStage = $entry->from_stage_key ?? $entry->to_stage_key;
+                                $rowStage = $fromKey ?? $realStage($entry->to_stage_key);
                                 $seq = $loop->iteration;
                             @endphp
                             <tbody class="border-b border-gray-100 last:border-b-0" x-data="{ open: false }" x-show="shows({{ $isWorkflow ? 'true' : 'false' }}, @js($rowStage))"
@@ -172,7 +176,7 @@
                                 <tr class="align-top {{ $isWorkflow ? '' : 'text-gray-600' }}">
                                     <td class="px-3 py-2.5 font-mono text-xs text-gray-400">#{{ str_pad((string) $seq, 3, '0', STR_PAD_LEFT) }}</td>
                                     <td class="px-3 py-2.5 text-xs tabular-nums text-gray-700">
-                                        <div>{{ $entry->created_at?->format('d M Y') }}</div>
+                                        <div>{{ $entry->created_at?->format('d-m-Y') }}</div>
                                         <div class="text-gray-500">{{ $entry->created_at?->format('H:i') }}</div>
                                     </td>
                                     <td class="px-3 py-2.5">
@@ -201,7 +205,7 @@
                                     </td>
                                     <td class="px-3 py-2.5">
                                         @if ($from)
-                                            <span class="text-xs font-medium text-gray-700" data-stage="{{ $entry->from_stage_key }}">{{ $from }}</span>
+                                            <span class="text-xs font-medium text-gray-700" data-stage="{{ $fromKey }}">{{ $from }}</span>
                                         @else
                                             <span class="text-xs text-gray-400">&mdash;</span>
                                         @endif

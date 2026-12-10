@@ -4,6 +4,11 @@
     $dueDiligence = $account?->dueDiligences->first();
     $steps = \App\Http\Controllers\AccountOpeningController::STEPS;
     $allComplete = collect($progress)->every(fn (array $row): bool => $row['complete']);
+    $stepsLeft = collect($progress)->reject(fn (array $row): bool => $row['complete'])->count();
+    $submitBlocked = $allComplete ? null : [
+        'text' => 'Finish '.$stepsLeft.' more '.\Illuminate\Support\Str::plural('step', $stepsLeft).' to submit',
+        'url' => route('account-openings.steps.edit', [$accountOpeningRequest, $nextStep]),
+    ];
 @endphp
 
 <x-app-layout>

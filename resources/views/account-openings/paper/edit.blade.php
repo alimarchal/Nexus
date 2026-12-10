@@ -139,7 +139,23 @@
                             section.toggleAttribute('data-compact', shown.length === 1 && ! wide);
                         })));
                     },
-                    step(delta) { const list = this.visible(); const next = list[this.position() + delta]; if (next) { this.go(next.key); } },
+                    // Previous / Next: with unsaved changes the form is saved first and reopens on the step asked for.
+                    step(delta) {
+                        const next = this.visible()[this.position() + delta];
+                        if (! next) { return; }
+                        if (this.$root.hasAttribute('data-dirty')) {
+                            try { localStorage.setItem(this.storeKey, next.key); } catch (e) {}
+                            this.$refs.stay.click();
+                            return;
+                        }
+                        this.go(next.key);
+                    },
+                    // Same as Applicant 1: what a joint applicant usually shares. The copied boxes count as edits (unsaved mark).
+                    copyApplicant() {
+                        const pairs = { a1_nationality: 'a2_nationality', a1_country_of_residence: 'a2_country_of_residence', preferred_language_1: 'preferred_language_2' };
+                        Object.entries(pairs).forEach(([from, to]) => { if (! this.blank(this.d[from])) { this.d[to] = this.d[from]; } });
+                        this.$nextTick(() => Object.values(pairs).forEach((to) => this.$root.querySelector('[name=&quot;data[' + to + ']&quot;]')?.dispatchEvent(new Event('change', { bubbles: true }))));
+                    },
                     hasError(stepKey) { return ((this.steps.find((step) => step.key === stepKey) || {}).sections || []).some((key) => !! this.$root.querySelector('[data-section=&quot;' + key + '&quot;] [data-invalid]')); },
                     init() {
                         const bad = this.$root.querySelector('[data-section] [data-invalid]');
@@ -257,6 +273,13 @@
                                                         @if ($layoutGroup['show'] !== []) x-show="holds(@js($layoutGroup['show']))" x-cloak @endif>
                                                         <legend class="paper-legend">{{ $layoutGroup['legend'] }}@if ($layoutGroup['required']) <span class="text-red-600">*</span>@endif</legend>
                                                         <div class="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2 lg:grid-cols-3">
+                                                            @if ($layoutGroup['legend'] === 'Applicant 2')
+                                                                <div class="-mt-1 flex justify-end md:col-span-full">
+                                                                    <button type="button" @click="copyApplicant()" data-copy-applicant
+                                                                        class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-950 hover:bg-blue-50"
+                                                                        title="Copy the nationality, country of residence and preferred language of Applicant 1">Same as Applicant 1</button>
+                                                                </div>
+                                                            @endif
                                                             @foreach ($layoutGroup['items'] as $item)
                                                                 @include('account-openings.paper._field', ['field' => $item['field'], 'values' => $values, 'label' => $item['label'], 'number' => $item['number']])
                                                             @endforeach
@@ -280,10 +303,11 @@
                         <div class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-white/95 px-4 py-3 shadow-[0_-4px_12px_-6px_rgba(15,23,42,0.15)] backdrop-blur sm:rounded-b-lg sm:px-6 dark:bg-gray-800/95"
                             data-paper-save-bar>
                             <p class="hidden text-xs text-gray-500 sm:block" title="Mandatory boxes must be filled before the form can be submitted for approval."><span class="font-bold text-red-600">*</span> required to submit for approval</p>
-                            <div class="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
+                            <div class="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
                                 <button type="button" x-show="! showAll" :disabled="position() === 0" @click="step(-1)" data-paper-prev
                                     class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-widest text-gray-800 hover:bg-gray-50 disabled:opacity-40">← Previous</button>
-                                <button type="submit"
+                                <button type="submit" name="save_and_stay" value="1" x-ref="stay" hidden data-paper-save-stay></button>
+                                <button type="submit" x-ref="save" data-paper-save title="Save (Ctrl+S saves and stays here)"
                                     class="inline-flex items-center rounded-md border border-transparent bg-blue-950 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white transition duration-150 ease-in-out hover:bg-green-800">Save</button>
                                 <button type="button" x-show="! showAll" :disabled="position() >= visible().length - 1" @click="step(1)" data-paper-next
                                     class="inline-flex items-center rounded-md border border-blue-950 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-widest text-blue-950 hover:bg-blue-50 disabled:opacity-40">Next →</button>
@@ -324,6 +348,17 @@
                 .paper-num { display: inline-flex; min-width: 1.5rem; height: 1.5rem; align-items: center; justify-content: center; border-radius: 9999px; background: #e0e7ff; color: #1e3a8a; font-size: 11px; font-weight: 700; flex-shrink: 0; }
                 .paper-help-btn { display: inline-flex; width: 1.6rem; height: 1.6rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; border: 1px solid #cbd5e1; color: #1e3a8a; font-size: 13px; font-weight: 700; background: #fff; }
                 .paper-help-btn:hover, .paper-help-btn:focus-visible { background: #eff6ff; border-color: #1e3a8a; outline: none; }
+                /* The "?" of a box appears while the box is pointed at or in use (always on touch screens). */
+                @media (hover: hover) {
+                    #paper-form [data-field] .paper-help-btn { opacity: 0; transition: opacity .15s; }
+                    #paper-form [data-field]:hover .paper-help-btn, #paper-form [data-field]:focus-within .paper-help-btn { opacity: 1; }
+                }
+                /* What to write and the format of a box: while it is in use, or once its value is wrong. */
+                #paper-form .paper-focus-note, #paper-form .paper-format-hint { display: none; }
+                #paper-form [data-field]:focus-within > .paper-focus-note,
+                #paper-form [data-field]:focus-within .paper-format-hint,
+                #paper-form [data-field][data-invalid] .paper-format-hint,
+                #paper-form [data-field]:has(:user-invalid) .paper-format-hint { display: block; }
                 .paper-group { border: 1px solid #e5e7eb; border-radius: 0.6rem; padding: 0.75rem 1rem 1rem; background: #fafafa; }
                 /* The drop-downs of this form look like its other boxes: white, the same border, corners and height. */
                 #paper-form .select2-container .select2-selection { background: #fff; border-color: #d1d5db; border-radius: .375rem; min-height: 2.625rem; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
@@ -357,9 +392,15 @@
 
             {{-- Dates typed and shown as dd-mm-yyyy; the form still sends yyyy-mm-dd. --}}
             @include('account-openings.partials.date-inputs')
+            @include('account-openings.partials.form-helpers')
             <script>
                 (() => {
-                    const start = () => window.aofDateInputs(document.getElementById('paper-form'));
+                    const start = () => {
+                        const form = document.getElementById('paper-form');
+                        window.aofDateInputs(form);
+                        const save = form.querySelector('[data-paper-save]');
+                        window.aofFormHelpers(form, { mark: save, dirty: @js($errors->any()), save: () => form.querySelector('[data-paper-save-stay]').click() });
+                    };
                     document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
                 })();
             </script>

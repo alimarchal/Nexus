@@ -77,10 +77,14 @@
                     </div>
 
                     <div class="flex flex-wrap items-center justify-end gap-2" data-actions>
+                        {{-- A disabled Submit says why, and links to where the work is left. --}}
+                        @if ($submitActions->isNotEmpty() && ! ($allComplete ?? true) && ($submitBlocked ?? null))
+                            <a href="{{ $submitBlocked['url'] }}" class="text-xs font-semibold text-amber-800 hover:underline" data-submit-blocked>{{ $submitBlocked['text'] }} &rarr;</a>
+                        @endif
                         @foreach ($submitActions as $transition)
                             <form method="POST" action="{{ route('account-openings.submit', $accountOpeningRequest) }}">
                                 @csrf
-                                <button type="submit" @disabled(! ($allComplete ?? true)) data-action="{{ $transition->action }}"
+                                <button type="submit" @disabled(! ($allComplete ?? true)) data-action="{{ $transition->action }}" @if (! ($allComplete ?? true) && ($submitBlocked ?? null)) title="{{ $submitBlocked['text'] }}" @endif
                                     class="inline-flex items-center rounded-md border border-transparent bg-green-800 px-4 py-2 text-sm font-semibold text-white hover:bg-green-900 disabled:cursor-not-allowed disabled:opacity-50">
                                     {{ $transition->label }}
                                 </button>

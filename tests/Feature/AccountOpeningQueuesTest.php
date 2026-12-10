@@ -104,7 +104,8 @@ test('every print is logged in the audit trail with the user', function () {
         ->and($request->last_printed_by)->toBe($this->checker->id)
         ->and($prints)->toHaveCount(2)
         ->and($prints->pluck('actor_name')->unique()->all())->toBe([$this->checker->name])
-        ->and($prints->last()->note)->toStartWith('Print window opened (copy 2)');
+        ->and($prints->last()->note)->toStartWith('Print window opened (copy 2)')
+        ->and($prints->pluck('from_stage_key')->unique()->all())->toBe([$request->workflowInstance->stageKey()]);
 });
 
 test('viewing the print copy does not count as a print (issue #301)', function () {

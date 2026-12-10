@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\AccountOpeningRequest;
 use App\Models\Branch;
+use App\Models\CustomerCategory;
 use App\Services\AccountOpeningWorkflow;
 use Database\Seeders\BajkAccountOpeningSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -41,6 +43,25 @@ test('the stage tracker says how long the case has waited at its current stage',
 
     actAs($this, $this->checker)->get(route('account-openings.show', $request))->assertOk()
         ->assertSeeInOrder(['data-level="branch_check"', 'Waiting here · 3 days'], false);
+});
+
+test('a disabled submit says how many steps are left and links to the next one', function (): void {
+    $response = actAs($this, $this->maker)->post(route('account-openings.store'), [
+        'branch_id' => $this->branch->id,
+        'aof_form_type' => AccountOpeningRequest::FORM_INDIVIDUAL,
+        'customer_category_id' => CustomerCategory::code('INDIVIDUAL')->firstOrFail()->id,
+        'request_date' => now()->toDateString(),
+    ])->assertRedirect();
+    preg_match('/account-openings\/([0-9a-f-]{36})\//', $response->headers->get('Location'), $matches);
+    $request = AccountOpeningRequest::findOrFail($matches[1]);
+
+    actAs($this, $this->maker)->get(route('account-openings.show', $request))->assertOk()
+        ->assertSee('data-submit-blocked', false)
+        ->assertSee('Finish 6 more steps to submit')
+        ->assertSee(route('account-openings.steps.edit', [$request, 'cif']), false);
+
+    actAs($this, $this->maker)->get(route('account-openings.show', completeAof($this, $this->maker)))->assertOk()
+        ->assertDontSee('data-submit-blocked', false);
 });
 
 test('the form steps fold once the form is submitted', function (): void {

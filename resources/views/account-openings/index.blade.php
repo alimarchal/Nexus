@@ -67,7 +67,7 @@
         'region_id' => $regionNames[$value] ?? $value,
         'cbs_status' => $cbsNames[$value] ?? $value,
         'returned' => 'Returned at least once',
-        'request_date_from', 'request_date_to' => \Illuminate\Support\Carbon::canBeCreatedFromFormat($value, 'Y-m-d') ? \Illuminate\Support\Carbon::parse($value)->format('d M Y') : $value,
+        'request_date_from', 'request_date_to' => \Illuminate\Support\Carbon::canBeCreatedFromFormat($value, 'Y-m-d') ? \Illuminate\Support\Carbon::parse($value)->format('d-m-Y') : $value,
         default => $value,
     };
     $advancedKeys = ['queue', 'region_id', 'cbs_status', 'returned', 'branch_id'];
@@ -400,6 +400,11 @@
                                         <td data-label="Status">
                                             <span class="ak-status ak-status-{{ $statusTone[$accountOpeningRequest->status] ?? 'slate' }}"><i aria-hidden="true"></i>{{ $statusNames[$accountOpeningRequest->status] ?? \Illuminate\Support\Str::headline($accountOpeningRequest->status) }}</span>
                                             <x-aof-resubmitted-tag :request="$accountOpeningRequest" />
+                                            @php $openInstance = $accountOpeningRequest->workflowInstance; @endphp
+                                            @if ($openInstance?->status === 'active' && $openInstance->stage_entered_at)
+                                                {{-- Where the case sits now and for how long, from the eager-loaded instance (no extra query). --}}
+                                                <div class="ak-muted ak-hide-compact" data-waiting title="Waiting at this stage since {{ $openInstance->stage_entered_at->format('d-m-Y H:i') }}">{{ $openInstance->stage?->name }} · waiting {{ $openInstance->stage_entered_at->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE, true, 1) }}</div>
+                                            @endif
                                         </td>
                                         <td class="ak-sticky-end print:hidden" data-label="">
                                             <div class="aof-act" x-data="{ open: false, pos: '',
@@ -418,7 +423,7 @@
                                                 </button>
                                                 <div class="aof-menu" role="menu" x-show="open" x-cloak style="display:none" :style="pos" @click.outside="open = false">
                                                     @if ($canMake)
-                                                        <a role="menuitem" href="{{ route('account-openings.steps.edit', [$accountOpeningRequest, 'cif']) }}" aria-label="Continue {{ $accountOpeningRequest->request_number }}">
+                                                        <a role="menuitem" href="{{ route('account-openings.steps.edit', [$accountOpeningRequest, 'next']) }}" aria-label="Continue {{ $accountOpeningRequest->request_number }}">
                                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m16.86 4.49 2.65 2.65M4 20l4.2-.9 10.9-10.9a1.9 1.9 0 0 0-2.7-2.7L5.5 16.4 4 20Z" /></svg>
                                                             Continue form
                                                         </a>

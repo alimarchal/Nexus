@@ -89,6 +89,13 @@ class PaperAccountOpeningController extends Controller implements HasMiddleware
             }
         });
 
+        // Next / Previous / Ctrl+S save and keep the form open (on the step the browser remembers).
+        if ($request->boolean('save_and_stay')) {
+            return redirect()
+                ->route('account-openings.paper.edit', $accountOpeningRequest)
+                ->with('success', 'The old account opening form was saved.');
+        }
+
         return redirect()
             ->route('account-openings.show', $accountOpeningRequest)
             ->with('success', 'The old account opening form was saved.');
