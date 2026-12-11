@@ -173,6 +173,28 @@
         .aof-menu .is-danger:hover { background: #fef2f2; }
         .ak-perpage label { white-space: nowrap; }
         @media print { .aof-filters, .aof-ranges { display: none !important; } }
+
+        /* Phones: each request is a card. Request and date on top, the customer, the status, form and account side by
+           side, the actions at the bottom; the row number is left out and a draft keeps its amber edge. */
+        @media screen and (max-width: 767px) {
+            .aof-table > tbody > tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "request dated" "customer customer" "status status" "form account" "actions actions"; }
+            .aof-table > tbody > tr.aof-draft { border-left: 4px solid #f59e0b; }
+            .aof-table > tbody > tr.aof-draft > td:first-child { box-shadow: none; }
+            section[aria-label="Account opening requests"] > .ak-tabs { position: static; }
+            .aof-table > tbody > tr > td { display: block; min-width: 0; padding: 4px 14px; border: 0; text-align: left; }
+            .aof-table > tbody > tr > td::before { display: block; margin-bottom: 1px; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
+            .aof-table > tbody > tr > td:is([data-label="Request"], [data-label="Dated"], [data-label="Customer"], [data-label="Status"])::before { content: none; }
+            .aof-table > tbody > tr > td[data-label="#"] { display: none; }
+            .aof-table > tbody > tr > td[data-label="Request"] { grid-area: request; padding-top: 12px; }
+            .aof-table > tbody > tr > td[data-label="Request"] .ak-primary-link { font-size: 15px; }
+            .aof-table > tbody > tr > td[data-label="Dated"] { grid-area: dated; padding-top: 12px; text-align: right; color: var(--ak-muted); }
+            .aof-table > tbody > tr > td[data-label="Customer"] { grid-area: customer; }
+            .aof-table > tbody > tr > td[data-label="Customer"] > div:first-child { font-weight: 600; }
+            .aof-table > tbody > tr > td[data-label="Status"] { grid-area: status; }
+            .aof-table > tbody > tr > td[data-label="Form / category"] { grid-area: form; }
+            .aof-table > tbody > tr > td[data-label="Account"] { grid-area: account; text-align: right; }
+            .aof-table > tbody > tr > td.ak-sticky-end { grid-area: actions; padding: 8px 14px 10px; border-top: 1px solid #eef0f3; }
+        }
     </style>
 
     <div class="ak-page" x-data="{ confirm: { open: false, url: '', number: '' } }"
