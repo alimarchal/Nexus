@@ -87,14 +87,14 @@
                                 <button type="button"
                                         class="group relative flex min-w-[5.5rem] flex-col justify-center px-2.5 text-left transition"
                                         style="flex: {{ max($visit['seconds'], 1) }} 1 0%"
-                                        :class="stage === null || stage === @js($visit['key']) ? '{{ $visit['current'] ? 'bg-blue-950 text-white' : ($visit['closed'] ? 'bg-green-700 text-white' : 'bg-slate-100 text-slate-800 hover:bg-slate-200') }}' : 'bg-white text-gray-400'"
+                                        :class="stage === null || stage === @js($visit['key']) ? '{{ $visit['current'] ? 'bg-green-50 text-green-900 ring-1 ring-inset ring-green-200' : ($visit['closed'] ? 'bg-green-700 text-white' : 'bg-slate-100 text-slate-800 hover:bg-slate-200') }}' : 'bg-white text-gray-400'"
                                         @click="stage = stage === @js($visit['key']) ? null : @js($visit['key'])"
                                         title="{{ $stageName($visit['key']) }}: {{ $visit['from']->format('d-m-Y H:i') }} to {{ $visit['current'] ? 'now' : $visit['to']?->format('d-m-Y H:i') }}"
                                         data-stage-visit="{{ $visit['key'] }}">
                                     <span class="truncate text-xs font-semibold">{{ $stageName($visit['key']) }}</span>
                                     <span class="truncate text-[11px] tabular-nums opacity-80">
                                         @if ($visit['current'])
-                                            <span class="me-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400 align-middle"></span>Now &middot; {{ $duration($visit['seconds']) }}
+                                            <span class="me-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-green-600 align-middle"></span>Now &middot; {{ $duration($visit['seconds']) }}
                                         @elseif ($visit['closed'])
                                             Closed
                                         @else
