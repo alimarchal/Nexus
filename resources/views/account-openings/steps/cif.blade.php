@@ -2,7 +2,8 @@
     $individual = $customer->individual;
     $organization = $customer->organization;
     $selectedNationalities = old('nationalities', $customer->nationalities->sortBy('sequence')->pluck('country_id')->all());
-    $selectedSpecial = old('special_categories', $customer->specialCategories->pluck('id')->all());
+    $savedSpecial = $customer->specialCategories->first();
+    $selectedSpecial = (string) old('special_category_id', $savedSpecial?->id);
 @endphp
 
 <x-aof-step :accountOpeningRequest="$accountOpeningRequest" :step="$step" :progress="$progress"
@@ -33,34 +34,45 @@
     @if ($customer->needsIndividualProfile())
         <x-aof-section title="Special Category of Account"
             reference="AOF-Individual page 2 — Special Category (if any)">
-            <div class="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-4">
+            {{-- One category per account, so these are radios; "Clear" removes the choice since the category is optional. --}}
+            <div class="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-4" x-data="{ selected: @js($selectedSpecial) }">
                 @foreach ($specialCategories as $special)
-                    @php $isChecked = in_array($special->id, (array) $selectedSpecial, true); @endphp
-                    @if ($special->requires_extra_value)
-                        {{-- A category that needs a detail (e.g. years abroad) gets a full-size box once it is ticked. --}}
-                        <div class="col-span-2 md:col-span-4 md:order-last" x-data="{ on: {{ $isChecked ? 'true' : 'false' }} }">
+                    @if ($special->requires_extra_value || $special->is_other)
+                        {{-- A category that needs a detail (years abroad, or what "Others" means) gets a full-size box once it is chosen. --}}
+                        <div class="col-span-2 md:col-span-4 md:order-last">
                             <label class="flex items-center space-x-2 text-sm">
-                                <input type="checkbox" name="special_categories[]" value="{{ $special->id }}" x-model="on"
-                                    @checked($isChecked)
-                                    class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">
+                                <input type="radio" name="special_category_id" value="{{ $special->id }}" x-model="selected"
+                                    @checked($selectedSpecial === $special->id)
+                                    class="border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">
                                 <span>{{ $special->name }}</span>
                             </label>
-                            <div class="mt-2 max-w-md ps-6" x-show="on" x-cloak>
-                                <x-label for="special_category_value_{{ $special->id }}" :value="$special->extra_value_label ?: 'Details'" />
-                                <x-input id="special_category_value_{{ $special->id }}" name="special_category_values[{{ $special->id }}]" type="text"
-                                    class="mt-1 block w-full"
-                                    :value="old('special_category_values.' . $special->id, $customer->specialCategories->firstWhere('id', $special->id)?->pivot?->extra_value)" />
+                            <div class="mt-2 max-w-md ps-6" x-show="selected === @js($special->id)" x-cloak>
+                                @if ($special->is_other)
+                                    <x-label for="special_category_other" value="Others (please specify)" />
+                                    <x-input id="special_category_other" name="special_category_other" type="text"
+                                        class="mt-1 block w-full"
+                                        :value="old('special_category_other', $savedSpecial?->id === $special->id ? $savedSpecial->pivot->other_description : null)" />
+                                    <x-input-error for="special_category_other" class="mt-1" />
+                                @else
+                                    <x-label for="special_category_value" :value="$special->extra_value_label ?: 'Details'" />
+                                    <x-input id="special_category_value" name="special_category_value" type="text"
+                                        class="mt-1 block w-full"
+                                        :value="old('special_category_value', $savedSpecial?->id === $special->id ? $savedSpecial->pivot->extra_value : null)" />
+                                @endif
                             </div>
                         </div>
                     @else
                         <label class="flex items-center space-x-2 text-sm">
-                            <input type="checkbox" name="special_categories[]" value="{{ $special->id }}"
-                                @checked($isChecked)
-                                class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">
+                            <input type="radio" name="special_category_id" value="{{ $special->id }}" x-model="selected"
+                                @checked($selectedSpecial === $special->id)
+                                class="border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">
                             <span>{{ $special->name }}</span>
                         </label>
                     @endif
                 @endforeach
+                <div class="col-span-2 md:col-span-4 md:order-last" x-show="selected" x-cloak>
+                    <button type="button" class="text-sm text-indigo-600 hover:underline" @click="selected = ''">Clear selection</button>
+                </div>
             </div>
         </x-aof-section>
 

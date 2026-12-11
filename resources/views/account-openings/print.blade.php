@@ -77,7 +77,7 @@
                 <th>Special Category of Account</th>
                 <td colspan="3">
                     @foreach ($customer->specialCategories as $special)
-                        {{ $special->name }}@if ($special->pivot->extra_value) ({{ $special->pivot->extra_value }})@endif
+                        {{ $special->name }}@if ($special->pivot->extra_value) ({{ $special->pivot->extra_value }})@endif@if ($special->pivot->other_description) ({{ $special->pivot->other_description }})@endif
                         @if (! $loop->last) &middot; @endif
                     @endforeach
                 </td>
