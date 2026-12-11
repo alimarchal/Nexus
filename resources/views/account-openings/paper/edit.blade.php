@@ -240,8 +240,8 @@
                                     id="step-{{ $section['key'] }}" tabindex="-1" class="paper-section scroll-mt-4 outline-none">
                                     @if (isset($help[$section['key']]))
                                         <div class="float-right ms-2" x-data="{ open: false }">
-                                            <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-gray-300 text-sm font-bold text-blue-900 hover:bg-blue-50"
-                                                @click="open = true; $nextTick(() => $refs.dialog.showModal())" aria-label="Help: {{ $section['title'] }}" data-section-help="{{ $section['key'] }}">?</button>
+                                            <button type="button" class="inline-flex size-5 cursor-pointer items-center justify-center rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 hover:bg-gray-200 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
+                                                @click="open = true; $nextTick(() => $refs.dialog.showModal())" aria-label="Help: {{ $section['title'] }}" title="Help: {{ $section['title'] }}" data-section-help="{{ $section['key'] }}">i</button>
                                             <dialog x-ref="dialog" class="paper-dialog" @close="open = false" aria-labelledby="help-{{ $section['key'] }}">
                                                 <div class="flex items-start justify-between gap-4 border-b border-gray-200 bg-gray-50 px-6 py-4">
                                                     <div>
@@ -346,8 +346,9 @@
 
             <style>
                 .paper-num { display: inline-flex; min-width: 1.5rem; height: 1.5rem; align-items: center; justify-content: center; border-radius: 9999px; background: #e0e7ff; color: #1e3a8a; font-size: 11px; font-weight: 700; flex-shrink: 0; }
-                .paper-help-btn { display: inline-flex; width: 1.6rem; height: 1.6rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; border: 1px solid #cbd5e1; color: #1e3a8a; font-size: 13px; font-weight: 700; background: #fff; }
-                .paper-help-btn:hover, .paper-help-btn:focus-visible { background: #eff6ff; border-color: #1e3a8a; outline: none; }
+                .paper-help-btn { display: inline-flex; width: 1.1rem; height: 1.1rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; color: #6b7280; font-size: 11px; font-weight: 600; background: #f3f4f6; cursor: pointer; }
+                .paper-help-btn:hover { background: #e5e7eb; color: #374151; }
+                .paper-help-btn:focus-visible { background: #e5e7eb; color: #374151; outline: 2px solid #16a34a; outline-offset: 1px; }
                 /* The "?" of a box appears while the box is pointed at or in use (always on touch screens). */
                 @media (hover: hover) {
                     #paper-form [data-field] .paper-help-btn { opacity: 0; transition: opacity .15s; }
