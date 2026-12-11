@@ -128,20 +128,17 @@ test('the request page lists observations with their answers, and the branch can
         ->assertSee('data-observation-status="answered"', false);
 });
 
-test('print includes observations and events', function (): void {
+test('print leaves out observations and events', function (): void {
     $request = screensPicked($this);
     app(AccountOpeningSubject::class)->setRiskCategory($request, $this->officer, RiskCategory::query()->where('code', 'LOW')->sole());
     app(ObservationService::class)->raise($this->workflow->instance($request), $this->officer, ['field_key' => 'contacts.mobile', 'field_label' => 'Mobile', 'body' => 'Mobile number is missing']);
     $request = AofActors::act($request, $this->officer, 'observe', ['reason' => 'Please answer the observations.']);
 
     actAs($this, $this->officer)->get(route('account-openings.print', $request))->assertOk()
-        ->assertSee('data-print-observations', false)
-        ->assertSee('Mobile number is missing')
-        ->assertSee('data-print-timeline', false)
-        ->assertSee('Please answer the observations.')
-        ->assertSee('Branch Manager')
-        ->assertSee('Desk Officer')
-        ->assertSee('Risk category: Low', false);
+        ->assertDontSee('data-print-observations', false)
+        ->assertDontSee('Mobile number is missing')
+        ->assertDontSee('data-print-timeline', false)
+        ->assertDontSee('Please answer the observations.');
 });
 
 test('a user without any aof permission gets 403 on the page', function (): void {

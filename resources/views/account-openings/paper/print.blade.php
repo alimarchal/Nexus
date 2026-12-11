@@ -32,8 +32,6 @@
         <span>{{ $request->request_number }} &middot; {{ $request->branch?->code }} {{ $request->branch?->name }}</span>
         <span>Printed {{ now()->format('d-m-Y H:i') }} by {{ auth()->user()?->name }}</span>
     </footer>
-
-    @include('account-openings.partials.print-audit', ['request' => $request])
 </div>
 </body>
 </html>

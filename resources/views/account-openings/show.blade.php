@@ -28,7 +28,7 @@
             <div class="ak-head-actions">
                 <x-help.button :topic="match($accountOpeningRequest->status) { 'draft' => 'steps', 'submitted', 'under_review' => 'verify', 'rejected' => 'returned', default => 'locked' }" />
                 <a href="{{ route('account-openings.index') }}" class="ak-btn ak-btn-outline"><span aria-hidden="true">←</span> Back to list</a>
-                <x-aof-print-button :request="$accountOpeningRequest" variant="more" />
+                <x-aof-print-button :request="$accountOpeningRequest" />
                 {{-- A returned form is edited from the "Edit form" button next to the reason (issue #298): one way only. --}}
                 @if (($canEdit ?? false) && ! ($accountOpeningRequest->rejection_reason || collect($observations ?? [])->whereIn('status', ['open', 'answered'])->isNotEmpty()))
                         <a href="{{ route('account-openings.steps.edit', [$accountOpeningRequest, $nextStep]) }}" class="ak-btn ak-btn-primary">

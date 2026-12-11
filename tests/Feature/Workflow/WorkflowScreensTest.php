@@ -125,13 +125,14 @@ test('repeated prints by the same person fold into one row in the audit register
         ->and(substr_count($html, 'data-timeline-event="printed"'))->toBe(3);
 });
 
-test('the case page leaves out the summary cards the status bar already covers, and keeps print in a More menu', function (): void {
+test('the case page leaves out the summary cards the status bar already covers, and shows Print form and View copy as buttons', function (): void {
     $request = completeAof($this, $this->maker);
 
     actAs($this, $this->maker)->get(route('account-openings.show', $request))->assertOk()
         ->assertDontSee('data-kpi-submitted', false)
         ->assertDontSee('Steps complete')
-        ->assertSee('data-aof-more', false)
+        ->assertDontSee('data-aof-more', false)
+        ->assertSee('data-aof-print-button', false)
         ->assertSee('data-aof-view-copy', false);
 });
 
