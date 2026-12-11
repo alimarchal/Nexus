@@ -38,7 +38,7 @@
             @endphp
             {{-- Action bar: one status line and the actions open to this user. It stays at the top while the form is read. --}}
             <div id="workflow" data-no-comment data-stage="{{ $stageKey }}"
-                class="sticky top-16 z-30 rounded-lg border border-gray-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur sm:px-6 dark:bg-gray-800">
+                class="nexus-sticky-under-header z-30 rounded-lg border border-gray-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur sm:px-6 dark:bg-gray-800">
                 @if (session('error'))
                     <div class="mb-3 rounded-md border border-red-300 bg-red-50 px-4 py-2 text-sm font-semibold text-red-800" role="alert">{{ session('error') }}</div>
                 @endif

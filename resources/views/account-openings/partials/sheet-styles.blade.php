@@ -29,6 +29,18 @@
     .aof-sheet ul.checklist li.on { color: #111; font-weight: 600; }
     .aof-sheet .muted { color: #777; font-weight: 400; }
 
+    /* On a phone the request page stacks each label above its value; repeated lists scroll sideways. Print is untouched. */
+    @media screen and (max-width: 639px) {
+        .aof-sheet.on-screen table.kv, .aof-sheet.on-screen table.kv > tbody, .aof-sheet.on-screen table.kv > tbody > tr,
+        .aof-sheet.on-screen table.kv > tbody > tr > th, .aof-sheet.on-screen table.kv > tbody > tr > td { display: block; width: 100%; }
+        .aof-sheet.on-screen table.kv > colgroup { display: none; }
+        .aof-sheet.on-screen table.kv > tbody > tr > th { border-bottom: 0; padding-bottom: 0; }
+        .aof-sheet.on-screen table.kv > tbody > tr > td { border-top: 0; }
+        .aof-sheet.on-screen table.kv > tbody > tr > td.nested { overflow-x: auto; }
+        .aof-sheet.on-screen table.kv table.list { min-width: 32rem; }
+        .aof-sheet.on-screen ul.checklist { columns: 1; }
+    }
+
     .aof-sheet .legal, .aof-sheet .paper-terms > div { border: 1px solid #c4c4c4; padding: 6px 10px; font-size: 8.5pt; line-height: 1.35; margin-bottom: 8px; }
     .aof-sheet .legal h3, .aof-sheet .paper-terms h4 { margin: 0 0 4px; font-size: 9pt; }
     .aof-sheet .legal ol, .aof-sheet .paper-terms ol { margin: 0 0 6px; padding-left: 18px; columns: 2; column-gap: 24px; list-style: decimal; }

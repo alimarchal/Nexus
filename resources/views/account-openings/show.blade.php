@@ -212,30 +212,32 @@
                     </dl>
 
                     <h4 class="mb-2 mt-6 text-sm font-bold text-gray-600">Applicants</h4>
-                    <table class="w-full text-sm">
-                        <thead class="bg-green-800 text-xs uppercase text-white">
-                            <tr>
-                                <th class="px-2 py-1 text-left">#</th>
-                                <th class="px-2 py-1 text-left">Name</th>
-                                <th class="px-2 py-1 text-left">Role</th>
-                                <th class="px-2 py-1 text-center">Signatory</th>
-                                <th class="px-2 py-1 text-center">Specimen</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse ($account->holders as $holder)
-                                <tr class="border-b border-gray-200 dark:border-gray-700">
-                                    <td class="px-2 py-1">{{ $holder->applicant_number }}</td>
-                                    <td class="px-2 py-1">{{ $holder->customer?->displayName() ?? $holder->customer?->cif_number }}</td>
-                                    <td class="px-2 py-1">{{ \Illuminate\Support\Str::headline($holder->holder_role) }}</td>
-                                    <td class="px-2 py-1 text-center">{{ $holder->is_signatory ? 'Yes' : 'No' }}</td>
-                                    <td class="px-2 py-1 text-center">{{ $holder->specimenSignatures->where('is_active', true)->count() }}</td>
+                    <div class="overflow-x-auto">
+                        <table class="w-full min-w-[32rem] text-sm">
+                            <thead class="bg-green-800 text-xs uppercase text-white">
+                                <tr>
+                                    <th class="px-2 py-1 text-left">#</th>
+                                    <th class="px-2 py-1 text-left">Name</th>
+                                    <th class="px-2 py-1 text-left">Role</th>
+                                    <th class="px-2 py-1 text-center">Signatory</th>
+                                    <th class="px-2 py-1 text-center">Specimen</th>
                                 </tr>
-                            @empty
-                                <tr><td colspan="5" class="px-2 py-3 text-center text-gray-400">No applicants recorded.</td></tr>
-                            @endforelse
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                @forelse ($account->holders as $holder)
+                                    <tr class="border-b border-gray-200 dark:border-gray-700">
+                                        <td class="px-2 py-1">{{ $holder->applicant_number }}</td>
+                                        <td class="px-2 py-1">{{ $holder->customer?->displayName() ?? $holder->customer?->cif_number }}</td>
+                                        <td class="px-2 py-1">{{ \Illuminate\Support\Str::headline($holder->holder_role) }}</td>
+                                        <td class="px-2 py-1 text-center">{{ $holder->is_signatory ? 'Yes' : 'No' }}</td>
+                                        <td class="px-2 py-1 text-center">{{ $holder->specimenSignatures->where('is_active', true)->count() }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="5" class="px-2 py-3 text-center text-gray-400">No applicants recorded.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             @endif
 
@@ -261,37 +263,39 @@
             {{-- Documents --}}
             <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg">
                 <h3 class="mb-4 text-base font-bold text-green-800">Documentation</h3>
-                <table class="w-full text-sm">
-                    <thead class="bg-green-800 text-xs uppercase text-white">
-                        <tr>
-                            <th class="px-2 py-1 text-left">Document</th>
-                            <th class="px-2 py-1 text-center">Status</th>
-                            <th class="px-2 py-1 text-center">Attested</th>
-                            <th class="px-2 py-1 text-center">File</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse ($accountOpeningRequest->documents as $document)
-                            <tr class="border-b border-gray-200 dark:border-gray-700">
-                                <td class="px-2 py-1">{{ $document->documentType?->name }}</td>
-                                <td class="px-2 py-1 text-center">{{ ucfirst($document->status) }}</td>
-                                <td class="px-2 py-1 text-center">{{ $document->is_attested ? 'Yes' : 'No' }}</td>
-                                <td class="px-2 py-1 text-center">
-                                    @if ($document->file_path)
-                                        <a class="text-blue-600 underline"
-                                            href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $document->file_path) }}" target="_blank">
-                                            View
-                                        </a>
-                                    @else
-                                        -
-                                    @endif
-                                </td>
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[28rem] text-sm">
+                        <thead class="bg-green-800 text-xs uppercase text-white">
+                            <tr>
+                                <th class="px-2 py-1 text-left">Document</th>
+                                <th class="px-2 py-1 text-center">Status</th>
+                                <th class="px-2 py-1 text-center">Attested</th>
+                                <th class="px-2 py-1 text-center">File</th>
                             </tr>
-                        @empty
-                            <tr><td colspan="4" class="px-2 py-3 text-center text-gray-400">No documents recorded yet.</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @forelse ($accountOpeningRequest->documents as $document)
+                                <tr class="border-b border-gray-200 dark:border-gray-700">
+                                    <td class="px-2 py-1">{{ $document->documentType?->name }}</td>
+                                    <td class="px-2 py-1 text-center">{{ ucfirst($document->status) }}</td>
+                                    <td class="px-2 py-1 text-center">{{ $document->is_attested ? 'Yes' : 'No' }}</td>
+                                    <td class="px-2 py-1 text-center">
+                                        @if ($document->file_path)
+                                            <a class="text-blue-600 underline"
+                                                href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $document->file_path) }}" target="_blank">
+                                                View
+                                            </a>
+                                        @else
+                                            -
+                                        @endif
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="4" class="px-2 py-3 text-center text-gray-400">No documents recorded yet.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
             </div>
