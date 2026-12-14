@@ -89,7 +89,7 @@
                     </select>
                 </div>
 
-                <div class="md:col-span-5">
+                <div class="md:col-span-5 lg:col-span-2">
                     <x-label for="full_name" value="*Name (as per CNIC)" />
                     <x-input id="full_name" name="full_name" type="text" data-mask="name" class="mt-1 block w-full"
                         :value="old('full_name', $individual?->full_name)" />
@@ -110,13 +110,13 @@
                     </select>
                 </div>
 
-                <div class="md:col-span-5">
+                <div class="md:col-span-5 lg:col-span-2">
                     <x-label for="parent_or_spouse_name" value="Father / Husband Name" />
                     <x-input id="parent_or_spouse_name" name="parent_or_spouse_name" type="text" data-mask="name"
                         class="mt-1 block w-full" :value="old('parent_or_spouse_name', $individual?->parent_or_spouse_name)" />
                 </div>
 
-                <div class="md:col-span-6">
+                <div class="md:col-span-6 lg:col-span-3">
                     <x-label for="mother_maiden_name" value="*Mother's Maiden Name" />
                     <x-input id="mother_maiden_name" name="mother_maiden_name" type="text" data-mask="name" class="mt-1 block w-full"
                         :value="old('mother_maiden_name', $individual?->mother_maiden_name)" />
