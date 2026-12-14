@@ -168,6 +168,12 @@
                                 $stageAtTime = $realStage($entry->to_stage_key) ?? $entryStages[$index];
                             }
 
+                            // Whether each row is a workflow action and which stage it filters under, so the register can say when a filter hides every row.
+                            $rowFilters = $timeline->values()->map(fn ($entry, int $index): array => [
+                                in_array($entry->event, $workflowEvents, true),
+                                $entryStages[$index] ?? $realStage($entry->to_stage_key),
+                            ])->all();
+
                             // The same audit entry repeated in a row (by the same person, at the same stage) folds into one row.
                             $groupStarts = [];
                             $groupOf = [];
@@ -309,6 +315,22 @@
                         @empty
                             <tbody><tr><td colspan="6" class="px-3 py-4 text-sm text-gray-500">No history yet.</td></tr></tbody>
                         @endforelse
+                        @if ($timeline->isNotEmpty())
+                            <tbody x-data="{ rows: @js($rowFilters), hasEarlier: @js($earlier->isNotEmpty()) }"
+                                   x-show="! rows.some(([isWorkflow, key]) => shows(isWorkflow, key)) && ! (hasEarlier && only === 'all' && stage === null)" x-cloak
+                                   data-timeline-empty>
+                                <tr>
+                                    <td colspan="6" class="px-3 py-4 text-sm text-gray-500">
+                                        <template x-if="only === 'workflow'">
+                                            <span>No workflow actions <span x-text="stage === null ? 'yet' : 'at this stage'"></span>. <button type="button" class="font-semibold text-blue-800 hover:underline" @click="only = 'all'">Show the audit entries</button></span>
+                                        </template>
+                                        <template x-if="only === 'all'">
+                                            <span>Nothing recorded at this stage.</span>
+                                        </template>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        @endif
                     </table>
                 </div>
             </div>
