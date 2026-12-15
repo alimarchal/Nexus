@@ -30,6 +30,8 @@
             @endforeach
         </nav>
 
+        @include('settings.holidays._calendar')
+
         <section class="ak-card overflow-x-auto">
             <table class="min-w-full text-sm">
                 <thead><tr class="text-left text-xs uppercase tracking-wide text-gray-500 border-b bg-gray-50">
@@ -68,7 +70,7 @@
             </table>
         </section>
 
-        <section class="ak-card p-4">
+        <section class="ak-card p-4" id="add-holiday">
             <h2 class="text-base font-bold">Add a holiday</h2>
             <form method="POST" action="{{ route('settings.holidays.store') }}" class="mt-2 grid gap-2 sm:grid-cols-3">
                 @csrf

@@ -156,7 +156,14 @@ test('holidays are kept in Settings by those allowed to', function () {
     actAs($this, $this->admin)->post(route('settings.holidays.store'), ['date' => '2026-12-25', 'name' => 'Again'])
         ->assertSessionHasErrors(['date' => 'A holiday is already entered on this date.']);
 
-    actAs($this, $this->admin)->get(route('settings.holidays.index', ['year' => 2026]))->assertSuccessful()->assertSee('Quaid-e-Azam Day');
+    actAs($this, $this->admin)->get(route('settings.holidays.index', ['year' => 2026]))->assertSuccessful()->assertSee('Quaid-e-Azam Day')
+        ->assertSee('data-holiday-calendar', false)
+        ->assertSee('title="Quaid-e-Azam Day" data-holiday-day="2026-12-25"', false)
+        ->assertSee(e(route('settings.holidays.index', ['year' => 2026, 'date' => '2026-12-24'])).'#add-holiday', false) // a working day links to Add
+        ->assertDontSee(e(route('settings.holidays.index', ['year' => 2026, 'date' => '2026-12-26'])), false);          // a Saturday does not
+
+    actAs($this, $this->admin)->get(route('settings.holidays.index', ['year' => 2026, 'date' => '2026-12-24']))
+        ->assertSee('value="2026-12-24"', false);
     actAs($this, $this->maker)->get(route('settings.holidays.index'))->assertForbidden();
     actAs($this, $this->maker)->post(route('settings.holidays.store'), ['date' => '2026-12-28', 'name' => 'Not allowed'])->assertForbidden();
 });
