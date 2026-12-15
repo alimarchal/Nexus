@@ -122,15 +122,7 @@ final class WorkflowNotifier
     /** @return Collection<int, User> */
     private function managers(WorkflowInstance $instance): Collection
     {
-        $permission = $this->actors->managerPermissionFor($instance);
-
-        return User::query()->where('is_active', 'Yes')
-            ->whereDoesntHave('roles', fn ($roles) => $roles->where('name', 'super-admin'))
-            ->where(fn ($holders) => $holders
-                ->whereHas('permissions', fn ($p) => $p->where('name', $permission))
-                ->orWhereHas('roles.permissions', fn ($p) => $p->where('name', $permission)))
-            ->whereDoesntHave('deniedPermissions', fn ($p) => $p->where('name', $permission))
-            ->get();
+        return $this->actors->managers($instance)->get();
     }
 
     private function lastActorAt(WorkflowInstance $instance, string $scope): ?int

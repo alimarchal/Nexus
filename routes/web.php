@@ -33,6 +33,7 @@ use App\Http\Controllers\EmployeeResourceController;
 use App\Http\Controllers\FileCategoryController;
 use App\Http\Controllers\FileManagementSystemController;
 use App\Http\Controllers\HelpController;
+use App\Http\Controllers\HolidayController;
 use App\Http\Controllers\ManagerController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PaperAccountOpeningController;
@@ -104,6 +105,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::post('/versions/{version}/publish', [WorkflowSettingsController::class, 'publish'])->name('publish');
     });
     Route::resource('/settings/risk-categories', RiskCategoryController::class)->only(['index', 'store', 'update', 'destroy'])->names('settings.risk-categories');
+    Route::resource('/settings/holidays', HolidayController::class)->only(['index', 'store', 'update', 'destroy'])->names('settings.holidays');
     Route::post('/settings/designations/{designation}/toggle-active', [DesignationController::class, 'toggleActive'])->name('settings.designations.toggle-active');
     Route::resource('/settings/designations', DesignationController::class)->except('show')->names('settings.designations');
     Route::prefix('settings/database')->name('settings.database.')->group(function () {

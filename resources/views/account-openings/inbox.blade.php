@@ -89,6 +89,7 @@
                                 @if ($case?->isActive())
                                     <span class="ak-status ak-status-blue">{{ $case->stage?->name }}</span>
                                     <x-aof-resubmitted-tag :request="$row" />
+                                    <x-aof-tat-badge :request="$row" />
                                     @if ($hold = $row->referrals->first())<div class="mt-1"><span class="ak-status ak-status-amber" data-on-hold>On hold: with {{ $hold->recipientName() }}</span></div>@endif
                                 @else
                                     <span class="ak-status {{ $case?->status === 'declined' ? 'ak-status-red' : 'ak-status-green' }}">{{ ucfirst((string) ($case?->status ?? $row->status)) }}</span>

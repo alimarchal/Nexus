@@ -156,6 +156,14 @@ class AccountOpeningController extends Controller implements HasMiddleware
                         default => null,
                     };
                 }),
+                // SBP turnaround (#325): running requests past their due date, or due today.
+                AllowedFilter::callback('tat', function ($query, $value): void {
+                    match ((string) $value) {
+                        'overdue' => $query->overdue(),
+                        'due_today' => $query->dueToday(),
+                        default => null,
+                    };
+                }),
                 AllowedFilter::callback('region_id', fn ($query, $value) => $query->whereIn('branch_id', Branch::query()->where('region_id', $value)->select('id'))),
                 AllowedFilter::callback('cbs_status', fn ($query, $value) => $value === 'none' ? $query->whereNull('cbs_status') : $query->where('cbs_status', $value)),
                 // "resubmitted" is the rule of the Resubmitted tag (issue #309); any other value: returned at least once.
@@ -187,7 +195,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
      * Headline numbers for the list. Status counts follow the other filters
      * (search, branch, dates ...) but not the status tab itself.
      *
-     * @return array{total: int, by_status: array<string, int>, this_month: int, awaiting: int, awaiting_checker: int, awaiting_desk: int}
+     * @return array{total: int, by_status: array<string, int>, this_month: int, awaiting: int, awaiting_checker: int, awaiting_desk: int, overdue: int, due_today: int}
      */
     private function listStats(Request $request): array
     {
@@ -209,6 +217,8 @@ class AccountOpeningController extends Controller implements HasMiddleware
             'awaiting' => $counts['submitted'] + $counts['under_review'],
             'awaiting_checker' => (clone $base)->inStage(['branch_check', 'branch_observation'])->count(),
             'awaiting_desk' => (clone $base)->inStage(['desk_review', 'compliance_review', 'manager_confirm'])->count(),
+            'overdue' => (clone $base)->overdue()->count(),
+            'due_today' => (clone $base)->dueToday()->count(),
         ];
     }
 

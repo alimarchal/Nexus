@@ -24,6 +24,10 @@
 |                                      and documents of a new form. Keep it private: they open only through a route
 |                                      behind login. `php artisan aof:move-files-to-private` moves older ones there.
 |
+|   AOF_TAT_INDIVIDUAL_WORKING_DAYS=2 SBP turnaround in working days, from the branch's submission to the decision:
+|   AOF_TAT_ENTITY_WORKING_DAYS=5     individual / joint / sole and Government / company / NGO forms. Values above
+|                                      the SBP limit are capped to it. Holidays are kept in Settings > Holidays.
+|
 */
 
 return [
@@ -38,5 +42,12 @@ return [
     'forms' => [
         'new' => (bool) env('AOF_NEW_FORM_ENABLED', true),
         'old' => (bool) env('AOF_OLD_FORM_ENABLED', true),
+    ],
+
+    // SBP turnaround (#325): working days (Monday to Friday, less Settings > Holidays) from the branch's submission
+    // to the decision. Never above the SBP limit (2 and 5): App\Support\AccountOpeningTurnaround caps them.
+    'turnaround_working_days' => [
+        'individual_joint_sole' => (int) env('AOF_TAT_INDIVIDUAL_WORKING_DAYS', 2),
+        'entity' => (int) env('AOF_TAT_ENTITY_WORKING_DAYS', 5),
     ],
 ];

@@ -163,6 +163,23 @@ final class ActorResolver
         return $this->subjects->forInstance($instance)->managerPermission();
     }
 
+    /**
+     * Active users who manage the case's desk (super admins are left out).
+     *
+     * @return Builder<User>
+     */
+    public function managers(WorkflowInstance $instance): Builder
+    {
+        $permission = $this->managerPermissionFor($instance);
+
+        return User::query()->where('is_active', 'Yes')
+            ->whereDoesntHave('roles', fn (Builder $roles) => $roles->where('name', 'super-admin'))
+            ->where(fn (Builder $holders) => $holders
+                ->whereHas('permissions', fn (Builder $p) => $p->where('name', $permission))
+                ->orWhereHas('roles.permissions', fn (Builder $p) => $p->where('name', $permission)))
+            ->whereDoesntHave('deniedPermissions', fn (Builder $p) => $p->where('name', $permission));
+    }
+
     public function branchIdOf(WorkflowInstance $instance): ?int
     {
         $subject = $instance->subject;

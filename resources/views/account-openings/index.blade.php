@@ -53,11 +53,12 @@
     ];
     $queueNames = ['maker' => 'With the inputter (draft or returned)', 'checker' => 'With the branch checker', 'desk' => 'With the Regional Officer', 'core_banking' => 'Waiting for core banking', 'locked' => 'Locked (approved or declined)'];
     $cbsNames = ['pending' => 'Not yet sent', 'sent' => 'Sent', 'acknowledged' => 'Acknowledged', 'failed' => 'Failed'];
+    $tatNames = ['overdue' => 'Overdue', 'due_today' => 'Due today'];
     $regionNames = ($regions ?? collect())->mapWithKeys(fn ($r) => [$r->id => $r->name]);
     $chipLabels = [
         'search' => 'Search', 'aof_form_type' => 'Form', 'form_edition' => 'Old / New', 'branch_id' => 'Branch', 'request_date_from' => 'Dated from',
         'request_date_to' => 'Dated to', 'request_number' => 'Request no', 'customer' => 'Customer',
-        'queue' => 'Queue', 'region_id' => 'Region', 'cbs_status' => 'Core banking', 'returned' => 'Returned',
+        'queue' => 'Queue', 'region_id' => 'Region', 'cbs_status' => 'Core banking', 'returned' => 'Returned', 'tat' => 'Turnaround',
     ];
     $chipValue = fn (string $key, $value) => match ($key) {
         'aof_form_type' => $formNames[$value] ?? $value,
@@ -66,11 +67,12 @@
         'queue' => $queueNames[$value] ?? $value,
         'region_id' => $regionNames[$value] ?? $value,
         'cbs_status' => $cbsNames[$value] ?? $value,
+        'tat' => $tatNames[$value] ?? $value,
         'returned' => 'Returned at least once',
         'request_date_from', 'request_date_to' => \Illuminate\Support\Carbon::canBeCreatedFromFormat($value, 'Y-m-d') ? \Illuminate\Support\Carbon::parse($value)->format('d-m-Y') : $value,
         default => $value,
     };
-    $advancedKeys = ['queue', 'region_id', 'cbs_status', 'returned', 'branch_id'];
+    $advancedKeys = ['queue', 'region_id', 'cbs_status', 'returned', 'branch_id', 'tat'];
     $advancedCount = collect($advancedKeys)->filter(fn ($k) => isset($filters[$k]))->count();
     $sortField = ltrim($sort, '-');
     $customerName = fn ($request) => $request->customer?->displayName() ?: ($request->paperForm?->display_name ?: 'Not captured yet');
@@ -304,6 +306,15 @@
                     </select>
                 </div>
                 <div class="ak-field">
+                    <label for="f_tat">Turnaround (TAT)</label>
+                    <select id="f_tat" name="filter[tat]">
+                        <option value="">Any</option>
+                        @foreach ($tatNames as $value => $label)
+                            <option value="{{ $value }}" @selected(($filters['tat'] ?? '') === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="ak-field">
                     <label for="f_cbs">Core banking</label>
                     <select id="f_cbs" name="filter[cbs_status]">
                         <option value="">Any</option>
@@ -367,6 +378,11 @@
                             @if ($stats['awaiting_desk'] > 0 && ($filters['queue'] ?? '') !== 'desk')
                                 &middot; <a href="{{ $queueUrl('desk') }}" class="aof-wait" data-kpi="desk">With Regional Officer {{ number_format($stats['awaiting_desk']) }} <span aria-hidden="true">→</span></a>
                             @endif
+                            @foreach (['overdue' => 'Overdue', 'due_today' => 'Due today'] as $tatKey => $tatLabel)
+                                @if ($stats[$tatKey] > 0 && ($filters['tat'] ?? '') !== $tatKey)
+                                    &middot; <a href="{{ $withFilters(array_merge(\Illuminate\Support\Arr::except($filters, ['tat']), ['tat' => $tatKey])) }}" class="aof-wait" data-kpi="{{ $tatKey }}">{{ $tatLabel }} {{ number_format($stats[$tatKey]) }} <span aria-hidden="true">→</span></a>
+                                @endif
+                            @endforeach
                         </p>
                         <div class="ak-seg ak-seg-sm" role="group" aria-label="Row density">
                             <button type="button" @click="setDensity(false)" :aria-pressed="!compact" :class="!compact && 'is-on'">Comfortable</button>
@@ -422,6 +438,7 @@
                                         <td data-label="Status">
                                             <span class="ak-status ak-status-{{ $statusTone[$accountOpeningRequest->status] ?? 'slate' }}"><i aria-hidden="true"></i>{{ $statusNames[$accountOpeningRequest->status] ?? \Illuminate\Support\Str::headline($accountOpeningRequest->status) }}</span>
                                             <x-aof-resubmitted-tag :request="$accountOpeningRequest" />
+                                            <x-aof-tat-badge :request="$accountOpeningRequest" />
                                             @php $openInstance = $accountOpeningRequest->workflowInstance; @endphp
                                             @if ($openInstance?->status === 'active' && $openInstance->stage_entered_at)
                                                 {{-- Where the case sits now and for how long, from the eager-loaded instance (no extra query). --}}

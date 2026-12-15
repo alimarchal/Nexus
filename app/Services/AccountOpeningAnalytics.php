@@ -6,6 +6,7 @@ use App\Models\AccountOpeningRequest;
 use App\Models\Branch;
 use App\Models\Region;
 use App\Models\User;
+use App\Support\AccountOpeningTurnaround;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -35,6 +36,12 @@ class AccountOpeningAnalytics
 
     /** Turnaround buckets (days from submission to approval). */
     public const TURNAROUND_BUCKETS = ['Same day' => 0, '1 day' => 1, '2-3 days' => 3, '4-7 days' => 7, '8-14 days' => 14, '15+ days' => PHP_INT_MAX];
+
+    /** SBP turnaround of decided requests, in working days past the due date (#325). */
+    public const TAT_DECIDED_BUCKETS = ['Within TAT' => 0, '1-2 days late' => 2, '3+ days late' => PHP_INT_MAX];
+
+    /** SBP turnaround of requests still waiting: working days left (negative) or overdue (#325). */
+    public const TAT_WAITING_LABELS = ['due' => 'Due later', 'due_today' => 'Due today', 'overdue_short' => 'Overdue 1-2 days', 'overdue_long' => 'Overdue 3+ days'];
 
     /** Age buckets for requests still waiting (days since submission). */
     public const AGEING_BUCKETS = ['0-1 day' => 1, '2-3 days' => 3, '4-7 days' => 7, '8-14 days' => 14, '15+ days' => PHP_INT_MAX];
@@ -84,7 +91,7 @@ class AccountOpeningAnalytics
 
         $rows = $this->query($user, $edition, $filters)
             ->select(['id', 'branch_id', 'customer_id', 'account_id', 'created_by', 'status', 'aof_form_type', 'request_date', 'created_at',
-                'submitted_at', 'verified_at', 'approved_at', 'return_count', 'returned_stage', 'print_count', 'cbs_status', 'locked_at'])
+                'submitted_at', 'due_on', 'verified_at', 'approved_at', 'rejected_at', 'return_count', 'returned_stage', 'print_count', 'cbs_status', 'locked_at'])
             ->with($with)
             ->get();
 
@@ -98,6 +105,8 @@ class AccountOpeningAnalytics
         $thisMonth = $rows->filter(fn ($r) => $r->request_date?->isSameMonth($now))->count();
         $lastMonth = $rows->filter(fn ($r) => $r->request_date?->isSameMonth($now->copy()->subMonthNoOverflow()))->count();
         $waiting = $rows->whereIn('status', ['submitted', 'under_review']);
+
+        $tat = $this->turnaround($rows);
 
         $groupByRegion = $rows->pluck('branch.region_id')->filter()->unique()->count() > 1;
 
@@ -124,6 +133,10 @@ class AccountOpeningAnalytics
                 'avg_region_hours' => $regionHours->isNotEmpty() ? round($regionHours->avg(), 1) : null,
                 'prints' => (int) $rows->sum('print_count'),
                 'oldest_waiting_days' => $waiting->map(fn ($r) => $this->days($r->submitted_at ?? $r->created_at, $now))->max(),
+                'within_tat_rate' => $tat['within_rate'],
+                'tat_decided' => $tat['decided'],
+                'overdue_now' => $tat['overdue_now'],
+                'due_today' => $tat['due_today'],
                 'cbs_pending' => $approved->whereIn('cbs_status', ['pending', 'failed', null])->count(),
                 'cbs_failed' => $rows->where('cbs_status', 'failed')->count(),
             ],
@@ -137,6 +150,8 @@ class AccountOpeningAnalytics
             'monthly' => $this->monthly($rows, $now),
             'weekday' => $this->weekdayHeatmap($rows),
             'turnaround' => $this->buckets($turnaround, self::TURNAROUND_BUCKETS),
+            'tat_decided' => $tat['decided_buckets'],
+            'tat_waiting' => $tat['waiting_buckets'],
             'ageing' => $this->buckets($waiting->map(fn ($r) => $this->days($r->submitted_at ?? $r->created_at, $now))->filter(fn ($d) => $d !== null)->values(), self::AGEING_BUCKETS),
             'returns' => [
                 'by_stage' => [
@@ -270,6 +285,7 @@ class AccountOpeningAnalytics
                 'approval_rate' => ($approved->count() + $returned) > 0 ? (int) round($approved->count() / ($approved->count() + $returned) * 100) : null,
                 'return_rate' => $sent > 0 ? (int) round($returned / $sent * 100) : null,
                 'median_tat' => $this->percentile($tat, 50),
+                'within_tat_rate' => $this->turnaround($g)['within_rate'],
             ];
         })->sortByDesc('total')->values()->all();
     }
@@ -368,6 +384,36 @@ class AccountOpeningAnalytics
         }
 
         return ['labels' => array_keys($counts), 'values' => array_values($counts)];
+    }
+
+    /**
+     * SBP turnaround in working days (#325): share of decided requests decided by their due date, decided requests by
+     * working days late, and the requests still waiting by how close or past their due date they are.
+     *
+     * @return array{decided: int, within_rate: int|null, overdue_now: int, due_today: int, decided_buckets: array{labels: array<int, string>, values: array<int, int>}, waiting_buckets: array{labels: array<int, string>, values: array<int, int>}}
+     */
+    private function turnaround(Collection $rows): array
+    {
+        $turnaround = AccountOpeningTurnaround::shared();
+        $states = $rows->map(fn (AccountOpeningRequest $r) => $turnaround->state($r))->filter();
+        $decided = $states->whereIn('state', ['within', 'late']);
+        $waiting = $states->whereIn('state', ['due', 'due_today', 'overdue']);
+        $waitingCounts = array_fill_keys(array_keys(self::TAT_WAITING_LABELS), 0);
+
+        foreach ($waiting as $state) {
+            $key = $state['state'] === 'overdue' ? ($state['days'] >= 3 ? 'overdue_long' : 'overdue_short') : $state['state'];
+            $waitingCounts[$key]++;
+        }
+
+        return [
+            'decided' => $decided->count(),
+            'within_rate' => $decided->isNotEmpty() ? (int) round($decided->where('state', 'within')->count() / $decided->count() * 100) : null,
+            'overdue_now' => $waiting->where('state', 'overdue')->count(),
+            'due_today' => $waiting->where('state', 'due_today')->count(),
+            // A request decided on a weekend after its due date is late by 0 working days: still late, not within TAT.
+            'decided_buckets' => $this->buckets($decided->map(fn (array $state): int => $state['state'] === 'late' ? max(1, $state['days']) : 0)->values(), self::TAT_DECIDED_BUCKETS),
+            'waiting_buckets' => ['labels' => array_values(self::TAT_WAITING_LABELS), 'values' => array_values($waitingCounts)],
+        ];
     }
 
     /** Whole days between two moments (null when either is missing or the order is wrong). */

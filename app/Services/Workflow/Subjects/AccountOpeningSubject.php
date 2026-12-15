@@ -17,6 +17,7 @@ use App\Services\CoreBanking\CoreBankingClient;
 use App\Services\OldFormRegistrar;
 use App\Services\Workflow\Contracts\WorkflowSubjectAdapter;
 use App\Services\Workflow\WorkflowEngine;
+use App\Support\AccountOpeningTurnaround;
 use App\Support\Workflow\AofStandardRoute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -105,6 +106,8 @@ class AccountOpeningSubject implements WorkflowSubjectAdapter
                 break;
             case 'branch_check':
                 $attributes += ['submitted_by' => $user?->id, 'submitted_at' => now(), 'verified_by' => null, 'verified_at' => null, 'rejected_by' => null, 'rejected_at' => null];
+                // The SBP turnaround clock starts (again, on a resubmission) when the branch submits (#325).
+                $attributes += ['due_on' => app(AccountOpeningTurnaround::class)->dueOn($subject->aof_form_type, now())->toDateString()];
                 $this->syncRecords($subject, fn (AccountOpeningRequest $r) => $r->customer?->update(['status' => 'pending_verification']));
                 break;
             case 'desk_review':
