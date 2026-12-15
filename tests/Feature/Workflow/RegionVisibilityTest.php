@@ -80,6 +80,7 @@ test('the desk manager and Compliance still see every region', function (): void
     $otherMaker->assignRole(['branch', 'aof-branch-maker']);
     $this->branch = $this->otherBranch;
     $request = completeAof($this, $otherMaker);
+    submitAs($this, $otherMaker, $request); // an unsubmitted draft is its inputter's alone (#322)
 
     actAs($this, $this->manager)->get(route('account-openings.show', $request))->assertOk();
     actAs($this, $this->compliance)->get(route('account-openings.show', $request))->assertOk();
