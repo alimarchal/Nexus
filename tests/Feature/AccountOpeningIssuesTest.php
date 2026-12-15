@@ -15,6 +15,7 @@ use App\Models\IncomeSource;
 use App\Models\OperatingInstruction;
 use App\Models\User;
 use App\Services\AccountOpeningWorkflow;
+use App\Support\AccountOpeningFiles;
 use App\Support\PakistanIban;
 use Database\Seeders\BajkAccountOpeningSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -483,6 +484,29 @@ test('an applicant row with images but no customer is an error on that row, not 
         ['customer_id' => $request->customer_id, 'holder_role' => 'primary', 'is_signatory' => 1, 'signature_image' => aoiPng('sign.png'), 'thumb_image' => aoiPng('thumb.png')],
         ['customer_id' => '', 'holder_role' => 'joint', 'is_signatory' => 1],
     ]])->assertSessionHasNoErrors();
+});
+
+test('the applicants step previews saved images and shows a missing image error under its picker', function () {
+    $request = aoiStart($this);
+    aoiAccount($this, $request)->assertSessionHasNoErrors();
+
+    aoiPut($this, $request, 'holders', ['holders' => [
+        ['customer_id' => $request->customer_id, 'holder_role' => 'primary', 'is_signatory' => 1],
+    ]])->assertSessionHasErrors('holders.0.signature_image');
+
+    $this->actingAs($this->admin)
+        ->get(route('account-openings.steps.edit', [$request, 'holders']))
+        ->assertSee('data-error-for="holders.0.signature_image"', false);
+
+    aoiPut($this, $request, 'holders', ['holders' => [
+        ['customer_id' => $request->customer_id, 'holder_role' => 'primary', 'is_signatory' => 1, 'signature_image' => aoiPng('sign.png'), 'thumb_image' => aoiPng('thumb.png')],
+    ]])->assertSessionHasNoErrors();
+
+    $specimen = $request->fresh()->account->holders()->firstOrFail()->specimenSignatures()->firstOrFail();
+
+    $this->actingAs($this->admin)->get(route('account-openings.steps.edit', [$request, 'holders']))
+        ->assertSee('src="'.e(AccountOpeningFiles::url($request, $specimen->signature_image_path)).'"', false)
+        ->assertSee('src="'.e(AccountOpeningFiles::url($request, $specimen->thumb_left_image_path)).'"', false);
 });
 
 test('an account has only one primary account holder', function () {

@@ -125,49 +125,25 @@
                             </label>
                         </div>
 
-                        <div>
-                            <x-label value="Specimen signature (image) *" />
-                            <input type="file" name="holders[{{ $index }}][signature_image]" accept="image/jpeg,image/png" data-shrink-image
-                                class="mt-1 block w-full text-xs">
-                            <x-input-error for="holders.{{ $index }}.signature_image" class="mt-1" />
-                            @if ($holder?->specimenSignatures->first()?->signature_image_path)
-                                <a class="text-xs text-blue-600 underline"
-                                    href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $holder->specimenSignatures->first()->signature_image_path) }}"
-                                    target="_blank">View current</a>
-                            @endif
-                        </div>
-
-                        <div>
-                            <x-label value="Thumb impression (image) *" />
-                            <input type="file" name="holders[{{ $index }}][thumb_image]" accept="image/jpeg,image/png" data-shrink-image
-                                class="mt-1 block w-full text-xs">
-                            @if ($holder?->specimenSignatures->first()?->thumb_left_image_path)
-                                <a class="text-xs text-blue-600 underline" target="_blank"
-                                    href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $holder->specimenSignatures->first()->thumb_left_image_path) }}">View current</a>
-                            @endif
-                            <x-input-error for="holders.{{ $index }}.thumb_image" class="mt-1" />
-                        </div>
-
-                        <div>
-                            <x-label value="Company's / Organisation's Stamp" />
-                            <input type="file" name="holders[{{ $index }}][stamp_image]" accept="image/jpeg,image/png" data-shrink-image
-                                class="mt-1 block w-full text-xs">
-                            @if ($holder?->specimenSignatures->first()?->organization_stamp_path)
-                                <a class="text-xs text-blue-600 underline" target="_blank"
-                                    href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $holder->specimenSignatures->first()->organization_stamp_path) }}">View current</a>
-                            @endif
-                        </div>
+                        {{-- Saved images show as thumbnails; a newly chosen one previews before Save (and large photos are shrunk). --}}
+                        @php $specimen = $holder?->specimenSignatures->first(); @endphp
+                        <x-aof-image-upload name="holders[{{ $index }}][signature_image]" label="Specimen signature (image) *"
+                            :current-path="$specimen?->signature_image_path" :request="$accountOpeningRequest" data-applicant-image="signature" />
+                        <x-aof-image-upload name="holders[{{ $index }}][thumb_image]" label="Thumb impression (image) *"
+                            :current-path="$specimen?->thumb_left_image_path" :request="$accountOpeningRequest" data-applicant-image="thumb" />
+                        <x-aof-image-upload name="holders[{{ $index }}][stamp_image]" label="Company's / Organisation's Stamp"
+                            :current-path="$specimen?->organization_stamp_path" :request="$accountOpeningRequest" data-applicant-image="stamp" />
                     </div>
                 </div>
             @endfor
 
             @if ($errors->has('holders.*'))
                 <p class="mb-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
-                    Images chosen before this error were not saved: please choose them again. Images already saved show a <span class="font-semibold">View current</span> link.
+                    Images chosen before this error were not saved: please choose them again. Images already saved still show their thumbnail.
                 </p>
             @endif
             <p class="text-xs text-gray-500">
-                Leave every box of a row empty to skip it. Signature, thumb and stamp images must be JPG or PNG, up to 2 MB. Every applicant authorised to sign needs a specimen signature and a thumb impression (*) before you can continue; Save &amp; exit keeps a draft. Saving replaces the applicant list with what is submitted here.
+                Leave every box of a row empty to skip it. Signature, thumb and stamp images must be JPG or PNG; large photos are resized automatically. Every applicant authorised to sign needs a specimen signature and a thumb impression (*) before you can continue; Save &amp; exit keeps a draft. Saving replaces the applicant list with what is submitted here.
             </p>
         </x-aof-section>
     @endif

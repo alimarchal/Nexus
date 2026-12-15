@@ -8,6 +8,8 @@
 
 @php
     $inputId = 'aof-image-'.\Illuminate\Support\Str::slug($name);
+    // "holders[0][signature_image]" posts under the validation key "holders.0.signature_image".
+    $errorKey = trim(str_replace(['[', ']'], ['.', ''], $name), '.');
     $currentUrl = $currentPath && $request ? \App\Support\AccountOpeningFiles::url($request, $currentPath) : null;
 @endphp
 
@@ -112,7 +114,7 @@
 
     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400" x-show="status" x-text="status" x-cloak></p>
     <p class="mt-1 text-xs text-red-600" x-show="error" x-text="error" x-cloak></p>
-    <x-input-error :for="$name" class="mt-1 text-xs" />
+    <x-input-error :for="$errorKey" class="mt-1 text-xs" />
 
     <div class="mt-2 flex items-center gap-3" x-show="previewUrl" @if (! $currentUrl) x-cloak @endif>
         <img :src="previewUrl" @if ($currentUrl) src="{{ $currentUrl }}" @endif alt="{{ $label }} preview"
