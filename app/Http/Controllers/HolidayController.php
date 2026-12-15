@@ -29,6 +29,7 @@ class HolidayController extends Controller implements HasMiddleware
         return view('settings.holidays.index', [
             'year' => $year,
             'holidays' => Holiday::query()->whereYear('date', $year)->orderBy('date')->get(),
+            'nextHoliday' => Holiday::query()->whereDate('date', '>=', today())->orderBy('date')->first(),
             'years' => Holiday::query()->pluck('date')->map(fn ($date): int => (int) $date->year)
                 ->push((int) now()->year, (int) now()->year + 1)->unique()->sort()->values(),
         ]);

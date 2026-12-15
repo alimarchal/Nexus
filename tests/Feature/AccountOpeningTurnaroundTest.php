@@ -163,7 +163,13 @@ test('holidays are kept in Settings by those allowed to', function () {
         ->assertDontSee(e(route('settings.holidays.index', ['year' => 2026, 'date' => '2026-12-26'])), false);          // a Saturday does not
 
     actAs($this, $this->admin)->get(route('settings.holidays.index', ['year' => 2026, 'date' => '2026-12-24']))
-        ->assertSee('value="2026-12-24"', false);
+        ->assertSee('value="2026-12-24"', false)
+        ->assertSee('autofocus', false); // the name is next to type once a day is picked
+
+    $this->travelTo(Carbon::parse('2026-12-15'));
+    actAs($this, $this->admin)->get(route('settings.holidays.index', ['year' => 2026]))
+        ->assertSeeInOrder(['Next holiday', 'Quaid-e-Azam Day', 'Fri 25 Dec 2026 · in 10 days']);
+    $this->travelBack();
     actAs($this, $this->maker)->get(route('settings.holidays.index'))->assertForbidden();
     actAs($this, $this->maker)->post(route('settings.holidays.store'), ['date' => '2026-12-28', 'name' => 'Not allowed'])->assertForbidden();
 });
