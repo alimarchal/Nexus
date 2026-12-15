@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Models\AccountOpeningRequest;
+use App\Models\WorkflowEvent;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * The SBP turnaround of an account opening request (#325). The clock starts when the branch submits the request
@@ -130,6 +132,85 @@ final class AccountOpeningTurnaround
             'due_today' => 'border-amber-400 bg-amber-100 text-amber-900',
             'within' => 'border-green-300 bg-green-100 text-green-800',
             default => 'border-gray-300 bg-gray-100 text-gray-700',
+        };
+    }
+
+    /**
+     * Where the current turnaround went, stage by stage: from the branch's latest submission until the decision (or now
+     * while it runs), counting time on working days only. Stages are in the order the request first reached them; a stage
+     * visited twice (sent back to the checker by the desk, say) is one row with its visits added up. The allowance is the
+     * working time from the submission to the end of the due date. Null when the request has no running or decided
+     * turnaround, or no workflow history to read.
+     *
+     * @return array{stages: list<array{key: string, name: string, visits: int, seconds: int}>, used: int, allowance: int, started_at: Carbon, ended_at: Carbon, running: bool}|null
+     */
+    public function stageBreakdown(AccountOpeningRequest $request, ?CarbonInterface $now = null): ?array
+    {
+        $instance = $request->workflowInstance;
+        $decidedAt = self::decidedAt($request);
+        $running = self::isRunning($request);
+
+        if ($instance === null || $request->due_on === null || $request->submitted_at === null || (! $running && $decidedAt === null)) {
+            return null;
+        }
+
+        $entries = WorkflowEvent::query()->where('instance_id', $instance->id)
+            ->whereIn('event', ['started', 'transition', 'version_moved'])->whereNotNull('to_stage_key')
+            ->orderBy('id')->get(['id', 'event', 'from_stage_key', 'to_stage_key', 'created_at']);
+
+        // The clock (re)starts on the latest submission: the last move from the inputter to the branch checker.
+        $submission = $entries->last(fn (WorkflowEvent $entry): bool => $entry->to_stage_key === 'branch_check'
+            && ($entry->from_stage_key === null || in_array($entry->from_stage_key, AccountOpeningRequest::INPUTTER_STAGES, true)));
+
+        if ($submission === null) {
+            return null;
+        }
+
+        $startedAt = Carbon::parse($submission->created_at);
+        $endedAt = Carbon::parse($decidedAt ?? $now ?? now());
+        $cycle = $entries->filter(fn (WorkflowEvent $entry): bool => $entry->id >= $submission->id)->values();
+
+        $stages = [];
+        foreach ($cycle as $index => $entry) {
+            $from = Carbon::parse($entry->created_at);
+            $next = $cycle->get($index + 1);
+            $to = $next !== null ? Carbon::parse($next->created_at)->min($endedAt) : $endedAt;
+
+            // The stage the decision moves it into (core banking, declined) starts as the clock stops: not part of it.
+            if ($index > 0 && $from->gte($decidedAt !== null ? $endedAt->copy()->subSeconds(5) : $endedAt)) {
+                break;
+            }
+
+            $key = (string) $entry->to_stage_key;
+            $stages[$key] ??= ['key' => $key, 'name' => $instance->version?->stage($key)?->name ?? Str::headline($key), 'visits' => 0, 'seconds' => 0];
+            $stages[$key]['visits']++;
+            $stages[$key]['seconds'] += $this->workingDays->secondsBetween($from, $to);
+        }
+
+        $stages = array_values($stages);
+
+        return [
+            'stages' => $stages,
+            'used' => array_sum(array_column($stages, 'seconds')),
+            'allowance' => $this->workingDays->secondsBetween($startedAt, Carbon::parse($request->due_on)->addDay()->startOfDay()),
+            'started_at' => $startedAt,
+            'ended_at' => $endedAt,
+            'running' => $running,
+        ];
+    }
+
+    /** "45 min", "5 h 20 min", "1 day 3 h": a length of working time, with a day as 24 hours of a working day. */
+    public static function duration(int $seconds): string
+    {
+        $minutes = intdiv(max(0, $seconds), 60);
+        $days = intdiv($minutes, 1440);
+        $hours = intdiv($minutes % 1440, 60);
+        $minutes %= 60;
+
+        return match (true) {
+            $days > 0 => $days.' '.Str::plural('day', $days).($hours > 0 ? ' '.$hours.' h' : ''),
+            $hours > 0 => $hours.' h'.($minutes > 0 ? ' '.$minutes.' min' : ''),
+            default => max(1, $minutes).' min',
         };
     }
 

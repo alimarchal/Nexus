@@ -61,6 +61,29 @@ final class WorkingDays
     }
 
     /**
+     * The time between two moments that falls on working days, in seconds: weekends and holidays do not count.
+     */
+    public function secondsBetween(CarbonInterface $from, CarbonInterface $to): int
+    {
+        $cursor = Carbon::parse($from);
+        $end = Carbon::parse($to);
+        $seconds = 0;
+
+        while ($cursor->lt($end)) {
+            $nextMidnight = $cursor->copy()->addDay()->startOfDay();
+            $sliceEnd = $nextMidnight->lt($end) ? $nextMidnight : $end;
+
+            if ($this->isWorkingDay($cursor)) {
+                $seconds += (int) $cursor->diffInSeconds($sliceEnd, true);
+            }
+
+            $cursor = $sliceEnd;
+        }
+
+        return $seconds;
+    }
+
+    /**
      * @return array<string, true>
      */
     private function holidays(): array

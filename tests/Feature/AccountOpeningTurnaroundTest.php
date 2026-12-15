@@ -55,7 +55,44 @@ test('working days skip weekends and the holidays in Settings', function () {
         ->and($days->between(Carbon::parse('2026-12-17'), Carbon::parse('2026-12-23')))->toBe(3)     // Fri, Tue, Wed
         ->and($days->between(Carbon::parse('2026-12-23'), Carbon::parse('2026-12-17')))->toBe(0)
         ->and($days->isWorkingDay(Carbon::parse('2026-12-21')))->toBeFalse()
-        ->and($days->isWorkingDay(Carbon::parse('2026-12-26')))->toBeFalse();
+        ->and($days->isWorkingDay(Carbon::parse('2026-12-26')))->toBeFalse()
+        ->and($days->secondsBetween(Carbon::parse('2026-12-18 18:00'), Carbon::parse('2026-12-22 06:00')))->toBe(12 * 3600) // Fri 6 h, (weekend, Mon holiday), Tue 6 h
+        ->and($days->secondsBetween(Carbon::parse('2026-12-22 06:00'), Carbon::parse('2026-12-18 18:00')))->toBe(0);
+});
+
+test('the request page splits the turnaround by stage, in working time only', function () {
+    $this->travelTo(Carbon::parse('2026-12-17 10:00')); // Thursday: due end of Monday 21st
+    $request = completeAof($this, $this->maker);
+    submitAs($this, $this->maker, $request);
+
+    $this->travelTo(Carbon::parse('2026-12-18 10:00'));
+    AofActors::act($request, $this->checker, 'approve');  // a day with the branch checker
+
+    $this->travelTo(Carbon::parse('2026-12-21 10:00'));  // the weekend does not count against the desk
+    $page = actAs($this, $this->checker)->get(route('account-openings.show', $request))->assertSee('data-tat-stages', false);
+    $breakdown = (new AccountOpeningTurnaround)->stageBreakdown($request->fresh());
+
+    expect(array_column($breakdown['stages'], 'seconds', 'key'))->toBe(['branch_check' => 86400, 'desk_review' => 86400])
+        ->and($breakdown['allowance'])->toBe(62 * 3600)  // Thu from 10:00, Fri, Mon
+        ->and($breakdown['running'])->toBeTrue();
+    $page->assertSee('2 days of 2 days 14 h working time used (77%)')
+        ->assertSeeInOrder(['data-tat-stage="branch_check"', '1 day', '39%', 'data-tat-stage="desk_review"', '1 day', '39%'], false);
+
+    $declined = completeAof($this, $this->maker);
+    submitAs($this, $this->maker, $declined);
+    $this->travelTo(Carbon::parse('2026-12-22 10:00'));
+    $declined = AofActors::act($declined, $this->checker, 'decline', ['reason' => 'Customer withdrew']);
+    $this->travelTo(Carbon::parse('2026-12-28 10:00')); // the clock stopped at the decision; "Declined" is not a stage of it
+
+    expect(array_column((new AccountOpeningTurnaround)->stageBreakdown($declined)['stages'], 'seconds', 'key'))
+        ->toBe(['branch_check' => 86400]);
+});
+
+test('no turnaround breakdown before the branch submits', function () {
+    $request = completeAof($this, $this->maker);
+
+    expect((new AccountOpeningTurnaround)->stageBreakdown($request))->toBeNull();
+    actAs($this, $this->maker)->get(route('account-openings.show', $request))->assertDontSee('data-tat-stages', false);
 });
 
 test('the limits are 2 and 5 working days and never above the SBP limit', function () {
