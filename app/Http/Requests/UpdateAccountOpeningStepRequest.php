@@ -13,6 +13,7 @@ use App\Models\Customer;
 use App\Models\DocumentRequirement;
 use App\Models\IdentificationDocumentType;
 use App\Models\IncomeSource;
+use App\Models\SpecialCategory;
 use App\Services\AccountOpeningWorkflow;
 use App\Support\MobileNumber;
 use App\Support\PaperForm\PaperFieldFormats;
@@ -179,11 +180,11 @@ class UpdateAccountOpeningStepRequest extends FormRequest
         return [
             'contacts.mobile.1.value.required' => 'Please enter at least one contact number to continue.',
             'contacts.mobile.1.country_code.required' => 'Please enter the country code for the mobile number, for example +92.',
+            'special_category_other.required' => 'Please specify the special category when Others is chosen.',
             'initial_deposit.min' => 'The initial deposit cannot be negative.',
             'initial_deposit.decimal' => 'The initial deposit can have at most 2 decimal places.',
             'initial_deposit.numeric' => 'Enter the initial deposit as an amount, for example '.number_format((float) config('account_opening.minimum_initial_deposit'), 2, '.', '').'.',
             'terms_and_conditions_accepted.accepted' => 'Please review and accept the Terms and Conditions before continuing.',
-            'nationalities.*.distinct' => 'Each nationality must be a different country.',
             '*.before_or_equal' => 'The :attribute cannot be a future date.',
             'identifications.*.issue_date.before_or_equal' => 'The issued date cannot be a future date.',
             'identifications.*.identification_document_type_id.required_with' => 'Please select the document type for the identification number you entered.',
@@ -282,7 +283,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
         $validator->after(fn (Validator $validator) => $this->validateFormats($validator));
         $validator->after(function (Validator $validator): void {
             match ((string) $this->route('step')) {
-                'cif' => $this->validateMinorMatchesDateOfBirth($validator),
+                'cif' => [$this->validateMinorMatchesDateOfBirth($validator), $this->validateDistinctNationalities($validator)],
                 'identification' => $this->validateIdentificationStep($validator),
                 'account' => $this->validateMinimumInitialDeposit($validator),
                 'holders' => $this->validateDistinctHolders($validator),
@@ -361,6 +362,26 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             return filled($value) ? Carbon::parse((string) $value)->startOfDay() : null;
         } catch (\Throwable) {
             return null;
+        }
+    }
+
+    /**
+     * A repeated nationality is flagged on the later box only, so the first choice stays valid.
+     */
+    private function validateDistinctNationalities(Validator $validator): void
+    {
+        $seen = [];
+
+        foreach ((array) $this->input('nationalities', []) as $index => $countryId) {
+            if (! is_string($countryId) || $countryId === '') {
+                continue;
+            }
+
+            if (in_array($countryId, $seen, true)) {
+                $validator->errors()->add("nationalities.{$index}", __('Each nationality must be a different country.'));
+            }
+
+            $seen[] = $countryId;
         }
     }
 
@@ -641,11 +662,14 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'witness_signature' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:2048'],
 
             'nationalities' => ['nullable', 'array', 'max:3'],
-            'nationalities.*' => ['nullable', 'uuid', 'exists:countries,id', 'distinct'],
-            'special_categories' => ['nullable', 'array'],
-            'special_categories.*' => ['uuid', 'exists:special_categories,id'],
-            'special_category_values' => ['nullable', 'array'],
-            'special_category_values.*' => ['nullable', 'string', 'max:100'],
+            'nationalities.*' => ['nullable', 'uuid', 'exists:countries,id'],
+            'special_category_id' => ['nullable', 'uuid', 'exists:special_categories,id'],
+            'special_category_value' => ['nullable', 'string', 'max:100'],
+            'special_category_other' => [
+                Rule::requiredIf(fn (): bool => filled($this->input('special_category_id'))
+                    && (bool) SpecialCategory::whereKey($this->input('special_category_id'))->value('is_other')),
+                'nullable', 'string', 'max:150',
+            ],
         ];
     }
 

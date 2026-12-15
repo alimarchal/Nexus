@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\WorkflowEvent;
 use App\Services\AccountOpeningWorkflow;
 use App\Services\Workflow\Subjects\AccountOpeningSubject;
+use App\Support\PaperForm\PaperFieldHelp;
 use App\Support\PaperForm\PaperFormLayout;
 use App\Support\PaperForm\PaperFormSchema;
 use App\Support\PaperForm\PaperUploads;
@@ -875,7 +876,7 @@ test('the upload screen uploads without reloading the page', function () {
     $request = oldFormForUploads($this);
 
     $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))->assertSuccessful()
-        ->assertSee('paperUpload(', false)->assertSee('@submit.prevent="send($event.target)"', false);
+        ->assertSee('paperUpload(', false)->assertSee('@change="sendFile($refs.file)"', false)->assertDontSee('<form method="POST" action="'.route('account-openings.paper.uploads.store', $request), false);
 });
 
 test('the print of an old form never shows the "text has not been loaded" warning, while the edit screen still does', function () {
@@ -1035,7 +1036,7 @@ test('only one special category of account can be chosen, and it can be cleared 
         ->assertSee('name="data[special_category][]"', false);
 });
 
-test('without a nature of account, section 19 and the uploads box say to choose it in section 3 (issue #300)', function () {
+test('without a nature of account, section 19 says to choose it in section 3 (issue #300)', function () {
     $request = startOldForm($this);
 
     $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))
@@ -1043,8 +1044,7 @@ test('without a nature of account, section 19 and the uploads box say to choose 
         ->assertSee('data-documents-empty', false)
         ->assertSee('Choose the <b>Nature of Account</b> in section 3 first', false)
         ->assertSee('go(\'nature\')', false)
-        ->assertSee('$dispatch(\'paper-go\', \'nature\')', false)
-        ->assertDontSee('@click="sendFile($refs.file)"', false);
+        ->assertDontSee('data-document-upload', false);
 });
 
 test('each document of section 19 is uploaded on its own row next to its tick box (issue #300)', function () {
@@ -1056,9 +1056,11 @@ test('each document of section 19 is uploaded on its own row next to its tick bo
     foreach (range(1, 6) as $n) {
         $response->assertSee('data-document-slot="document:docs_individual.d'.$n.'"', false);
     }
-    $response->assertSee('@click="sendFile($refs.file)"', false)
+    // Choosing or dropping a file uploads it at once; the signatures card shows with the Documents step.
+    $response->assertSee('@change="sendFile($refs.file)"', false)
+        ->assertSee('dropInto($refs.file, $event) && sendFile($refs.file)', false)
         ->assertSee('signature.png')
-        ->assertSee('Upload documents in section 19')
+        ->assertSee('x-show="showAll || current === \'documents\'"', false)
         ->assertDontSee('data-slot="document:', false);
 });
 
@@ -1083,4 +1085,43 @@ test('the old form prints from its own page, and opening the copy is not counted
 
     $this->actingAs($this->admin)->postJson(route('account-openings.print.record', $request))->assertSuccessful();
     expect($request->fresh()->print_count)->toBe(1);
+});
+
+test('the print shows only the chosen answer of a one-choice question, and every item of the document checklist', function () {
+    $request = startOldForm($this);
+    saveOldForm($this, $request, [
+        'account_nature' => 'business', 'business_kind' => 'partnership', 'partnership_kind' => 'registered',
+        'nature_of_business' => 'other_services', 'nature_of_business_other' => 'Courier', 'docs_partnership' => ['d1'],
+    ])->assertSessionHasNoErrors();
+
+    $this->actingAs($this->admin)->get(route('account-openings.print', $request))
+        ->assertSuccessful()
+        ->assertSee('data-value="nature_of_business">Other Services: Courier</td>', false)
+        ->assertSee('<li class="on">☑ CNIC copies of all partners</li>', false)
+        ->assertSee('<li>☐ Partnership deed signed by all partners</li>', false);
+});
+
+test('the old form offers the joint applicant a copy of applicant 1, the field notes on focus and a padlock on the branch boxes', function () {
+    $request = startOldForm($this);
+
+    $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))
+        ->assertSuccessful()
+        ->assertSee('data-copy-applicant', false)
+        ->assertSee('Same as Applicant 1')
+        ->assertSee('data-focus-note', false)
+        ->assertSee(PaperFieldHelp::all()['form_date']['note'])
+        ->assertSee('data-readonly-lock', false)
+        ->assertSee('data-paper-save', false);
+});
+
+test('next, previous and ctrl+s save the old form and keep it open, while save goes to the summary', function () {
+    $request = startOldForm($this);
+
+    $this->actingAs($this->admin)->put(route('account-openings.paper.update', $request), ['data' => ['account_no' => '1234567'], 'save_and_stay' => '1'])
+        ->assertRedirect(route('account-openings.paper.edit', $request))
+        ->assertSessionHas('success', 'The old account opening form was saved.');
+
+    expect($request->paperForm()->firstOrFail()->values()['account_no'] ?? null)->toBe('1234567');
+
+    saveOldForm($this, $request, ['a1_name' => 'Ali Raza'])->assertRedirect(route('account-openings.show', $request));
 });

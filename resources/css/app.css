@@ -41,6 +41,33 @@
     border-bottom: 1px solid #dedfe5;
 }
 
+/* The page title and its buttons stay under the sticky menu bar (h-16 + 1px border) from tablets up; on phones
+   they scroll away so the wrapped buttons do not cover half the screen. */
+@media (min-width: 768px) {
+    .nexus-page-header {
+        position: sticky;
+        top: 65px;
+        z-index: 20;
+    }
+
+    /* Jumps to a section or field land below the menu bar and the page header (height set by the layout). */
+    html {
+        scroll-padding-top: calc(65px + var(--nexus-page-header-h, 0px));
+    }
+}
+
+/* A bar that sticks under the menu bar, and under the page header where that sticks too. */
+.nexus-sticky-under-header {
+    position: sticky;
+    top: 4rem;
+}
+
+@media (min-width: 768px) {
+    .nexus-sticky-under-header {
+        top: calc(65px + var(--nexus-page-header-h, 0px));
+    }
+}
+
 .nexus-page-header h2 {
     font-size: 1.5rem;
     letter-spacing: -.025em;

@@ -35,6 +35,15 @@
                 {{ $header }}
             </div>
         </header>
+        <script>
+            {{-- The page header sticks under the menu bar: bars that stick below it need its height, which changes as its buttons wrap. --}}
+            (() => {
+                const header = document.querySelector('.nexus-page-header');
+                const setHeight = () => document.documentElement.style.setProperty('--nexus-page-header-h', header.offsetHeight + 'px');
+                setHeight();
+                new ResizeObserver(setHeight).observe(header);
+            })();
+        </script>
         @endif
 
         <!-- Page Content -->

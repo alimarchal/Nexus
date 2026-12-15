@@ -125,10 +125,37 @@
                         this.current = list.some((step) => step.key === stepKey) ? stepKey : (list[0] || {}).key;
                         const sectionKey = this.stepOf[key] === this.current ? key : this.shownSections(this.current)[0];
                         try { localStorage.setItem(this.storeKey, this.current); } catch (e) {}
+                        this.markCompact();
                         history.replaceState(null, '', '#' + (sectionKey || this.current));
                         if (focus || sectionKey !== this.shownSections(this.current)[0]) { this.$nextTick(() => { const el = document.getElementById('step-' + sectionKey); if (el) { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); if (focus) { el.focus({ preventScroll: true }); } } }); }
                     },
-                    step(delta) { const list = this.visible(); const next = list[this.position() + delta]; if (next) { this.go(next.key); } },
+                    // A section showing a single short question (Currency, Nature, Zakat …) takes half the row, so two sit side by side.
+                    markCompact() {
+                        // After the frame in which x-show has opened the step's sections, so what is on screen can be measured.
+                        this.$nextTick(() => requestAnimationFrame(() => this.$root.querySelectorAll('.paper-section').forEach((section) => {
+                            const shown = [...section.querySelectorAll('[data-field]')].filter((field) => field.getClientRects().length > 0);
+                            const wide = shown.some((field) => field.classList.contains('md:col-span-full'))
+                                || [...section.querySelectorAll('fieldset')].some((group) => group.getClientRects().length > 0);
+                            section.toggleAttribute('data-compact', shown.length === 1 && ! wide);
+                        })));
+                    },
+                    // Previous / Next: with unsaved changes the form is saved first and reopens on the step asked for.
+                    step(delta) {
+                        const next = this.visible()[this.position() + delta];
+                        if (! next) { return; }
+                        if (this.$root.hasAttribute('data-dirty')) {
+                            try { localStorage.setItem(this.storeKey, next.key); } catch (e) {}
+                            this.$refs.stay.click();
+                            return;
+                        }
+                        this.go(next.key);
+                    },
+                    // Same as Applicant 1: what a joint applicant usually shares. The copied boxes count as edits (unsaved mark).
+                    copyApplicant() {
+                        const pairs = { a1_nationality: 'a2_nationality', a1_country_of_residence: 'a2_country_of_residence', preferred_language_1: 'preferred_language_2' };
+                        Object.entries(pairs).forEach(([from, to]) => { if (! this.blank(this.d[from])) { this.d[to] = this.d[from]; } });
+                        this.$nextTick(() => Object.values(pairs).forEach((to) => this.$root.querySelector('[name=&quot;data[' + to + ']&quot;]')?.dispatchEvent(new Event('change', { bubbles: true }))));
+                    },
                     hasError(stepKey) { return ((this.steps.find((step) => step.key === stepKey) || {}).sections || []).some((key) => !! this.$root.querySelector('[data-section=&quot;' + key + '&quot;] [data-invalid]')); },
                     init() {
                         const bad = this.$root.querySelector('[data-section] [data-invalid]');
@@ -136,6 +163,8 @@
                         try { saved = localStorage.getItem(this.storeKey); } catch (e) {}
                         this.go(bad ? bad.closest('[data-section]').dataset.section : (location.hash.slice(1) || saved), false);
                         this.prune();
+                        this.$watch('showAll', () => this.markCompact());
+                        this.$watch('d', () => this.markCompact());
                         // Another identification type means another number format: the old number is cleared.
                         for (const [name, answer] of Object.entries(@js((object) $followers))) { this.$watch('d.' + answer, () => { this.d[name] = ''; }); }
                         this.$watch('d', () => { this.prune(); if (! this.visible().some((step) => step.key === this.current)) { this.go(this.current, false); } });
@@ -159,58 +188,60 @@
                 @csrf
                 @method('PUT')
 
-                <div class="lg:grid lg:grid-cols-[16rem_1fr] lg:gap-6">
-                    {{-- Steps: a strip on phones, a list on wide screens --}}
-                    <nav aria-label="Form sections" class="mb-4 px-4 sm:px-0 lg:mb-0">
-                        <div class="lg:sticky lg:top-4">
-                            <div class="mb-2 flex items-center justify-between text-xs text-gray-600">
-                                <span x-show="! showAll">Step <b x-text="position() + 1"></b> of <b x-text="visible().length"></b></span>
-                                <button type="button" class="font-semibold text-blue-900 underline" @click="showAll = ! showAll" x-text="showAll ? 'One section at a time' : 'Show all sections'" data-paper-show-all></button>
-                            </div>
-                            <ol class="flex gap-2 overflow-x-auto pb-2 lg:block lg:space-y-1 lg:overflow-visible lg:rounded-lg lg:bg-white lg:p-2 lg:shadow" data-paper-steps>
-                                <template x-for="(step, i) in visible()" :key="step.key">
-                                    <li class="shrink-0">
-                                        <button type="button" @click="showAll = false; go(step.key)"
-                                            class="flex w-full items-center gap-2 whitespace-nowrap rounded-md border px-3 py-2 text-left text-xs lg:whitespace-normal lg:border-0"
-                                            :class="current === step.key && ! showAll ? 'border-blue-900 bg-blue-950 text-white' : 'border-gray-300 bg-white text-gray-800 hover:bg-gray-100'"
-                                            :aria-current="current === step.key ? 'step' : null" :data-paper-step="step.key">
-                                            <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                                                :class="hasError(step.key) ? 'bg-red-600 text-white' : (current === step.key && ! showAll ? 'bg-white text-blue-950' : 'bg-gray-200 text-gray-800')" x-text="i + 1"></span>
-                                            <span class="min-w-0 flex-1">
-                                                <span class="block" x-text="step.title"></span>
-                                                <span class="block text-[10px] opacity-75" x-text="(step.numbers.includes('–') ? 'Sections ' : 'Section ') + step.numbers"></span>
-                                            </span>
-                                            <span x-show="hasError(step.key)" class="sr-only">(has errors)</span>
-                                            {{-- Mandatory boxes still empty in the step's sections, or a tick once they are all filled. --}}
-                                            <template x-if="hasRequired(step.key)">
-                                                <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" data-paper-left
-                                                    :class="left(step.key) === 0 ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'"
-                                                    :title="left(step.key) === 0 ? 'All mandatory boxes filled' : left(step.key) + ' mandatory left'"
-                                                    x-text="left(step.key) === 0 ? '✓' : left(step.key) + ' left'"></span>
-                                            </template>
-                                            {{-- Section 19: how many of the ticked documents have their file uploaded. --}}
-                                            <template x-if="step.key === 'documents' && documentCount().ticked > 0">
-                                                <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" data-paper-documents-count
-                                                    :class="documentCount().done === documentCount().ticked ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'"
-                                                    x-text="documentCount().done + ' of ' + documentCount().ticked + ' uploaded'"></span>
-                                            </template>
-                                        </button>
-                                    </li>
-                                </template>
-                            </ol>
+                <div>
+                    {{-- Steps in a row above the form, like the new form's step tabs: the form keeps the full width. --}}
+                    <nav aria-label="Form sections" class="mb-4 px-4 sm:px-0">
+                        <div class="mb-2 flex items-center justify-between text-xs text-gray-600">
+                            <span x-show="! showAll">Step <b x-text="position() + 1"></b> of <b x-text="visible().length"></b></span>
+                            <button type="button" class="ms-auto font-semibold text-blue-900 underline" @click="showAll = ! showAll" x-text="showAll ? 'One section at a time' : 'Show all sections'" data-paper-show-all></button>
                         </div>
+                        <ol class="flex gap-2 overflow-x-auto pb-1 lg:grid lg:grid-cols-6 lg:overflow-visible lg:pb-0" data-paper-steps>
+                            <template x-for="(step, i) in visible()" :key="step.key">
+                                <li class="flex w-48 shrink-0 lg:w-auto">
+                                    <button type="button" @click="showAll = false; go(step.key)"
+                                        class="flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-xs transition"
+                                        :class="current === step.key && ! showAll ? 'border-blue-950 bg-blue-950 text-white shadow-sm' : 'border-gray-200 bg-white text-gray-800 hover:border-gray-400'"
+                                        :aria-current="current === step.key ? 'step' : null" :data-paper-step="step.key">
+                                        <span class="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                                            :class="hasError(step.key) ? 'bg-red-600 text-white' : (current === step.key && ! showAll ? 'bg-white text-blue-950' : (hasRequired(step.key) && left(step.key) === 0 ? 'bg-green-700 text-white' : 'border border-gray-300 bg-white text-gray-700'))"
+                                            x-text="i + 1"></span>
+                                        <span class="min-w-0 flex-1">
+                                            <span class="block font-semibold leading-tight" x-text="step.title"></span>
+                                            <span class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                                <span class="text-[10px] opacity-75" x-text="(step.numbers.includes('–') ? 'Sections ' : 'Section ') + step.numbers"></span>
+                                                {{-- Mandatory boxes still empty in the step's sections, or a tick once they are all filled. --}}
+                                                <template x-if="hasRequired(step.key)">
+                                                    <span class="rounded-full px-1.5 text-[10px] font-bold" data-paper-left
+                                                        :class="left(step.key) === 0 ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'"
+                                                        :title="left(step.key) === 0 ? 'All mandatory boxes filled' : left(step.key) + ' mandatory left'"
+                                                        x-text="left(step.key) === 0 ? '✓' : left(step.key) + ' left'"></span>
+                                                </template>
+                                                {{-- Section 19: how many of the ticked documents have their file uploaded. --}}
+                                                <template x-if="step.key === 'documents' && documentCount().ticked > 0">
+                                                    <span class="rounded-full px-1.5 text-[10px] font-bold" data-paper-documents-count
+                                                        :class="documentCount().done === documentCount().ticked ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'"
+                                                        x-text="documentCount().done + ' of ' + documentCount().ticked + ' uploaded'"></span>
+                                                </template>
+                                            </span>
+                                        </span>
+                                        <span x-show="hasError(step.key)" class="sr-only">(has errors)</span>
+                                    </button>
+                                </li>
+                            </template>
+                        </ol>
                     </nav>
 
                     <div>
-                        <div class="overflow-hidden bg-white p-4 shadow-xl dark:bg-gray-800 sm:rounded-lg sm:p-6">
+                        {{-- Sections with a single short question (Currency, Nature, Zakat …) sit two to a row. --}}
+                        <div class="overflow-hidden bg-white p-4 shadow-xl dark:bg-gray-800 sm:rounded-t-lg sm:p-6 md:grid md:grid-cols-2 md:gap-x-8">
                             @foreach ($sections as $section)
                                 {{-- A wrapper carries the x-show: Blade does not compile @js inside a component tag. --}}
                                 <div data-section="{{ $section['key'] }}" x-show="holds(@js($section['show'] ?? [])) && isOpen(@js($section['key']))" x-cloak
-                                    id="step-{{ $section['key'] }}" tabindex="-1" class="scroll-mt-4 outline-none">
+                                    id="step-{{ $section['key'] }}" tabindex="-1" class="paper-section scroll-mt-4 outline-none">
                                     @if (isset($help[$section['key']]))
                                         <div class="float-right ms-2" x-data="{ open: false }">
-                                            <button type="button" class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-gray-300 text-sm font-bold text-blue-900 hover:bg-blue-50"
-                                                @click="open = true; $nextTick(() => $refs.dialog.showModal())" aria-label="Help: {{ $section['title'] }}" data-section-help="{{ $section['key'] }}">?</button>
+                                            <button type="button" class="inline-flex size-5 cursor-pointer items-center justify-center rounded-full bg-gray-100 text-[11px] font-semibold text-gray-500 hover:bg-gray-200 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-600"
+                                                @click="open = true; $nextTick(() => $refs.dialog.showModal())" aria-label="Help: {{ $section['title'] }}" title="Help: {{ $section['title'] }}" data-section-help="{{ $section['key'] }}">i</button>
                                             <dialog x-ref="dialog" class="paper-dialog" @close="open = false" aria-labelledby="help-{{ $section['key'] }}">
                                                 <div class="flex items-start justify-between gap-4 border-b border-gray-200 bg-gray-50 px-6 py-4">
                                                     <div>
@@ -234,14 +265,21 @@
                                                 <button type="button" @click="showAll = false; go('nature')" class="rounded-md bg-blue-950 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-white hover:bg-green-800">Go to section 3</button>
                                             </div>
                                         @endif
-                                        <div class="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
+                                        <div class="paper-fields grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2 lg:grid-cols-3">
                                             @foreach (\App\Support\PaperForm\PaperFormLayout::groups($section) as $layoutGroup)
                                                 @if ($layoutGroup['legend'] !== null)
                                                     {{-- Boxes that belong together (Applicant 1, Mailing Address …) in one frame, in the paper's order. --}}
-                                                    <fieldset class="paper-group md:col-span-2" data-group="{{ \Illuminate\Support\Str::slug($layoutGroup['legend']) }}"
+                                                    <fieldset class="paper-group md:col-span-full" data-group="{{ \Illuminate\Support\Str::slug($layoutGroup['legend']) }}"
                                                         @if ($layoutGroup['show'] !== []) x-show="holds(@js($layoutGroup['show']))" x-cloak @endif>
                                                         <legend class="paper-legend">{{ $layoutGroup['legend'] }}@if ($layoutGroup['required']) <span class="text-red-600">*</span>@endif</legend>
-                                                        <div class="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
+                                                        <div class="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2 lg:grid-cols-3">
+                                                            @if ($layoutGroup['legend'] === 'Applicant 2')
+                                                                <div class="-mt-1 flex justify-end md:col-span-full">
+                                                                    <button type="button" @click="copyApplicant()" data-copy-applicant
+                                                                        class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-blue-950 hover:bg-blue-50"
+                                                                        title="Copy the nationality, country of residence and preferred language of Applicant 1">Same as Applicant 1</button>
+                                                                </div>
+                                                            @endif
                                                             @foreach ($layoutGroup['items'] as $item)
                                                                 @include('account-openings.paper._field', ['field' => $item['field'], 'values' => $values, 'label' => $item['label'], 'number' => $item['number']])
                                                             @endforeach
@@ -257,14 +295,19 @@
                                     </x-aof-section>
                                 </div>
                             @endforeach
+
+                            @include('account-openings.paper._upload_forms')
                         </div>
 
-                        <div class="sticky bottom-0 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white/95 px-4 py-3 shadow backdrop-blur">
-                            <p class="hidden text-xs text-gray-600 sm:block">Fields marked <span class="font-bold text-red-600">*</span> are mandatory; they must be filled before the form can be submitted for approval.</p>
-                            <div class="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
+                        {{-- Joined to the bottom of the form card, and kept on screen while the section scrolls. --}}
+                        <div class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-white/95 px-4 py-3 shadow-[0_-4px_12px_-6px_rgba(15,23,42,0.15)] backdrop-blur sm:rounded-b-lg sm:px-6 dark:bg-gray-800/95"
+                            data-paper-save-bar>
+                            <p class="hidden text-xs text-gray-500 sm:block" title="Mandatory boxes must be filled before the form can be submitted for approval."><span class="font-bold text-red-600">*</span> required to submit for approval</p>
+                            <div class="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end">
                                 <button type="button" x-show="! showAll" :disabled="position() === 0" @click="step(-1)" data-paper-prev
                                     class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-widest text-gray-800 hover:bg-gray-50 disabled:opacity-40">← Previous</button>
-                                <button type="submit"
+                                <button type="submit" name="save_and_stay" value="1" x-ref="stay" hidden data-paper-save-stay></button>
+                                <button type="submit" x-ref="save" data-paper-save title="Save (Ctrl+S saves and stays here)"
                                     class="inline-flex items-center rounded-md border border-transparent bg-blue-950 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white transition duration-150 ease-in-out hover:bg-green-800">Save</button>
                                 <button type="button" x-show="! showAll" :disabled="position() >= visible().length - 1" @click="step(1)" data-paper-next
                                     class="inline-flex items-center rounded-md border border-blue-950 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-widest text-blue-950 hover:bg-blue-50 disabled:opacity-40">Next →</button>
@@ -303,20 +346,66 @@
 
             <style>
                 .paper-num { display: inline-flex; min-width: 1.5rem; height: 1.5rem; align-items: center; justify-content: center; border-radius: 9999px; background: #e0e7ff; color: #1e3a8a; font-size: 11px; font-weight: 700; flex-shrink: 0; }
-                .paper-help-btn { display: inline-flex; width: 1.6rem; height: 1.6rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; border: 1px solid #cbd5e1; color: #1e3a8a; font-size: 13px; font-weight: 700; background: #fff; }
-                .paper-help-btn:hover, .paper-help-btn:focus-visible { background: #eff6ff; border-color: #1e3a8a; outline: none; }
+                .paper-help-btn { display: inline-flex; width: 1.1rem; height: 1.1rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; color: #6b7280; font-size: 11px; font-weight: 600; background: #f3f4f6; cursor: pointer; }
+                .paper-help-btn:hover { background: #e5e7eb; color: #374151; }
+                .paper-help-btn:focus-visible { background: #e5e7eb; color: #374151; outline: 2px solid #16a34a; outline-offset: 1px; }
+                /* The "?" of a box appears while the box is pointed at or in use (always on touch screens). */
+                @media (hover: hover) {
+                    #paper-form [data-field] .paper-help-btn { opacity: 0; transition: opacity .15s; }
+                    #paper-form [data-field]:hover .paper-help-btn, #paper-form [data-field]:focus-within .paper-help-btn { opacity: 1; }
+                }
+                /* What to write and the format of a box: while it is in use, or once its value is wrong. */
+                #paper-form .paper-focus-note, #paper-form .paper-format-hint { display: none; }
+                #paper-form [data-field]:focus-within > .paper-focus-note,
+                #paper-form [data-field]:focus-within .paper-format-hint,
+                #paper-form [data-field][data-invalid] .paper-format-hint,
+                #paper-form [data-field]:has(:user-invalid) .paper-format-hint { display: block; }
                 .paper-group { border: 1px solid #e5e7eb; border-radius: 0.6rem; padding: 0.75rem 1rem 1rem; background: #fafafa; }
                 /* The drop-downs of this form look like its other boxes: white, the same border, corners and height. */
                 #paper-form .select2-container .select2-selection { background: #fff; border-color: #d1d5db; border-radius: .375rem; min-height: 2.625rem; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
                 #paper-form .select2-container .select2-selection__placeholder { color: #6b7280; }
                 .paper-dialog { width: min(94vw, 34rem); max-height: 85vh; border-radius: 0.75rem; padding: 0; box-shadow: 0 20px 45px rgba(15, 23, 42, .25); }
                 .paper-dialog::backdrop { background: rgba(15, 23, 42, .45); }
+                /* A line and some air between the sections shown together on a step. */
+                .paper-section:not([style*="display: none"]) ~ .paper-section:not([style*="display: none"]) { margin-top: 1.75rem; padding-top: 1.5rem; border-top: 1px solid #e5e7eb; }
+                .paper-section > section { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+                @media (min-width: 768px) {
+                    #paper-form .paper-section { grid-column: 1 / -1; }
+                    #paper-form .paper-section[data-compact] { grid-column: auto; }
+                    #paper-form .paper-section[data-compact] .paper-fields { grid-template-columns: minmax(0, 1fr); }
+                }
+                /* A multi-select (Products of interest) as tall as the other boxes, in the same type. */
+                #paper-form .select2-container .select2-selection--multiple { display: flex; align-items: center; min-height: 2.625rem; padding: .25rem .5rem; }
+                #paper-form .select2-selection--multiple .select2-selection__rendered { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0; padding: 0; }
+                #paper-form .select2-selection--multiple .select2-selection__rendered { flex: 0 1 auto; }
+                #paper-form .select2-selection--multiple .select2-selection__rendered:empty { display: none; }
+                #paper-form .select2-selection--multiple .select2-search--inline { flex: 1 1 8rem; }
+                #paper-form .select2-selection--multiple .select2-search--inline .select2-search__field { width: 100% !important; margin: 0; padding-left: .25rem; height: 1.75rem; font-family: inherit; font-size: 1rem; line-height: 1.75rem; text-align: left; }
+                #paper-form .select2-selection--multiple .select2-search__field::placeholder { color: #6b7280; }
+                /* A file box: choosing or dropping a file uploads it at once. */
+                .paper-drop { position: relative; display: inline-flex; align-items: center; gap: .5rem; border: 1.5px dashed #cbd5e1; border-radius: .5rem; padding: .4rem .75rem; background: #f8fafc; color: #334155; font-size: .75rem; font-weight: 600; cursor: pointer; transition: border-color .15s, background .15s; }
+                .paper-drop:hover, .paper-drop.is-over, .paper-drop:focus-within { border-color: #166534; background: #f0fdf4; color: #14532d; }
+                .paper-drop.is-busy { opacity: .6; cursor: progress; }
                 .paper-legend { padding: 0 0.4rem; font-size: 0.85rem; font-weight: 700; color: #14532d; text-transform: uppercase; letter-spacing: .03em; }
             </style>
 
             @include('account-openings.partials.input-masks')
 
-            @include('account-openings.paper._upload_forms')
+            {{-- Dates typed and shown as dd-mm-yyyy; the form still sends yyyy-mm-dd. --}}
+            @include('account-openings.partials.date-inputs')
+            @include('account-openings.partials.form-helpers')
+            <script>
+                (() => {
+                    const start = () => {
+                        const form = document.getElementById('paper-form');
+                        window.aofDateInputs(form);
+                        const save = form.querySelector('[data-paper-save]');
+                        window.aofFormHelpers(form, { mark: save, dirty: @js($errors->any()), save: () => form.querySelector('[data-paper-save-stay]').click() });
+                    };
+                    document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
+                })();
+            </script>
+
         </div>
     </div>
 </x-app-layout>

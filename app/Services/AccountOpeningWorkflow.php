@@ -208,7 +208,7 @@ final class AccountOpeningWorkflow
 
         $request->forceFill(['print_count' => $copy, 'last_printed_at' => now(), 'last_printed_by' => $user->id])->saveQuietly();
 
-        $this->record($request, 'printed', $user, note: 'Print window opened (copy '.$copy.') while '.self::statusLabel($request->status).'.', stage: 'system');
+        $this->record($request, 'printed', $user, note: 'Print window opened (copy '.$copy.') while '.self::statusLabel($request->status).'.');
     }
 
     /**

@@ -157,6 +157,36 @@ class User extends Authenticatable
     }
 
     /**
+     * A shared branch login (named like "Branch 0001-1-1") stands for its branch, not for one person.
+     */
+    public function isBranchLogin(): bool
+    {
+        return $this->branch_id !== null && preg_match('/^Branch \d{4}\b/', (string) $this->name) === 1;
+    }
+
+    /**
+     * Who acted, in words a reader knows: the person's name, or the branch for a shared branch login.
+     */
+    public function actorName(): string
+    {
+        return $this->isBranchLogin() && $this->branch ? $this->branch->name : (string) $this->name;
+    }
+
+    /**
+     * The line under the name: designation and branch, e.g. "Branch Manager · 0001 Main Branch Muzaffarabad".
+     */
+    public function actorDetails(): string
+    {
+        if ($this->isBranchLogin()) {
+            return 'Shared branch login · '.$this->name;
+        }
+
+        $office = $this->branch ? trim($this->branch->code.' '.$this->branch->name) : null;
+
+        return implode(' · ', array_filter([$this->designation?->name, $office]));
+    }
+
+    /**
      * Define the relationship with the HeadOffice model.
      *
      * @return BelongsTo

@@ -1,6 +1,10 @@
 @php
     $steps = ['paper' => 'Old paper form'];
     $allComplete = $missing === [];
+    $submitBlocked = $allComplete ? null : [
+        'text' => 'Fill '.count($missing).' more mandatory '.\Illuminate\Support\Str::plural('field', count($missing)).' to submit',
+        'url' => route('account-openings.paper.edit', $accountOpeningRequest),
+    ];
 @endphp
 
 <x-app-layout>
@@ -60,8 +64,9 @@
                 </div>
             @endif
 
-            <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg">
-                @include('account-openings.paper._values')
+            @include('account-openings.partials.sheet-styles')
+            <div class="aof-sheet on-screen overflow-hidden bg-white p-6 shadow-xl sm:rounded-lg">
+                @include('account-openings.paper._values-table')
                 @include('account-openings.paper._uploads')
             </div>
 

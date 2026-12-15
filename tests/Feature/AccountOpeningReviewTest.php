@@ -163,7 +163,7 @@ test('a case before the desk cannot be sent for review and a division without re
     actAs($this, $this->officer)->post(route('account-openings.referrals.store', $request), ['to_division_id' => $empty->id, 'purpose' => 'Check it'])->assertSessionHas('error', fn ($m) => str_contains($m, 'Nobody in that division'));
 });
 
-test('the print carries the workflow, referrals, submitted comments, core banking calls and the timeline', function () {
+test('the print leaves out the audit trail: workflow, referrals, comments, core banking calls and the timeline', function () {
     $request = approvedForReview($this);
     referTo($this, $request);
     actAs($this, $this->reviewer)->postJson(route('account-openings.comments.save', $request), ['field_key' => 'cif.name', 'field_label' => 'Name', 'kind' => 'objection', 'body' => 'Name differs from the CNIC.'])->assertOk();
@@ -171,10 +171,8 @@ test('the print carries the workflow, referrals, submitted comments, core bankin
     actAs($this, $this->reviewer)->postJson(route('account-openings.comments.save', $request), ['field_key' => 'cif.cnic', 'kind' => 'observation', 'body' => 'Still a private draft.'])->assertOk();
 
     actAs($this, $this->operations)->get(route('account-openings.print', $request))->assertOk()
-        ->assertSee('data-print-workflow', false)->assertSee('data-print-cbs', false)->assertSee('data-print-timeline', false)
-        ->assertSee('Referred for comments')
-        ->assertSee('High-risk customer: check the source of funds.')
-        ->assertSee('Name differs from the CNIC.')
-        ->assertDontSee('Still a private draft.')
-        ->assertSee($this->operations->name);
+        ->assertSee('data-print-copy', false)
+        ->assertDontSee('data-print-audit', false)->assertDontSee('data-print-workflow', false)->assertDontSee('data-print-cbs', false)->assertDontSee('data-print-timeline', false)
+        ->assertDontSee('Referred for comments')
+        ->assertDontSee('Name differs from the CNIC.');
 });

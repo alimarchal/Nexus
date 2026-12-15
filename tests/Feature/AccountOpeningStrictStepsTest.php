@@ -143,3 +143,23 @@ test('the step helper reports which step blocks which', function () {
 
     expect(AccountOpeningSteps::locked($progress))->toBe([]);
 });
+
+test('continue form from the list opens the first step that is not complete', function () {
+    $request = startStrictAof($this);
+
+    $this->actingAs($this->admin)->get(route('account-openings.steps.edit', [$request, 'next']))
+        ->assertRedirect(route('account-openings.steps.edit', [$request, 'cif']));
+
+    fillCif($this, $request);
+
+    $this->actingAs($this->admin)->get(route('account-openings.steps.edit', [$request, 'next']))
+        ->assertRedirect(route('account-openings.steps.edit', [$request, 'identification']));
+});
+
+test('save and stay (Ctrl+S) keeps the user on the step instead of moving on', function () {
+    $request = startStrictAof($this);
+
+    fillCif($this, $request, ['save_and_stay' => '1'])
+        ->assertRedirect(route('account-openings.steps.edit', [$request, 'cif']))
+        ->assertSessionHas('success', 'Customer Information (CIF) saved.');
+});

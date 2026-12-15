@@ -13,6 +13,7 @@ use App\Models\Gender;
 use App\Models\IdentificationDocumentType;
 use App\Models\IncomeSource;
 use App\Models\OperatingInstruction;
+use App\Models\SpecialCategory;
 use App\Models\TransactionMode;
 use App\Models\User;
 use Database\Seeders\BajkAccountOpeningSeeder;
@@ -167,6 +168,35 @@ test('the CIF step stores the individual details and nationalities', function ()
     expect($customer->individual->full_name)->toBe('Ali Raza')
         ->and($customer->nationalities)->toHaveCount(1)
         ->and($customer->nationalities->first()->is_primary)->toBeTrue();
+});
+
+test('the CIF step keeps one special category, requires the Others text, and clears it when none is chosen', function () {
+    $accountOpeningRequest = startAccountOpening($this);
+    $others = SpecialCategory::code('SPECIAL_OTHERS')->firstOrFail();
+    $saveCif = fn (array $special) => $this->actingAs($this->admin)
+        ->put(route('account-openings.steps.update', [$accountOpeningRequest, 'cif']), [
+            'full_name' => 'Ali Raza',
+            'date_of_birth' => '1990-05-04',
+            'gender_id' => Gender::code('MALE')->firstOrFail()->id,
+            ...$special,
+        ])
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($this->admin)
+        ->put(route('account-openings.steps.update', [$accountOpeningRequest, 'cif']), ['special_category_id' => $others->id])
+        ->assertSessionHasErrors(['special_category_other' => 'Please specify the special category when Others is chosen.']);
+
+    $saveCif(['special_category_id' => $others->id, 'special_category_other' => 'Orphan', 'special_category_value' => '5']);
+
+    $saved = $accountOpeningRequest->fresh()->customer->specialCategories;
+    expect($saved)->toHaveCount(1)
+        ->and($saved->first()->id)->toBe($others->id)
+        ->and($saved->first()->pivot->other_description)->toBe('Orphan')
+        ->and($saved->first()->pivot->extra_value)->toBeNull();
+
+    $saveCif([]);
+
+    expect($accountOpeningRequest->fresh()->customer->specialCategories)->toBeEmpty();
 });
 
 test('the identification step requires a mobile number', function () {
@@ -735,7 +765,22 @@ test('the same nationality chosen twice is a validation message, not a server er
             'full_name' => 'Ali Raza', 'date_of_birth' => '1990-05-15',
             'nationalities' => [$pakistan, $pakistan],
         ])
-        ->assertSessionHasErrors(['nationalities.1' => 'Each nationality must be a different country.']);
+        ->assertSessionHasErrors(['nationalities.1' => 'Each nationality must be a different country.'])
+        ->assertSessionDoesntHaveErrors('nationalities.0');
+});
+
+test('a U.S. nationality tells the inputter the FATCA step will need U.S. details', function () {
+    $accountOpeningRequest = startAccountOpening($this);
+    $url = route('account-openings.steps.edit', [$accountOpeningRequest, 'cif']);
+
+    expect($this->actingAs($this->admin)->get($url)->getContent())->toMatch('/data-us-nationality-note\s+hidden/');
+
+    $this->actingAs($this->admin)->put(route('account-openings.steps.update', [$accountOpeningRequest, 'cif']), [
+        'full_name' => 'Ali Raza', 'date_of_birth' => '1990-05-15',
+        'nationalities' => [Country::where('iso2', 'PK')->firstOrFail()->id, Country::where('iso2', 'US')->firstOrFail()->id],
+    ]);
+
+    expect($this->actingAs($this->admin)->get($url)->getContent())->toMatch('/data-us-nationality-note\s*>/');
 });
 
 test('the same identification document entered twice is a validation message, not a server error', function () {

@@ -281,14 +281,16 @@
                 <div class="aa-card">
                     <h3>Makers</h3>
                     <p class="aa-sub">Most requests started, with approvals and returns</p>
-                    <table class="aa-table" data-table="makers" style="margin-top:8px">
-                        <thead><tr><th>Maker</th><th class="num">Started</th><th class="num">Approved</th><th class="num">Returned</th></tr></thead>
-                        <tbody>
-                            @foreach ($data['makers'] as $maker)
-                                <tr><td>{{ $maker['name'] }}</td><td class="num">{{ $maker['total'] }}</td><td class="num">{{ $maker['approved'] }}</td><td class="num">{{ $maker['returned'] }}</td></tr>
-                            @endforeach
-                        </tbody>
-                    </table>
+                    <div style="overflow-x:auto; margin-top:8px">
+                        <table class="aa-table" data-table="makers">
+                            <thead><tr><th>Maker</th><th class="num">Started</th><th class="num">Approved</th><th class="num">Returned</th></tr></thead>
+                            <tbody>
+                                @foreach ($data['makers'] as $maker)
+                                    <tr><td>{{ $maker['name'] }}</td><td class="num">{{ $maker['total'] }}</td><td class="num">{{ $maker['approved'] }}</td><td class="num">{{ $maker['returned'] }}</td></tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
                     <p class="aa-sub" style="margin-top:10px">{{ number_format($k['prints']) }} form prints logged &middot; core banking: {{ number_format($k['cbs_pending']) }} approved not yet acknowledged{{ $k['cbs_failed'] ? ', '.number_format($k['cbs_failed']).' failed' : '' }}</p>
                 </div>
             </div>

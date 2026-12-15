@@ -449,6 +449,14 @@ class AccountOpeningController extends Controller implements HasMiddleware
         if ($accountOpeningRequest->isOldEdition()) {
             return redirect()->route('account-openings.paper.edit', $accountOpeningRequest);
         }
+
+        // "Continue form" from the list: the first step that is not complete yet.
+        if ($step === 'next') {
+            return redirect()->route('account-openings.steps.edit', [
+                $accountOpeningRequest,
+                AccountOpeningSteps::next($this->progress($accountOpeningRequest)),
+            ]);
+        }
         abort_unless(array_key_exists($step, self::STEPS), 404);
 
         if ($blocked = $this->blockedFromEditing($accountOpeningRequest) ?? $this->blockedByEarlierStep($accountOpeningRequest, $step)) {
@@ -499,6 +507,13 @@ class AccountOpeningController extends Controller implements HasMiddleware
                 };
             });
         });
+
+        // Ctrl+S: save and stay on the same step.
+        if ($request->boolean('save_and_stay')) {
+            return redirect()
+                ->route('account-openings.steps.edit', [$accountOpeningRequest, $step])
+                ->with('success', self::STEPS[$step].' saved.');
+        }
 
         $next = $this->nextStep($step);
 
@@ -881,7 +896,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
         }
 
         $this->syncNationalities($customer, $request->input('nationalities', []));
-        $this->syncSpecialCategories($customer, $request->input('special_categories', []), $request->input('special_category_values', []));
+        $this->syncSpecialCategory($customer, $request->input('special_category_id'), $request->input('special_category_value'), $request->input('special_category_other'));
     }
 
     /**
@@ -901,18 +916,26 @@ class AccountOpeningController extends Controller implements HasMiddleware
     }
 
     /**
-     * @param  array<int, string>  $categoryIds
-     * @param  array<string, string|null>  $values
+     * An account has at most one special category. Its detail (years abroad for
+     * Non-Resident) or its "please specify" text (Others) is kept only when the
+     * chosen category asks for it.
      */
-    private function syncSpecialCategories(Customer $customer, array $categoryIds, array $values): void
+    private function syncSpecialCategory(Customer $customer, ?string $categoryId, ?string $value, ?string $otherDescription): void
     {
-        $payload = [];
+        $category = filled($categoryId) ? SpecialCategory::find($categoryId) : null;
 
-        foreach (array_filter($categoryIds) as $categoryId) {
-            $payload[$categoryId] = ['extra_value' => $values[$categoryId] ?? null];
+        if ($category === null) {
+            $customer->specialCategories()->sync([]);
+
+            return;
         }
 
-        $customer->specialCategories()->sync($payload);
+        $customer->specialCategories()->sync([
+            $category->id => [
+                'extra_value' => $category->requires_extra_value ? $value : null,
+                'other_description' => $category->is_other ? $otherDescription : null,
+            ],
+        ]);
     }
 
     /* ------------------------------------------------------------------ */
