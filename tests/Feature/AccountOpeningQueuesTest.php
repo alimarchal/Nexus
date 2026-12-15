@@ -130,7 +130,10 @@ test('the Print form button prints from the same page and View copy opens the co
 });
 
 test('the list puts each request in the maker, checker or desk queue', function () {
-    $draft = completeAof($this, $this->maker);
+    completeAof($this, $this->maker); // never submitted: only its inputter sees it (#322)
+    $returned = completeAof($this, $this->maker);
+    submitAs($this, $this->maker, $returned);
+    AofActors::act($returned, $this->checker, 'return', ['reason' => 'CNIC copy is not attested']);
     $submitted = completeAof($this, $this->maker);
     submitAs($this, $this->maker, $submitted);
     $atDesk = AofActors::toDesk($this, completeAof($this, $this->maker));
@@ -139,7 +142,7 @@ test('the list puts each request in the maker, checker or desk queue', function 
     expect($stats['awaiting_checker'])->toBe(1)->and($stats['awaiting_desk'])->toBe(1);
 
     $queue = fn (string $key) => actAs($this, $this->manager)->get(route('account-openings.index', ['filter' => ['queue' => $key]]))->viewData('accountOpeningRequests')->pluck('id')->all();
-    expect($queue('maker'))->toBe([$draft->id])
+    expect($queue('maker'))->toBe([$returned->id])
         ->and($queue('checker'))->toBe([$submitted->id])
         ->and($queue('desk'))->toBe([$atDesk->id]);
 });
@@ -153,4 +156,31 @@ test('a branch user without a workflow role only reads the request', function ()
     actAs($this, $reader)->get(route('account-openings.show', $request))->assertSuccessful()->assertDontSee('data-action="approve"', false);
     expect(app(AccountOpeningWorkflow::class)->availableActions($request->fresh(), $reader))->toBeEmpty()
         ->and(AccountOpeningRequest::visibleTo($reader)->whereKey($request->id)->exists())->toBeTrue();
+});
+
+test('a draft that was never submitted is seen only by the inputter who created it (#322)', function () {
+    $draft = completeAof($this, $this->maker);
+    $otherMaker = User::factory()->create(['branch_id' => $this->branch->id]);
+    $otherMaker->assignRole(['branch', 'aof-branch-maker']);
+
+    actAs($this, $this->maker)->get(route('account-openings.show', $draft))->assertSuccessful();
+    expect(actAs($this, $this->maker)->get(route('account-openings.index'))->viewData('accountOpeningRequests')->total())->toBe(1);
+
+    foreach ([$otherMaker, $this->checker, $this->officer, $this->manager] as $user) {
+        actAs($this, $user)->get(route('account-openings.show', $draft))->assertNotFound();
+        expect(actAs($this, $user)->get(route('account-openings.index'))->viewData('accountOpeningRequests')->total())->toBe(0);
+    }
+});
+
+test('a submitted or returned form stays visible to the branch checker and the desk (#322)', function () {
+    $request = completeAof($this, $this->maker);
+    submitAs($this, $this->maker, $request);
+
+    actAs($this, $this->checker)->get(route('account-openings.show', $request))->assertSuccessful();
+
+    $returned = AofActors::act($request, $this->checker, 'return', ['reason' => 'CNIC copy is not attested']);
+    expect($returned->status)->toBe('rejected');
+
+    actAs($this, $this->checker)->get(route('account-openings.show', $returned))->assertSuccessful();
+    actAs($this, $this->manager)->get(route('account-openings.show', $returned))->assertSuccessful();
 });

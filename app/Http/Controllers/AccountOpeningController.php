@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\AccountOpeningWorkflowException;
 use App\Http\Requests\StoreAccountOpeningRequest;
+use App\Http\Requests\UpdateAccountOpeningStartDetailsRequest;
 use App\Http\Requests\UpdateAccountOpeningStepRequest;
 use App\Models\Account;
 use App\Models\AccountOpeningRequest;
@@ -536,6 +537,37 @@ class AccountOpeningController extends Controller implements HasMiddleware
             ->with('success', self::STEPS[$step].' saved successfully.');
     }
 
+    /**
+     * "Edit start details": the one place to correct the start page answers that step 1 shows read-only (#324).
+     * Allowed only while the form can be edited, i.e. a draft or a form returned for correction.
+     */
+    public function updateStartDetails(UpdateAccountOpeningStartDetailsRequest $request, AccountOpeningRequest $accountOpeningRequest): RedirectResponse
+    {
+        $this->authorizeVisibility($accountOpeningRequest);
+
+        if ($accountOpeningRequest->isOldEdition()) {
+            return redirect()->route('account-openings.paper.edit', $accountOpeningRequest);
+        }
+
+        if ($blocked = $this->blockedFromEditing($accountOpeningRequest)) {
+            return $blocked;
+        }
+
+        DB::transaction(function () use ($request, $accountOpeningRequest): void {
+            $this->workflow->trackStep($accountOpeningRequest, 'cif', $request->user(), function () use ($request, $accountOpeningRequest): void {
+                $accountOpeningRequest->customer->update([
+                    'category_code_description' => $request->validated('category_code_description'),
+                    'customer_category_other' => $request->categoryIsOther() ? $request->validated('customer_category_other') : null,
+                    'economic_sector_code' => $request->isEntityForm() ? $request->validated('economic_sector_code') : null,
+                ]);
+            });
+        });
+
+        return redirect()
+            ->route('account-openings.steps.edit', [$accountOpeningRequest, 'cif'])
+            ->with('success', 'Start details updated.');
+    }
+
     public function submit(AccountOpeningRequest $accountOpeningRequest): RedirectResponse
     {
         $this->authorizeVisibility($accountOpeningRequest);
@@ -845,13 +877,9 @@ class AccountOpeningController extends Controller implements HasMiddleware
 
     private function saveCif(UpdateAccountOpeningStepRequest $request, AccountOpeningRequest $accountOpeningRequest): void
     {
+        // Category Code & Desc., "Others" and Economic Sector Code are start page answers: step 1 shows them
+        // read-only and does not save them; "Edit start details" (updateStartDetails) corrects them (#324).
         $customer = $accountOpeningRequest->customer;
-
-        $customer->update($request->safe()->only([
-            'customer_category_other',
-            'category_code_description',
-            'economic_sector_code',
-        ]));
 
         if ($customer->needsIndividualProfile()) {
             $customer->individual()->updateOrCreate([], $request->safe()->only([

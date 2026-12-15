@@ -57,6 +57,26 @@ class UpdateAccountOpeningStepRequest extends FormRequest
         }
 
         $this->normalizeIdentityNumbers();
+        $this->pinFirstApplicantToTheRequestCustomer();
+    }
+
+    /**
+     * Applicant (1) is always the request's own customer (#324): the screen shows it read-only, and whatever the
+     * browser sends for that row's customer is replaced, so it can be neither swapped nor emptied.
+     */
+    private function pinFirstApplicantToTheRequestCustomer(): void
+    {
+        $customerId = $this->route('accountOpeningRequest')?->customer_id;
+
+        if ((string) $this->route('step') !== 'holders' || $customerId === null || ! is_array($this->input('holders'))) {
+            return;
+        }
+
+        $holders = $this->input('holders');
+        $first = is_array($holders[0] ?? null) ? $holders[0] : [];
+        $holders[0] = ['customer_id' => (string) $customerId] + $first + ['holder_role' => 'primary'];
+
+        $this->merge(['holders' => $holders]);
     }
 
     /**
@@ -286,7 +306,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
                 'cif' => [$this->validateMinorMatchesDateOfBirth($validator), $this->validateDistinctNationalities($validator)],
                 'identification' => $this->validateIdentificationStep($validator),
                 'account' => $this->validateMinimumInitialDeposit($validator),
-                'holders' => $this->validateDistinctHolders($validator),
+                'holders' => [$this->validateDistinctHolders($validator), $this->validateApplicantRows($validator)],
                 'cdd' => $this->validateDueDiligenceOptions($validator),
                 default => null,
             };
@@ -449,6 +469,38 @@ class UpdateAccountOpeningStepRequest extends FormRequest
     }
 
     /**
+     * A row with details or images but no customer would be dropped on save, images and all, so it is an error on
+     * that row instead (#321). And an account has one primary account holder at most.
+     */
+    private function validateApplicantRows(Validator $validator): void
+    {
+        $primaryFound = false;
+
+        foreach ((array) $this->input('holders', []) as $index => $row) {
+            $number = (int) $index + 1;
+
+            if (blank($row['customer_id'] ?? null)) {
+                $hasDetails = collect(['designation', 'signing_order', 'ss_card_number', 'relationship_id'])->contains(fn (string $field): bool => filled($row[$field] ?? null));
+                $hasImages = collect(['signature_image', 'thumb_image', 'stamp_image'])->contains(fn (string $field): bool => $this->hasFile("holders.{$index}.{$field}"));
+
+                if ($hasDetails || $hasImages) {
+                    $validator->errors()->add("holders.{$index}.customer_id", "Select the customer for applicant {$number}, or clear this row.");
+                }
+
+                continue;
+            }
+
+            if (($row['holder_role'] ?? null) === 'primary') {
+                if ($primaryFound) {
+                    $validator->errors()->add("holders.{$index}.holder_role", 'Only one applicant can be the primary account holder. Choose another role for applicant '.$number.'.');
+                }
+
+                $primaryFound = true;
+            }
+        }
+    }
+
+    /**
      * Documents, income sources and account purposes must be the ones the server offers for this customer category / form.
      */
     private function validateDueDiligenceOptions(Validator $validator): void
@@ -594,11 +646,9 @@ class UpdateAccountOpeningStepRequest extends FormRequest
         $nameRequired = in_array($customerType, [Customer::TYPE_INDIVIDUAL, Customer::TYPE_SOLE_PROPRIETOR], true);
         $businessNameRequired = in_array($customerType, [Customer::TYPE_ENTITY, Customer::TYPE_SOLE_PROPRIETOR], true);
 
+        // Category Code & Desc., "Others" and Economic Sector Code are not taken here: they are start page answers,
+        // corrected only through UpdateAccountOpeningStartDetailsRequest (#324).
         return [
-            'customer_category_other' => ['nullable', 'string', 'max:150'],
-            'category_code_description' => ['nullable', 'string', 'max:200'],
-            'economic_sector_code' => ['nullable', 'string', 'max:10', 'regex:/^[A-Za-z0-9.\-]+$/'],
-
             // Customer Details For Individuals
             'title' => ['nullable', 'string', 'max:10'],
             'full_name' => [$nameRequired ? 'required' : 'nullable', 'string', 'max:150'],

@@ -467,3 +467,110 @@ test('the wizard sections follow the order of the print: special category before
     expect(strpos($cdd, 'Minimum Documentation to be Obtained'))->toBeLessThan(strpos($cdd, 'Type of Customer'))
         ->and(strpos($cdd, 'Type of Customer'))->toBeLessThan(strpos($cdd, 'Recommendation'));
 });
+
+// ---------------------------------------------------------------- #321
+
+test('an applicant row with images but no customer is an error on that row, not dropped silently', function () {
+    $request = aoiStart($this);
+    aoiAccount($this, $request)->assertSessionHasNoErrors();
+
+    aoiPut($this, $request, 'holders', ['holders' => [
+        ['customer_id' => $request->customer_id, 'holder_role' => 'primary', 'is_signatory' => 1, 'signature_image' => aoiPng('sign.png'), 'thumb_image' => aoiPng('thumb.png')],
+        ['customer_id' => '', 'holder_role' => 'joint', 'is_signatory' => 1, 'designation' => 'Partner', 'signature_image' => aoiPng('lost-sign.png')],
+    ]])->assertSessionHasErrors(['holders.1.customer_id' => 'Select the customer for applicant 2, or clear this row.']);
+
+    aoiPut($this, $request, 'holders', ['holders' => [
+        ['customer_id' => $request->customer_id, 'holder_role' => 'primary', 'is_signatory' => 1, 'signature_image' => aoiPng('sign.png'), 'thumb_image' => aoiPng('thumb.png')],
+        ['customer_id' => '', 'holder_role' => 'joint', 'is_signatory' => 1],
+    ]])->assertSessionHasNoErrors();
+});
+
+test('an account has only one primary account holder', function () {
+    $request = aoiStart($this);
+    aoiAccount($this, $request)->assertSessionHasNoErrors();
+    $joint = aoiCustomer($this, 'CIF-JOINT');
+
+    aoiPut($this, $request, 'holders', ['holders' => [
+        ['customer_id' => $request->customer_id, 'holder_role' => 'primary', 'is_signatory' => 0],
+        ['customer_id' => $joint->id, 'holder_role' => 'primary', 'is_signatory' => 0],
+    ]])->assertSessionHasErrors(['holders.1.holder_role' => 'Only one applicant can be the primary account holder. Choose another role for applicant 2.']);
+
+    expect($request->fresh()->account->holders)->toHaveCount(0);
+});
+
+// ---------------------------------------------------------------- #324
+
+test('applicant 1 is always the request customer, whatever the browser sends', function () {
+    $request = aoiStart($this);
+    aoiAccount($this, $request)->assertSessionHasNoErrors();
+    $someoneElse = aoiCustomer($this, 'CIF-SWAP');
+
+    aoiPut($this, $request, 'holders', ['holders' => [
+        ['customer_id' => $someoneElse->id, 'holder_role' => 'primary', 'is_signatory' => 0],
+    ]])->assertSessionHasNoErrors();
+
+    expect($request->fresh()->account->holders()->pluck('customer_id')->all())->toBe([$request->customer_id]);
+});
+
+test('step 1 does not change the start page answers', function () {
+    $this->actingAs($this->admin)->post(route('account-openings.store'), [
+        'branch_id' => $this->branch->id,
+        'aof_form_type' => AccountOpeningRequest::FORM_INDIVIDUAL,
+        'customer_category_id' => CustomerCategory::code('IND_OTHERS')->firstOrFail()->id,
+        'customer_category_other' => 'Minor guardian account',
+        'category_code_description' => 'IND-07 Guardian',
+        'request_date' => now()->toDateString(),
+    ])->assertSessionHasNoErrors();
+    $request = AccountOpeningRequest::latest('id')->firstOrFail();
+
+    aoiPut($this, $request, 'cif', [
+        'full_name' => 'Ali Raza', 'date_of_birth' => '1990-05-04', 'gender_id' => Gender::code('MALE')->firstOrFail()->id,
+        'customer_category_other' => 'Changed in step 1',
+        'category_code_description' => 'Changed in step 1',
+        'economic_sector_code' => '9999',
+    ])->assertSessionHasNoErrors();
+
+    $customer = $request->fresh()->customer;
+    expect($customer->customer_category_other)->toBe('Minor guardian account')
+        ->and($customer->category_code_description)->toBe('IND-07 Guardian')
+        ->and($customer->economic_sector_code)->toBeNull();
+
+    $this->actingAs($this->admin)->get(route('account-openings.steps.edit', [$request, 'cif']))->assertSuccessful()
+        ->assertSee('data-edit-start-details', false)
+        ->assertSee(route('account-openings.start-details.update', $request), false);
+});
+
+test('Edit start details corrects the start page answers of a draft, with the start page rules', function () {
+    $this->actingAs($this->admin)->post(route('account-openings.store'), [
+        'branch_id' => $this->branch->id,
+        'aof_form_type' => AccountOpeningRequest::FORM_INDIVIDUAL,
+        'customer_category_id' => CustomerCategory::code('IND_OTHERS')->firstOrFail()->id,
+        'customer_category_other' => 'Typo acount',
+        'request_date' => now()->toDateString(),
+    ])->assertSessionHasNoErrors();
+    $request = AccountOpeningRequest::latest('id')->firstOrFail();
+    $update = fn (array $data) => $this->actingAs($this->admin)->put(route('account-openings.start-details.update', $request), $data);
+
+    $update(['customer_category_other' => '', 'category_code_description' => 'IND-07'])
+        ->assertSessionHasErrors(['customer_category_other' => 'Please specify the customer category when Others is chosen.']);
+
+    $update(['customer_category_other' => 'Guardian account', 'category_code_description' => 'IND-07', 'economic_sector_code' => '8411'])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('account-openings.steps.edit', [$request, 'cif']));
+
+    $customer = $request->fresh()->customer;
+    expect($customer->customer_category_other)->toBe('Guardian account')
+        ->and($customer->category_code_description)->toBe('IND-07')
+        ->and($customer->economic_sector_code)->toBeNull(); // not used on the individual form
+});
+
+test('Edit start details is refused once the form is with the checker', function () {
+    $request = completeAof($this, $this->admin);
+    submitAs($this, $this->admin, $request);
+
+    $this->actingAs($this->admin)->put(route('account-openings.start-details.update', $request), ['category_code_description' => 'Changed after submit'])
+        ->assertRedirect(route('account-openings.show', $request))
+        ->assertSessionHas('error');
+
+    expect($request->fresh()->customer->category_code_description)->toBeNull();
+});

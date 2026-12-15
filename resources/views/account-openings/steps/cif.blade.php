@@ -15,21 +15,68 @@
                 <x-label value="Customer Category" />
                 <x-input type="text" class="mt-1 block w-full bg-gray-100" :value="$customer->customerCategory?->name" disabled />
             </div>
+            {{-- Start page answers: shown read-only here and corrected only through "Edit start details" (#324). --}}
             <div>
-                <x-label for="category_code_description" value="Category Code & Desc." />
-                <x-input id="category_code_description" name="category_code_description" type="text"
-                    class="mt-1 block w-full" :value="old('category_code_description', $customer->category_code_description)" />
+                <x-label value="Category Code & Desc." />
+                <x-input type="text" class="mt-1 block w-full bg-gray-100" :value="$customer->category_code_description" disabled />
             </div>
-            {{-- The category is fixed when the request is started, so its "Others" box shows only for that category. --}}
-            @if (preg_match('/\bothers?\b/i', (string) $customer->customerCategory?->name) || filled(old('customer_category_other', $customer->customer_category_other)))
+            @if ($customer->customerCategory?->is_other)
                 <div>
-                    <x-label for="customer_category_other" value="Others (please specify)" />
-                    <x-input id="customer_category_other" name="customer_category_other" type="text"
-                        class="mt-1 block w-full" :value="old('customer_category_other', $customer->customer_category_other)" />
+                    <x-label value="Others (please specify)" />
+                    <x-input type="text" class="mt-1 block w-full bg-gray-100" :value="$customer->customer_category_other" disabled />
                 </div>
             @endif
         </div>
+        <div class="mt-3">
+            <button type="button" class="text-sm font-semibold text-indigo-700 underline hover:text-indigo-900"
+                onclick="document.getElementById('aof-start-details').showModal()" data-edit-start-details>Edit start details</button>
+            <span class="ml-1 text-xs text-gray-500">Printed form, branch and customer category cannot be changed.</span>
+        </div>
     </x-aof-section>
+
+    @push('modals')
+        @php $startDetailsFields = ['category_code_description', 'customer_category_other', 'economic_sector_code']; @endphp
+        <dialog id="aof-start-details" aria-labelledby="aof-start-details-title"
+            class="w-full max-w-lg rounded-lg p-0 shadow-xl">
+            <form method="POST" action="{{ route('account-openings.start-details.update', $accountOpeningRequest) }}" class="space-y-4 p-6">
+                @csrf
+                @method('PUT')
+                <div class="flex items-start justify-between gap-3">
+                    <h4 id="aof-start-details-title" class="text-lg font-bold">Edit start details</h4>
+                    <button type="button" class="text-xl leading-none text-gray-500" onclick="this.closest('dialog').close()" aria-label="Close">&times;</button>
+                </div>
+                <div>
+                    <x-label for="start_category_code_description" value="Category Code & Desc." />
+                    <x-input id="start_category_code_description" name="category_code_description" type="text" maxlength="200" class="mt-1 block w-full"
+                        :value="old('category_code_description', $customer->category_code_description)" />
+                    <x-input-error for="category_code_description" class="mt-1" />
+                </div>
+                @if ($customer->customerCategory?->is_other)
+                    <div>
+                        <x-label for="start_customer_category_other" value="Others (please specify) *" />
+                        <x-input id="start_customer_category_other" name="customer_category_other" type="text" maxlength="150" class="mt-1 block w-full"
+                            :value="old('customer_category_other', $customer->customer_category_other)" />
+                        <x-input-error for="customer_category_other" class="mt-1" />
+                    </div>
+                @endif
+                @if ($accountOpeningRequest->aof_form_type === \App\Models\AccountOpeningRequest::FORM_ENTITY)
+                    <div>
+                        <x-label for="start_economic_sector_code" value="Economic Sector Code *" />
+                        <x-input id="start_economic_sector_code" name="economic_sector_code" type="text" maxlength="10" class="mt-1 block w-full"
+                            :value="old('economic_sector_code', $customer->economic_sector_code)" />
+                        <x-input-error for="economic_sector_code" class="mt-1" />
+                    </div>
+                @endif
+                <div class="flex justify-end gap-2">
+                    <button type="button" class="ak-btn ak-btn-outline" onclick="this.closest('dialog').close()">Cancel</button>
+                    <button type="submit" class="ak-btn ak-btn-primary">Save start details</button>
+                </div>
+            </form>
+        </dialog>
+        @if ($errors->hasAny($startDetailsFields))
+            <script>document.addEventListener('DOMContentLoaded', () => document.getElementById('aof-start-details')?.showModal());</script>
+        @endif
+    @endpush
 
     @if ($customer->needsIndividualProfile())
         <x-aof-section title="Special Category of Account"

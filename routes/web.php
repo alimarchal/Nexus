@@ -252,6 +252,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
         Route::delete('/{accountOpeningRequest}/paper/uploads/{media}', [PaperAccountOpeningUploadController::class, 'destroy'])->name('paper.uploads.destroy');
         Route::get('/{accountOpeningRequest}/steps/{step}', [AccountOpeningController::class, 'editStep'])->name('steps.edit');
         Route::put('/{accountOpeningRequest}/steps/{step}', [AccountOpeningController::class, 'updateStep'])->name('steps.update');
+        Route::put('/{accountOpeningRequest}/start-details', [AccountOpeningController::class, 'updateStartDetails'])->name('start-details.update');
         Route::post('/{accountOpeningRequest}/submit', [AccountOpeningController::class, 'submit'])->name('submit');
         // Workflow (Settings > Workflows): pick, reassign, risk category, any action of the current stage, reopen.
         Route::post('/{accountOpeningRequest}/workflow/pick', [AccountOpeningWorkflowActionController::class, 'pick'])->name('workflow.pick');
