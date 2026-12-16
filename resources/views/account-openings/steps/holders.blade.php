@@ -13,7 +13,11 @@
         'office_bearer' => 'Office bearer',
     ];
 
-    $existing = $account?->holders->sortBy('applicant_number')->values() ?? collect();
+    // Applicant (1) is always the request's own customer, so their saved row comes first.
+    $existing = $account?->holders->sortBy([
+        fn ($a, $b) => ($a->customer_id !== $customer->id) <=> ($b->customer_id !== $customer->id),
+        ['applicant_number', 'asc'],
+    ])->values() ?? collect();
     $maxApplicants = $accountOpeningRequest->aof_form_type === \App\Models\AccountOpeningRequest::FORM_ENTITY ? 12 : 4;
     $rowCount = max($existing->count() + 1, 2);
     $rowCount = min($rowCount, $maxApplicants);
@@ -41,20 +45,27 @@
                     <div class="grid grid-cols-1 gap-3 md:grid-cols-4">
                         <div class="md:col-span-2">
                             <x-label value="Customer (CIF)" />
-                            @php
-                                $selectedCustomerId = old("holders.$index.customer_id", $holder?->customer_id ?? ($index === 0 ? $customer->id : null));
-                                $selectedCustomer = $selectedCustomerId ? $holderCustomers->get($selectedCustomerId) : null;
-                            @endphp
-                            <select name="holders[{{ $index }}][customer_id]" data-customer-search="{{ route('account-openings.customers.search') }}"
-                                data-placeholder="Search by name, CIF number or CNIC"
-                                class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
-                                <option value="">Choose…</option>
-                                @if ($selectedCustomer)
-                                    <option value="{{ $selectedCustomer->id }}" selected>
-                                        {{ $selectedCustomer->cif_number }} - {{ $selectedCustomer->displayName() }}
-                                    </option>
-                                @endif
-                            </select>
+                            @if ($index === 0)
+                                {{-- Applicant (1) is the request's own customer: shown, not chosen (the server keeps it so). --}}
+                                <input type="hidden" name="holders[0][customer_id]" value="{{ $customer->id }}">
+                                <x-input type="text" class="mt-1 block w-full bg-gray-100" disabled
+                                    :value="collect([$customer->cif_number, $customer->displayName()])->filter()->implode(' - ')" />
+                            @else
+                                @php
+                                    $selectedCustomerId = old("holders.$index.customer_id", $holder?->customer_id);
+                                    $selectedCustomer = $selectedCustomerId ? $holderCustomers->get($selectedCustomerId) : null;
+                                @endphp
+                                <select name="holders[{{ $index }}][customer_id]" data-customer-search="{{ route('account-openings.customers.search') }}"
+                                    data-placeholder="Search by name, CIF number or CNIC"
+                                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm">
+                                    <option value="">Choose…</option>
+                                    @if ($selectedCustomer)
+                                        <option value="{{ $selectedCustomer->id }}" selected>
+                                            {{ $selectedCustomer->cif_number }} - {{ $selectedCustomer->displayName() }}
+                                        </option>
+                                    @endif
+                                </select>
+                            @endif
                             <x-input-error for="holders.{{ $index }}.customer_id" class="mt-1" />
                         </div>
 
@@ -69,6 +80,7 @@
                                     </option>
                                 @endforeach
                             </select>
+                            <x-input-error for="holders.{{ $index }}.holder_role" class="mt-1" />
                         </div>
 
                         <div>
@@ -113,44 +125,25 @@
                             </label>
                         </div>
 
-                        <div>
-                            <x-label value="Specimen signature (image) *" />
-                            <input type="file" name="holders[{{ $index }}][signature_image]" accept="image/*" data-shrink-image
-                                class="mt-1 block w-full text-xs">
-                            <x-input-error for="holders.{{ $index }}.signature_image" class="mt-1" />
-                            @if ($holder?->specimenSignatures->first()?->signature_image_path)
-                                <a class="text-xs text-blue-600 underline"
-                                    href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $holder->specimenSignatures->first()->signature_image_path) }}"
-                                    target="_blank">View current</a>
-                            @endif
-                        </div>
-
-                        <div>
-                            <x-label value="Thumb impression (image) *" />
-                            <input type="file" name="holders[{{ $index }}][thumb_image]" accept="image/*" data-shrink-image
-                                class="mt-1 block w-full text-xs">
-                            @if ($holder?->specimenSignatures->first()?->thumb_left_image_path)
-                                <a class="text-xs text-blue-600 underline" target="_blank"
-                                    href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $holder->specimenSignatures->first()->thumb_left_image_path) }}">View current</a>
-                            @endif
-                            <x-input-error for="holders.{{ $index }}.thumb_image" class="mt-1" />
-                        </div>
-
-                        <div>
-                            <x-label value="Company's / Organisation's Stamp" />
-                            <input type="file" name="holders[{{ $index }}][stamp_image]" accept="image/*" data-shrink-image
-                                class="mt-1 block w-full text-xs">
-                            @if ($holder?->specimenSignatures->first()?->organization_stamp_path)
-                                <a class="text-xs text-blue-600 underline" target="_blank"
-                                    href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $holder->specimenSignatures->first()->organization_stamp_path) }}">View current</a>
-                            @endif
-                        </div>
+                        {{-- Saved images show as thumbnails; a newly chosen one previews before Save (and large photos are shrunk). --}}
+                        @php $specimen = $holder?->specimenSignatures->first(); @endphp
+                        <x-aof-image-upload name="holders[{{ $index }}][signature_image]" label="Specimen signature (image) *"
+                            :current-path="$specimen?->signature_image_path" :request="$accountOpeningRequest" data-applicant-image="signature" />
+                        <x-aof-image-upload name="holders[{{ $index }}][thumb_image]" label="Thumb impression (image) *"
+                            :current-path="$specimen?->thumb_left_image_path" :request="$accountOpeningRequest" data-applicant-image="thumb" />
+                        <x-aof-image-upload name="holders[{{ $index }}][stamp_image]" label="Company's / Organisation's Stamp"
+                            :current-path="$specimen?->organization_stamp_path" :request="$accountOpeningRequest" data-applicant-image="stamp" />
                     </div>
                 </div>
             @endfor
 
+            @if ($errors->has('holders.*'))
+                <p class="mb-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
+                    Images chosen before this error were not saved: please choose them again. Images already saved still show their thumbnail.
+                </p>
+            @endif
             <p class="text-xs text-gray-500">
-                Leave a row's customer blank to skip it. Every applicant authorised to sign needs a specimen signature and a thumb impression (*) before you can continue; Save &amp; exit keeps a draft. Saving replaces the applicant list with what is submitted here.
+                Leave every box of a row empty to skip it. Signature, thumb and stamp images must be JPG or PNG; large photos are resized automatically. Every applicant authorised to sign needs a specimen signature and a thumb impression (*) before you can continue; Save &amp; exit keeps a draft. Saving replaces the applicant list with what is submitted here.
             </p>
         </x-aof-section>
     @endif

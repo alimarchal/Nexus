@@ -40,6 +40,7 @@ test('new uploads are stored on the private disk, not the public one', function 
 });
 
 test('a user who can see the form opens its files through the protected route', function (): void {
+    submitAs($this, $this->maker, $this->request); // the checker sees the form once it is submitted (#322)
     $url = AccountOpeningFiles::url($this->request, $this->specimen->signature_image_path);
 
     expect($url)->toStartWith(route('account-openings.files.show', $this->request))->not->toContain('/storage/');

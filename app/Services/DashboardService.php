@@ -212,9 +212,10 @@ class DashboardService
         }
 
         [$level, $label] = $this->aofScope($user);
-        // Keyed on exactly what visibleTo() shows: the branch list, plus the user for the requests referred to them.
+        // Keyed on exactly what visibleTo() shows: the branch list, plus the user for the requests referred to them
+        // and for their own unsubmitted drafts.
         $branchIds = AccountOpeningRequest::branchIdsVisibleTo($user);
-        $key = 'dashboard:aof:v4:'.md5(json_encode($branchIds === null ? ['all'] : [$level, $branchIds, $user->id]));
+        $key = 'dashboard:aof:v5:'.md5(json_encode([$level, $branchIds ?? 'all', $user->id]));
 
         return Cache::remember($key, 60, function () use ($user, $level, $label): array {
             $scoped = fn (): Builder => AccountOpeningRequest::query()->visibleTo($user);

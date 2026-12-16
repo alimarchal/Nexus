@@ -117,8 +117,8 @@ test('rows per page and sorting are applied', function () {
 });
 
 test('a branch user sees only their own branch and the counts follow', function () {
-    $mine = makeAof($this, $this->branchA, 'draft');
-    $theirs = makeAof($this, $this->branchB, 'draft');
+    $mine = makeAof($this, $this->branchA, 'submitted');
+    $theirs = makeAof($this, $this->branchB, 'submitted');
 
     $user = User::factory()->create(['branch_id' => $this->branchA->id]);
     $user->assignRole('branch');
@@ -145,11 +145,13 @@ test('row actions follow the permissions and the empty state offers a first requ
     actAs($this, $reader)->get(route('account-openings.index'))->assertDontSee('New account opening');
 
     $request = makeAof($this, $this->branchA);
+    $request->update(['created_by' => $maker->id]);
     $submitted = makeAof($this, $this->branchA, 'submitted');
 
     actAs($this, $reader)->get(route('account-openings.index'))
-        ->assertSee(route('account-openings.print', $request), false)
-        ->assertDontSee('Delete '.$request->request_number);
+        ->assertSee(route('account-openings.print', $submitted), false)
+        ->assertDontSee('Delete '.$submitted->request_number)
+        ->assertDontSee($request->request_number); // someone else's unsubmitted draft (#322)
 
     actAs($this, $maker)->get(route('account-openings.index'))
         ->assertSee(route('account-openings.steps.edit', [$request, 'next']), false)

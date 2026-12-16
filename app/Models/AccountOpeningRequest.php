@@ -342,10 +342,22 @@ class AccountOpeningRequest extends Model implements HasMedia
      *   branch (branch role, or any user posted at a branch)                          -> that branch only
      *   anything else                                                                 -> nothing
      *   plus every case the user took part in, and every case referred to them or their division
+     *   except a draft that was never submitted, which only the Inputter who created it sees
      */
     public function scopeVisibleTo(Builder $query, ?User $user): Builder
     {
         $branchIds = self::branchIdsVisibleTo($user);
+
+        // A draft that was never submitted is its Inputter's unfinished work: no one else sees it, whatever their reach.
+        $query->where(function (Builder $notSomeoneElsesDraft) use ($query, $user): void {
+            $notSomeoneElsesDraft->where($query->qualifyColumn('status'), '!=', 'draft')
+                ->orWhereNotNull($query->qualifyColumn('submitted_at'))
+                ->orWhereNull($query->qualifyColumn('created_by'));
+
+            if ($user !== null) {
+                $notSomeoneElsesDraft->orWhere($query->qualifyColumn('created_by'), $user->id);
+            }
+        });
 
         if ($branchIds === null) {
             return $query;
