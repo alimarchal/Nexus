@@ -122,7 +122,7 @@ test('submitting starts the clock: the due date is stored and the request turns 
     $this->travelTo(Carbon::parse('2026-12-22 09:00'));
     $overdue = actAs($this, $this->checker)->get(route('account-openings.index', ['filter' => ['tat' => 'overdue']]));
     expect($overdue->viewData('accountOpeningRequests')->pluck('id')->all())->toBe([$request->id])
-        ->and($overdue->viewData('stats')['overdue'])->toBe(1);
+        ->and(collect(actAs($this, $this->manager)->get(route('account-openings.index'))->viewData('quickViews'))->firstWhere('key', 'overdue')['count'])->toBe(1);
     $overdue->assertSee('Overdue by 1 working day');
 
     actAs($this, $this->checker)->get(route('account-openings.show', $request))->assertSee('data-tat-detail', false)

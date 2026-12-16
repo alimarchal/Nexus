@@ -39,6 +39,7 @@ use App\Models\StatementFrequency;
 use App\Models\TransactionMode;
 use App\Models\User;
 use App\Models\WealthSource;
+use App\Models\WorkflowInstance;
 use App\Models\ZakatExemptionReason;
 use App\Services\AccountOpeningWorkflow;
 use App\Services\Workflow\ActorResolver;
@@ -98,8 +99,21 @@ class AccountOpeningController extends Controller implements HasMiddleware
     /** Rows-per-page choices on the list. */
     public const PER_PAGE = [10, 25, 50, 100];
 
-    /** Status tabs on the list, in workflow order. */
-    public const LIST_STATUSES = ['draft', 'submitted', 'under_review', 'approved', 'rejected', 'declined'];
+    /**
+     * "Where is it" tabs on the list, in workflow order: who has the request now, by its workflow stage.
+     *
+     * @var array<string, array{label: string, stages: list<string>}>
+     */
+    public const LIST_PLACES = [
+        'inputter' => ['label' => 'With inputter', 'stages' => ['maker', 'maker_correction']],
+        'checker' => ['label' => 'With branch checker', 'stages' => ['branch_check', 'branch_observation']],
+        'desk' => ['label' => 'With Regional Officer', 'stages' => ['desk_review']],
+        'compliance' => ['label' => 'With Compliance', 'stages' => ['compliance_review']],
+        'manager' => ['label' => 'With Operations Manager', 'stages' => ['manager_confirm']],
+        'core_banking' => ['label' => 'Core banking', 'stages' => ['core_banking']],
+        'completed' => ['label' => 'Completed', 'stages' => ['completed']],
+        'declined' => ['label' => 'Declined', 'stages' => ['declined']],
+    ];
 
     public function index(Request $request): View
     {
@@ -118,6 +132,8 @@ class AccountOpeningController extends Controller implements HasMiddleware
                 ->get(),
             'regions' => Region::query()->whereIn('id', $visibleBranches->pluck('region_id')->filter()->unique())->orderBy('name')->get(),
             'stats' => $this->listStats($request),
+            'places' => self::LIST_PLACES,
+            'quickViews' => $this->quickViews($request->user()),
             'perPage' => $perPage,
         ]);
     }
@@ -147,6 +163,15 @@ class AccountOpeningController extends Controller implements HasMiddleware
                 AllowedFilter::exact('aof_form_type'),
                 AllowedFilter::exact('form_edition'),
                 AllowedFilter::exact('status'),
+                // Where is it: the request's current workflow stage, grouped by who has it (LIST_PLACES).
+                AllowedFilter::callback('where', function ($query, $value): void {
+                    $stages = self::LIST_PLACES[(string) $value]['stages'] ?? null;
+                    if ($stages !== null) {
+                        $query->whereHas('workflowInstance.stage', fn ($stage) => $stage->whereIn('key', $stages));
+                    }
+                }),
+                AllowedFilter::callback('mine', fn ($query) => $query->where('created_by', $user?->id)),
+                // Kept for links from the dashboard and analytics.
                 AllowedFilter::callback('queue', function ($query, $value): void {
                     match ((string) $value) {
                         'maker' => $query->inStage(['maker', 'maker_correction']),
@@ -193,34 +218,79 @@ class AccountOpeningController extends Controller implements HasMiddleware
     }
 
     /**
-     * Headline numbers for the list. Status counts follow the other filters
-     * (search, branch, dates ...) but not the status tab itself.
+     * Headline numbers for the list: the total and how many sit in each "Where is it" tab. They follow the other
+     * filters (search, branch, dates ...) but not the tab itself.
      *
-     * @return array{total: int, by_status: array<string, int>, this_month: int, awaiting: int, awaiting_checker: int, awaiting_desk: int, overdue: int, due_today: int}
+     * @return array{total: int, by_place: array<string, int>}
      */
     private function listStats(Request $request): array
     {
         $filters = array_filter((array) $request->input('filter', []), fn ($v) => $v !== null && $v !== '');
-        unset($filters['status']);
+        unset($filters['where']);
 
         $base = $this->listQuery(new Request(['filter' => $filters]), $request->user(), false)->getEloquentBuilder()->reorder();
-        $byStatus = (clone $base)
-            ->selectRaw('status, COUNT(*) as aggregate')
-            ->groupBy('status')
-            ->pluck('aggregate', 'status');
-
-        $counts = collect(self::LIST_STATUSES)->mapWithKeys(fn (string $status) => [$status => (int) ($byStatus[$status] ?? 0)])->all();
+        $byStage = WorkflowInstance::query()
+            ->whereIn('workflow_instances.id', (clone $base)->select('workflow_instance_id'))
+            ->join('workflow_stages', 'workflow_stages.id', '=', 'workflow_instances.current_stage_id')
+            ->selectRaw('workflow_stages.key as stage_key, COUNT(*) as aggregate')
+            ->groupBy('workflow_stages.key')
+            ->pluck('aggregate', 'stage_key');
 
         return [
-            'total' => (int) $byStatus->sum(),
-            'by_status' => $counts,
-            'this_month' => AccountOpeningRequest::query()->visibleTo($request->user())->where('request_date', '>=', now()->startOfMonth()->toDateString())->count(),
-            'awaiting' => $counts['submitted'] + $counts['under_review'],
-            'awaiting_checker' => (clone $base)->inStage(['branch_check', 'branch_observation'])->count(),
-            'awaiting_desk' => (clone $base)->inStage(['desk_review', 'compliance_review', 'manager_confirm'])->count(),
-            'overdue' => (clone $base)->overdue()->count(),
-            'due_today' => (clone $base)->dueToday()->count(),
+            'total' => (clone $base)->count(),
+            'by_place' => collect(self::LIST_PLACES)->map(fn (array $place) => (int) collect($place['stages'])->sum(fn (string $stage) => $byStage[$stage] ?? 0))->all(),
         ];
+    }
+
+    /**
+     * One-click views on the list for the work this user does, with how many requests each holds now. A view sets its
+     * own filters and drops the others. A super admin gets the bank-wide ones.
+     *
+     * @return list<array{key: string, label: string, filter: array<string, string>, count: int}>
+     */
+    private function quickViews(User $user): array
+    {
+        $views = [];
+        $isSuperAdmin = $user->hasRole('super-admin');
+        // Direct and role permissions, not the super admin's blanket "yes" (Gate::before), so they get their own set.
+        $permissions = $isSuperAdmin ? collect() : $user->getAllPermissions()->pluck('name');
+        $has = fn (string $permission): bool => $permissions->contains($permission);
+
+        if ($has('make account openings')) {
+            $views['my_drafts'] = ['My drafts', ['where' => 'inputter', 'mine' => '1']];
+            $views['to_correct'] = ['Returned, to correct', ['where' => 'inputter', 'returned' => '1']];
+        }
+        if ($has('check account openings')) {
+            $views['to_check'] = ['To check', ['where' => 'checker']];
+            $views['resubmitted'] = ['Resubmitted, to check', ['where' => 'checker', 'returned' => 'resubmitted']];
+        }
+        if ($has('work account opening desk')) {
+            $views['to_review'] = ['To review', ['where' => 'desk']];
+        }
+        if ($has('review account opening compliance')) {
+            $views['compliance'] = ['With Compliance', ['where' => 'compliance']];
+        }
+        if ($has('manage account opening desk')) {
+            $views['to_confirm'] = ['To confirm', ['where' => 'manager']];
+        }
+        if ($isSuperAdmin) {
+            $views['resubmitted_all'] = ['Resubmitted', ['returned' => 'resubmitted']];
+        }
+        // Turnaround is watched by the desk, the Operations Manager and whoever only views the list (head office).
+        if ($isSuperAdmin || $views === [] || $has('work account opening desk') || $has('manage account opening desk')) {
+            $views['overdue'] = ['Overdue', ['tat' => 'overdue']];
+            $views['due_today'] = ['Due today', ['tat' => 'due_today']];
+        }
+        if ($isSuperAdmin || $has('manage account opening desk')) {
+            $views['cbs_failed'] = ['Core banking failed', ['cbs_status' => 'failed']];
+        }
+
+        return collect($views)->map(fn (array $view, string $key): array => [
+            'key' => $key,
+            'label' => $view[0],
+            'filter' => $view[1],
+            'count' => $this->listQuery(new Request(['filter' => $view[1]]), $user, false)->count(),
+        ])->values()->all();
     }
 
     public function create(Request $request): View|RedirectResponse

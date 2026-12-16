@@ -139,7 +139,7 @@ test('the list puts each request in the maker, checker or desk queue', function 
     $atDesk = AofActors::toDesk($this, completeAof($this, $this->maker));
 
     $stats = actAs($this, $this->manager)->get(route('account-openings.index'))->viewData('stats');
-    expect($stats['awaiting_checker'])->toBe(1)->and($stats['awaiting_desk'])->toBe(1);
+    expect($stats['by_place'])->toMatchArray(['inputter' => 1, 'checker' => 1, 'desk' => 1]);
 
     $queue = fn (string $key) => actAs($this, $this->manager)->get(route('account-openings.index', ['filter' => ['queue' => $key]]))->viewData('accountOpeningRequests')->pluck('id')->all();
     expect($queue('maker'))->toBe([$returned->id])

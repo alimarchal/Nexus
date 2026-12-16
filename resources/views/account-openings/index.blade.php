@@ -9,19 +9,23 @@
     $user = auth()->user();
     $filters = array_filter((array) request('filter', []), fn ($v) => $v !== null && $v !== '');
     $sort = (string) request('sort', '-request_date');
-    $tab = $filters['status'] ?? '';
-    $chips = \Illuminate\Support\Arr::except($filters, 'status');
+    // The tabs say where each request is: who has it now (AccountOpeningController::LIST_PLACES).
+    $tab = $filters['where'] ?? '';
+    $chips = \Illuminate\Support\Arr::except($filters, 'where');
 
     $withFilters = fn (array $f) => request()->fullUrlWithQuery(['filter' => $f ?: null, 'page' => null]);
     $tabUrl = function (string $key) use ($filters, $withFilters) {
-        $f = \Illuminate\Support\Arr::except($filters, 'status');
+        $f = \Illuminate\Support\Arr::except($filters, 'where');
         if ($key !== '') {
-            $f['status'] = $key;
+            $f['where'] = $key;
         }
 
         return $withFilters($f);
     };
-    $queueUrl = fn (string $queue) => $withFilters(array_merge(\Illuminate\Support\Arr::except($filters, ['status', 'queue']), ['queue' => $queue]));
+    // Filters only links bring (dashboard, analytics, quick views); the panel has no control for them, so the form carries them.
+    $linkOnlyKeys = ['status', 'queue', 'mine'];
+    // A quick view is on while the filters are exactly its own; clicking it again clears them.
+    $isQuickView = fn (array $view) => $filters == $view['filter'];
     $sortUrl = fn (string $field) => request()->fullUrlWithQuery(['sort' => $sort === $field ? '-'.$field : $field, 'page' => null]);
     $ariaSort = fn (string $field) => $sort === $field ? 'ascending' : ($sort === '-'.$field ? 'descending' : 'none');
     $sortMark = fn (string $field) => $sort === $field ? "\u{25B2}" : ($sort === '-'.$field ? "\u{25BC}" : '');
@@ -58,7 +62,7 @@
     $chipLabels = [
         'search' => 'Search', 'aof_form_type' => 'Form', 'form_edition' => 'Old or new form', 'branch_id' => 'Branch', 'request_date_from' => 'Request date from',
         'request_date_to' => 'Request date to', 'request_number' => 'Request no', 'customer' => 'Customer',
-        'queue' => 'Queue', 'region_id' => 'Region', 'cbs_status' => 'Core banking', 'returned' => 'Returned', 'tat' => 'Turnaround',
+        'queue' => 'Queue', 'region_id' => 'Region', 'cbs_status' => 'Core banking', 'returned' => 'Returned', 'tat' => 'Turnaround', 'status' => 'Status', 'mine' => 'Started by',
     ];
     $chipValue = fn (string $key, $value) => match ($key) {
         'aof_form_type' => $formNames[$value] ?? $value,
@@ -68,12 +72,14 @@
         'region_id' => $regionNames[$value] ?? $value,
         'cbs_status' => $cbsNames[$value] ?? $value,
         'tat' => $tatNames[$value] ?? $value,
+        'status' => $statusNames[$value] ?? $value,
+        'mine' => 'me',
         'returned' => $value === 'resubmitted' ? 'Resubmitted, back with an approver' : 'Returned at least once',
         'request_date_from', 'request_date_to' => \Illuminate\Support\Carbon::canBeCreatedFromFormat($value, 'Y-m-d') ? \Illuminate\Support\Carbon::parse($value)->format('d-m-Y') : $value,
         default => $value,
     };
     // The panel under the search bar opens by itself while one of its filters is in use.
-    $panelOpen = \Illuminate\Support\Arr::except($chips, 'search') !== [];
+    $panelOpen = \Illuminate\Support\Arr::except($chips, ['search', ...$linkOnlyKeys]) !== [];
     $sortField = ltrim($sort, '-');
     $customerName = fn ($request) => $request->customer?->displayName() ?: ($request->paperForm?->display_name ?: 'Not captured yet');
     $canMake = $user?->can('make account openings') ?? false;
@@ -159,9 +165,16 @@
         /* Tabs stay in view while the table scrolls */
         section[aria-label="Account opening requests"] > .ak-tabs { position: sticky; top: 0; z-index: 25; }
 
-        /* Toolbar line: what is waiting, as links */
-        .aof-wait { margin-left: 2px; color: #8a4b00; font-weight: 600; text-decoration: none; }
-        .aof-wait:hover { text-decoration: underline; }
+        /* Quick views: one click to the user's own work, with counts; the one in use is filled */
+        .aof-views { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; }
+        .aof-views-label { margin-right: 4px; font-size: 13px; font-weight: 600; color: var(--ak-muted, #64748b); }
+        .aof-view { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--ak-border, #e2e8f0); border-radius: 999px; background: #fff; color: var(--ak-text, #0f172a); font-size: 13px; font-weight: 600; text-decoration: none; transition: background-color .15s ease, border-color .15s ease; }
+        .aof-view:hover { border-color: var(--nexus-navy, #1e3a8a); }
+        .aof-view-count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 12px; text-align: center; }
+        .aof-view.is-empty { color: var(--ak-muted, #64748b); font-weight: 500; }
+        .aof-view.is-empty .aof-view-count { background: rgba(118,118,128,.12); color: var(--ak-muted, #64748b); }
+        .aof-view[aria-current] { border-color: var(--nexus-navy, #1e3a8a); background: var(--nexus-navy, #1e3a8a); color: #fff; }
+        .aof-view[aria-current] .aof-view-count { background: rgba(255,255,255,.2); color: #fff; }
 
         /* Table: draft rows marked, View + more-actions menu */
         .aof-table > tbody > tr.aof-draft > td { background: #fffbeb; }
@@ -233,7 +246,10 @@
             @submit="busy = true; $el.querySelectorAll('[name]').forEach(field => { if (field.value === '') field.disabled = true; })"
             @pageshow.window="busy = false; $el.querySelectorAll('[name]').forEach(field => field.disabled = false)"
             @change="if ($event.target.closest('[data-auto-apply]')) apply()">
-            @if ($tab !== '') <input type="hidden" name="filter[status]" value="{{ $tab }}"> @endif
+            @if ($tab !== '') <input type="hidden" name="filter[where]" value="{{ $tab }}"> @endif
+            @foreach (\Illuminate\Support\Arr::only($filters, $linkOnlyKeys) as $key => $value)
+                <input type="hidden" name="filter[{{ $key }}]" value="{{ $value }}">
+            @endforeach
             @if (request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
             @if (request('per_page')) <input type="hidden" name="per_page" value="{{ request('per_page') }}"> @endif
 
@@ -290,15 +306,6 @@
                         </fieldset>
                     @endforeach
 
-                    <div class="ak-field">
-                        <label for="f_queue">Stage</label>
-                        <select id="f_queue" name="filter[queue]" data-auto-apply>
-                            <option value="">Any stage</option>
-                            @foreach ($queueNames as $value => $label)
-                                <option value="{{ $value }}" @selected(($filters['queue'] ?? '') === $value)>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </div>
                     @if ($regionNames->count() > 1)
                         <div class="ak-field">
                             <label for="f_region">Region</label>
@@ -335,12 +342,28 @@
             </div>
         </form>
 
+        {{-- Quick views: one click to the work this user does, with how many requests each holds now. --}}
+        @if ($quickViews)
+            <nav class="aof-views print:hidden" aria-label="Quick views">
+                <span class="aof-views-label">Quick views</span>
+                @foreach ($quickViews as $view)
+                    @php $on = $isQuickView($view); @endphp
+                    <a href="{{ $withFilters($on ? [] : $view['filter']) }}" data-quick-view="{{ $view['key'] }}" @class(['aof-view', 'is-empty' => $view['count'] === 0])
+                        @if ($on) aria-current="true" title="Click again to show all requests" @endif>
+                        {{ $view['label'] }} <span class="aof-view-count">{{ number_format($view['count']) }}</span>
+                    </a>
+                @endforeach
+            </nav>
+        @endif
+
         <section class="ak-card" aria-label="Account opening requests">
-            <nav class="ak-tabs" aria-label="Request status">
+            {{-- Where is it: who has each request now. Compliance and Core banking show only while they hold any. --}}
+            <nav class="ak-tabs" aria-label="Where is the request">
                 <a href="{{ $tabUrl('') }}" @if ($tab === '') aria-current="page" @endif class="ak-tab {{ $tab === '' ? 'is-active' : '' }}">All <span class="ak-count">{{ number_format($stats['total']) }}</span></a>
-                @foreach ($statusNames as $key => $label)
-                    <a href="{{ $tabUrl($key) }}" @if ($tab === $key) aria-current="page" @endif class="ak-tab {{ $tab === $key ? 'is-active' : '' }}">
-                        {{ $label }} <span class="ak-count">{{ number_format($stats['by_status'][$key]) }}</span>
+                @foreach ($places as $key => $place)
+                    @continue(in_array($key, ['compliance', 'core_banking'], true) && $stats['by_place'][$key] === 0 && $tab !== $key)
+                    <a href="{{ $tabUrl($key) }}" data-place="{{ $key }}" @if ($tab === $key) aria-current="page" @endif class="ak-tab {{ $tab === $key ? 'is-active' : '' }}">
+                        {{ $place['label'] }} <span class="ak-count">{{ number_format($stats['by_place'][$key]) }}</span>
                     </a>
                 @endforeach
             </nav>
@@ -353,7 +376,7 @@
                             <b>{{ $chipLabels[$key] ?? \Illuminate\Support\Str::headline($key) }}:</b> {{ $chipValue($key, $value) }} <span aria-hidden="true">×</span>
                         </a>
                     @endforeach
-                    <a href="{{ $withFilters($tab !== '' ? ['status' => $tab] : []) }}" class="ak-chips-clear">Clear all</a>
+                    <a href="{{ $withFilters($tab !== '' ? ['where' => $tab] : []) }}" class="ak-chips-clear">Clear all</a>
                 </div>
             @endif
 
@@ -365,17 +388,6 @@
                     <div class="ak-dt-toolbar">
                         <p>
                             <b>{{ number_format($accountOpeningRequests->total()) }}</b> {{ \Illuminate\Support\Str::plural('request', $accountOpeningRequests->total()) }}
-                            @if ($stats['awaiting_checker'] > 0 && ($filters['queue'] ?? '') !== 'checker')
-                                &middot; <a href="{{ $queueUrl('checker') }}" class="aof-wait" data-kpi="checker">Waiting for checker {{ number_format($stats['awaiting_checker']) }} <span aria-hidden="true">→</span></a>
-                            @endif
-                            @if ($stats['awaiting_desk'] > 0 && ($filters['queue'] ?? '') !== 'desk')
-                                &middot; <a href="{{ $queueUrl('desk') }}" class="aof-wait" data-kpi="desk">With Regional Officer {{ number_format($stats['awaiting_desk']) }} <span aria-hidden="true">→</span></a>
-                            @endif
-                            @foreach (['overdue' => 'Overdue', 'due_today' => 'Due today'] as $tatKey => $tatLabel)
-                                @if ($stats[$tatKey] > 0 && ($filters['tat'] ?? '') !== $tatKey)
-                                    &middot; <a href="{{ $withFilters(array_merge(\Illuminate\Support\Arr::except($filters, ['tat']), ['tat' => $tatKey])) }}" class="aof-wait" data-kpi="{{ $tatKey }}">{{ $tatLabel }} {{ number_format($stats[$tatKey]) }} <span aria-hidden="true">→</span></a>
-                                @endif
-                            @endforeach
                         </p>
                         <div class="ak-seg ak-seg-sm" role="group" aria-label="Row density">
                             <button type="button" @click="setDensity(false)" :aria-pressed="!compact" :class="!compact && 'is-on'">Comfortable</button>
