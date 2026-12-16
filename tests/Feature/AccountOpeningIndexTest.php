@@ -100,6 +100,36 @@ test('active filters appear as removable chips', function () {
         ->assertSee('No requests match these filters');
 });
 
+test('the request date control names the preset whose dates are in use, and calls any other range custom', function (array $dates, string $preset) {
+    $this->travelTo(now()->setDate(2026, 12, 16));
+
+    $page = $this->actingAs($this->admin)
+        ->get(route('account-openings.index', ['filter' => $dates]))
+        ->assertOk()
+        ->getContent();
+
+    expect($page)->toMatch('/<option value="'.$preset.'"\s+selected/');
+})->with([
+    'this month' => [['request_date_from' => '2026-12-01', 'request_date_to' => '2026-12-16'], 'month'],
+    'today' => [['request_date_from' => '2026-12-16', 'request_date_to' => '2026-12-16'], 'today'],
+    'another range' => [['request_date_from' => '2026-11-03', 'request_date_to' => '2026-11-20'], 'custom'],
+]);
+
+test('the filter panel stays closed for a search alone and opens while one of its filters is in use', function () {
+    $this->actingAs($this->admin)->get(route('account-openings.index', ['filter' => ['search' => 'abc']]))
+        ->assertSee('aria-controls="list-filters" aria-expanded="false"', false);
+
+    $this->actingAs($this->admin)->get(route('account-openings.index', ['filter' => ['tat' => 'overdue']]))
+        ->assertSee('aria-controls="list-filters" aria-expanded="true"', false)
+        ->assertSee('name="filter[tat]" value="overdue" checked', false);
+});
+
+test('the resubmitted filter chip says resubmitted, not returned', function () {
+    $this->actingAs($this->admin)->get(route('account-openings.index', ['filter' => ['returned' => 'resubmitted']]))
+        ->assertSee('Resubmitted, back with an approver')
+        ->assertDontSee('Returned at least once');
+});
+
 test('rows per page and sorting are applied', function () {
     foreach (range(1, 12) as $i) {
         makeAof($this, $this->branchA);

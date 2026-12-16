@@ -26,19 +26,19 @@
     $ariaSort = fn (string $field) => $sort === $field ? 'ascending' : ($sort === '-'.$field ? 'descending' : 'none');
     $sortMark = fn (string $field) => $sort === $field ? "\u{25B2}" : ($sort === '-'.$field ? "\u{25BC}" : '');
 
-    // Quick dates set the request date range; "All" removes it.
+    // One Request date control: a preset fills the from/to dates, "Custom range" shows them to be typed.
     $today = now()->toDateString();
     $dateFrom = $filters['request_date_from'] ?? '';
     $dateTo = $filters['request_date_to'] ?? '';
-    $rangeUrl = fn (?string $from, ?string $to) => $withFilters(array_filter(array_merge($filters, ['request_date_from' => $from, 'request_date_to' => $to])));
     $ranges = [
-        'Today' => [$today, $today],
-        'Yesterday' => [now()->subDay()->toDateString(), now()->subDay()->toDateString()],
-        'This week' => [now()->startOfWeek()->toDateString(), $today],
-        'This month' => [now()->startOfMonth()->toDateString(), $today],
-        'Last 30 days' => [now()->subDays(29)->toDateString(), $today],
-        'All' => ['', ''],
+        'today' => ['Today', $today, $today],
+        'yesterday' => ['Yesterday', now()->subDay()->toDateString(), now()->subDay()->toDateString()],
+        'week' => ['This week', now()->startOfWeek()->toDateString(), $today],
+        'month' => ['This month', now()->startOfMonth()->toDateString(), $today],
+        'last30' => ['Last 30 days', now()->subDays(29)->toDateString(), $today],
     ];
+    $currentRange = collect($ranges)->search(fn ($range) => $range[1] === $dateFrom && $range[2] === $dateTo)
+        ?: ($dateFrom !== '' || $dateTo !== '' ? 'custom' : '');
 
     $branchNames = $branches->mapWithKeys(fn ($b) => [$b->id => trim(($b->code ? $b->code.' - ' : '').$b->name)]);
     $formNames = ['individual_joint_sole' => 'Individual / Joint / Sole proprietor', 'entity' => 'Government / Company / NGO'];
@@ -56,8 +56,8 @@
     $tatNames = ['overdue' => 'Overdue', 'due_today' => 'Due today'];
     $regionNames = ($regions ?? collect())->mapWithKeys(fn ($r) => [$r->id => $r->name]);
     $chipLabels = [
-        'search' => 'Search', 'aof_form_type' => 'Form', 'form_edition' => 'Old / New', 'branch_id' => 'Branch', 'request_date_from' => 'Dated from',
-        'request_date_to' => 'Dated to', 'request_number' => 'Request no', 'customer' => 'Customer',
+        'search' => 'Search', 'aof_form_type' => 'Form', 'form_edition' => 'Old or new form', 'branch_id' => 'Branch', 'request_date_from' => 'Request date from',
+        'request_date_to' => 'Request date to', 'request_number' => 'Request no', 'customer' => 'Customer',
         'queue' => 'Queue', 'region_id' => 'Region', 'cbs_status' => 'Core banking', 'returned' => 'Returned', 'tat' => 'Turnaround',
     ];
     $chipValue = fn (string $key, $value) => match ($key) {
@@ -68,12 +68,12 @@
         'region_id' => $regionNames[$value] ?? $value,
         'cbs_status' => $cbsNames[$value] ?? $value,
         'tat' => $tatNames[$value] ?? $value,
-        'returned' => 'Returned at least once',
+        'returned' => $value === 'resubmitted' ? 'Resubmitted, back with an approver' : 'Returned at least once',
         'request_date_from', 'request_date_to' => \Illuminate\Support\Carbon::canBeCreatedFromFormat($value, 'Y-m-d') ? \Illuminate\Support\Carbon::parse($value)->format('d-m-Y') : $value,
         default => $value,
     };
-    $advancedKeys = ['queue', 'region_id', 'cbs_status', 'returned', 'branch_id', 'tat'];
-    $advancedCount = collect($advancedKeys)->filter(fn ($k) => isset($filters[$k]))->count();
+    // The panel under the search bar opens by itself while one of its filters is in use.
+    $panelOpen = \Illuminate\Support\Arr::except($chips, 'search') !== [];
     $sortField = ltrim($sort, '-');
     $customerName = fn ($request) => $request->customer?->displayName() ?: ($request->paperForm?->display_name ?: 'Not captured yet');
     $canMake = $user?->can('make account openings') ?? false;
@@ -102,7 +102,7 @@
                     @endif
                 @endif
 
-                <x-filter-toggle panel="list-filters" :open="(bool) $chips" />
+                <x-filter-toggle panel="list-filters" :open="$panelOpen" />
                 <x-help.button :topic="'list'" compact />
 
                 <a href="{{ route('account-openings.inbox') }}" class="nexus-toolbar-action" data-inbox-link aria-label="My work" title="My work">
@@ -136,20 +136,25 @@
         @page { size: A4 landscape; margin: 10mm; }
         .ak-status-indigo { background: #e0e7ff; color: #3730a3; }
 
-        /* Filter panel: search and dates on one row, the rest behind "More filters", quick dates below */
+        /* Filters: the search bar is always there; the Filters button opens the panel under it. Every change applies
+           at once (no Apply button to remember); two- and three-way choices are one-click buttons. */
         .aof-filters { margin-bottom: 16px; }
-        .aof-filter-row { display: grid; gap: 12px; grid-template-columns: 1fr; align-items: end; }
-        @media (min-width: 1024px) { .aof-filter-row { grid-template-columns: minmax(220px, 2fr) 160px 160px minmax(170px, 1.3fr) minmax(130px, 1fr) auto; } }
-        .aof-filter-row .ak-field input, .aof-filter-row .ak-field select { height: 42px; box-sizing: border-box; }
-        .aof-filter-buttons { display: flex; gap: 8px; }
-        .aof-advanced { display: grid; gap: 12px; grid-template-columns: 1fr; margin-top: 12px; }
-        @media (min-width: 900px) { .aof-advanced { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-        .aof-ranges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; }
-        .aof-ranges-label { margin-right: 4px; font-size: 13px; font-weight: 500; color: #6e6e73; }
-        .aof-ranges a { padding: 5px 12px; border-radius: 999px; background: rgba(118,118,128,.12); color: #1d1d1f; font-size: 13px; font-weight: 500; text-decoration: none; transition: background-color .15s ease; }
-        .aof-ranges a:hover { background: rgba(118,118,128,.22); }
-        .aof-ranges a[aria-current] { background: var(--nexus-navy, #1e3a8a); color: #fff; }
-        .aof-ranges a.aof-clear { background: rgba(255,59,48,.1); color: #d70015; }
+        .aof-searchbar { display: flex; align-items: center; gap: 10px; }
+        .aof-searchbar .ak-search { flex: 1; min-width: 0; }
+        .aof-searchbar .ak-search input { height: 42px; box-sizing: border-box; }
+        .aof-busy { font-size: 13px; color: var(--ak-muted, #64748b); white-space: nowrap; }
+        .aof-panel { margin-top: 12px; }
+        .aof-panel-grid { display: grid; gap: 16px 20px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; }
+        .aof-panel .ak-field select, .aof-panel .ak-field input { height: 40px; box-sizing: border-box; }
+        .aof-legend { display: block; margin-bottom: 6px; padding: 0; font-size: 13px; font-weight: 600; color: var(--ak-text, #0f172a); }
+        .aof-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+        .aof-dates label { margin-bottom: 2px; font-size: 12px; font-weight: 500; color: var(--ak-muted, #64748b); }
+        .aof-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; background: rgba(118,118,128,.12); }
+        .aof-seg label { position: relative; padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; color: #1d1d1f; cursor: pointer; transition: background-color .15s ease; }
+        .aof-seg label:hover { background: rgba(255,255,255,.6); }
+        .aof-seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+        .aof-seg label:has(input:checked) { background: #fff; color: var(--nexus-navy, #1e3a8a); font-weight: 600; box-shadow: 0 1px 2px rgba(15,23,42,.15); }
+        .aof-seg label:has(input:focus-visible) { outline: 3px solid #93c5fd; outline-offset: 1px; }
 
         /* Tabs stay in view while the table scrolls */
         section[aria-label="Account opening requests"] > .ak-tabs { position: sticky; top: 0; z-index: 25; }
@@ -174,7 +179,7 @@
         .aof-menu .is-danger, .aof-menu .is-danger svg { color: #b91c1c; }
         .aof-menu .is-danger:hover { background: #fef2f2; }
         .ak-perpage label { white-space: nowrap; }
-        @media print { .aof-filters, .aof-ranges { display: none !important; } }
+        @media print { .aof-filters { display: none !important; } }
 
         /* Phones: each request is a card. Request and date on top, the customer, the status, form and account side by
            side, the actions at the bottom; the row number is left out and a draft keeps its amber edge. */
@@ -221,125 +226,113 @@
             <div class="ak-alert ak-alert-error" role="alert">{{ $errors->first() }}</div>
         @endif
 
-        {{-- Filters: hidden until the Filters button opens them (open when a filter is in use) --}}
-        <form method="GET" action="{{ route('account-openings.index') }}" id="list-filters" data-filter-panel class="nexus-filter-surface aof-filters print:hidden" @if (! $chips) hidden @endif
-            x-data="{ busy: false, advanced: {{ $advancedCount ? 'true' : 'false' }} }" @submit="busy = true" @pageshow.window="busy = false">
+        {{-- Filters. The search bar is always there (Enter searches); the Filters button opens the rest under it. Any change
+             in the panel applies at once, so there is no Apply button to remember. One "Clear all" lives with the chips. --}}
+        <form method="GET" action="{{ route('account-openings.index') }}" class="aof-filters print:hidden" data-filter-form
+            x-data="{ busy: false, apply() { this.busy = true; this.$root.closest('form').requestSubmit(); } }"
+            @submit="busy = true; $el.querySelectorAll('[name]').forEach(field => { if (field.value === '') field.disabled = true; })"
+            @pageshow.window="busy = false; $el.querySelectorAll('[name]').forEach(field => field.disabled = false)"
+            @change="if ($event.target.closest('[data-auto-apply]')) apply()">
             @if ($tab !== '') <input type="hidden" name="filter[status]" value="{{ $tab }}"> @endif
             @if (request('sort')) <input type="hidden" name="sort" value="{{ request('sort') }}"> @endif
             @if (request('per_page')) <input type="hidden" name="per_page" value="{{ request('per_page') }}"> @endif
 
-            <div class="aof-filter-row">
-                <div class="ak-field">
-                    <label for="f_search">Search</label>
-                    <div class="ak-search">
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
-                        <input id="f_search" type="search" name="filter[search]" value="{{ $filters['search'] ?? '' }}" autocomplete="off"
-                            placeholder="Request no, CIF, customer name or account no" x-ref="search"
-                            @keydown.window.slash="if ($refs.search.getClientRects().length && ! ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) { $event.preventDefault(); $refs.search.focus(); }">
-                        <kbd aria-hidden="true">/</kbd>
-                    </div>
+            <div class="aof-searchbar ak-field">
+                <div class="ak-search">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" /></svg>
+                    <input id="f_search" type="search" name="filter[search]" value="{{ $filters['search'] ?? '' }}" autocomplete="off" aria-label="Search requests"
+                        placeholder="Search by request no, CIF, customer name or account no, then press Enter" x-ref="search"
+                        @keydown.window.slash="if ($refs.search.getClientRects().length && ! ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) { $event.preventDefault(); $refs.search.focus(); }">
+                    <kbd aria-hidden="true">/</kbd>
                 </div>
-                <div class="ak-field">
-                    <label for="f_from">Dated from</label>
-                    <input id="f_from" type="date" name="filter[request_date_from]" value="{{ $dateFrom }}">
-                </div>
-                <div class="ak-field">
-                    <label for="f_to">Dated to</label>
-                    <input id="f_to" type="date" name="filter[request_date_to]" value="{{ $dateTo }}">
-                </div>
-                <div class="ak-field">
-                    <label for="f_form">Form</label>
-                    <select id="f_form" name="filter[aof_form_type]">
-                        <option value="">All forms</option>
-                        @foreach ($formNames as $value => $label)
-                            <option value="{{ $value }}" @selected(($filters['aof_form_type'] ?? '') === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="ak-field">
-                    <label for="f_edition">Old / New</label>
-                    <select id="f_edition" name="filter[form_edition]">
-                        <option value="">Old and new</option>
-                        @foreach ($editionNames as $value => $label)
-                            <option value="{{ $value }}" @selected(($filters['form_edition'] ?? '') === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="aof-filter-buttons">
-                    <button type="button" class="nexus-toolbar-action" @click="advanced = ! advanced" :aria-expanded="advanced" aria-controls="aof-advanced">
-                        More filters @if ($advancedCount)<span class="ak-count ak-count-dark">{{ $advancedCount }}</span>@endif
-                    </button>
-                    <button type="submit" class="nexus-toolbar-action nexus-toolbar-primary" :disabled="busy">
-                        <span x-show="!busy">Apply</span><span x-show="busy" x-cloak>Searching…</span>
-                    </button>
-                </div>
+                <span class="aof-busy" x-show="busy" x-cloak role="status">Updating…</span>
             </div>
 
-            <div id="aof-advanced" class="aof-advanced" x-show="advanced" x-cloak @if (! $advancedCount) style="display:none" @endif>
-                <div class="ak-field">
-                    <label for="f_queue">Queue</label>
-                    <select id="f_queue" name="filter[queue]">
-                        <option value="">Any stage</option>
-                        @foreach ($queueNames as $value => $label)
-                            <option value="{{ $value }}" @selected(($filters['queue'] ?? '') === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                @if ($regionNames->count() > 1)
+            <div id="list-filters" data-filter-panel class="nexus-filter-surface aof-panel" @if (! $panelOpen) hidden @endif>
+                <div class="aof-panel-grid">
+                    {{-- Request date: one control. A preset fills both dates and applies; "Custom range" shows them. --}}
+                    <div class="ak-field" data-date-filter
+                        x-data="{ range: @js($currentRange), presets: @js(collect($ranges)->map(fn ($r) => [$r[1], $r[2]])) }">
+                        <label for="f_range">Request date</label>
+                        <select id="f_range" x-model="range"
+                            @change="if (range !== 'custom') { const [from, to] = presets[range] ?? ['', '']; $refs.from.value = from; $refs.to.value = to; apply(); }">
+                            <option value="">Any date</option>
+                            @foreach ($ranges as $key => [$label])
+                                <option value="{{ $key }}" @selected($currentRange === $key)>{{ $label }}</option>
+                            @endforeach
+                            <option value="custom" @selected($currentRange === 'custom')>Custom range…</option>
+                        </select>
+                        <div class="aof-dates" x-show="range === 'custom'" @if ($currentRange !== 'custom') style="display:none" @endif>
+                            <div>
+                                <label for="f_from">From</label>
+                                <input id="f_from" type="date" name="filter[request_date_from]" value="{{ $dateFrom }}" x-ref="from" data-auto-apply>
+                            </div>
+                            <div>
+                                <label for="f_to">To</label>
+                                <input id="f_to" type="date" name="filter[request_date_to]" value="{{ $dateTo }}" x-ref="to" data-auto-apply>
+                            </div>
+                        </div>
+                    </div>
+
+                    @foreach ([
+                        'aof_form_type' => ['Form', ['' => 'All', 'individual_joint_sole' => 'Individual', 'entity' => 'Entity']],
+                        'form_edition' => ['Old or new form', ['' => 'Both', 'new' => 'New form', 'old' => 'Old form']],
+                        'tat' => ['Turnaround (TAT)', ['' => 'Any', 'overdue' => 'Overdue', 'due_today' => 'Due today']],
+                        'returned' => ['Returned', ['' => 'Any', '1' => 'Returned', 'resubmitted' => 'Resubmitted']],
+                    ] as $key => [$legend, $choices])
+                        <fieldset data-seg="{{ $key }}">
+                            <legend class="aof-legend">{{ $legend }}</legend>
+                            <div class="aof-seg" data-auto-apply>
+                                @foreach ($choices as $value => $label)
+                                    <label><input type="radio" name="filter[{{ $key }}]" value="{{ $value }}" @checked((string) ($filters[$key] ?? '') === (string) $value)>{{ $label }}</label>
+                                @endforeach
+                            </div>
+                        </fieldset>
+                    @endforeach
+
                     <div class="ak-field">
-                        <label for="f_region">Region</label>
-                        <select id="f_region" name="filter[region_id]">
-                            <option value="">All regions</option>
-                            @foreach ($regionNames as $value => $label)
-                                <option value="{{ $value }}" @selected((string) ($filters['region_id'] ?? '') === (string) $value)>{{ $label }}</option>
+                        <label for="f_queue">Stage</label>
+                        <select id="f_queue" name="filter[queue]" data-auto-apply>
+                            <option value="">Any stage</option>
+                            @foreach ($queueNames as $value => $label)
+                                <option value="{{ $value }}" @selected(($filters['queue'] ?? '') === $value)>{{ $label }}</option>
                             @endforeach
                         </select>
                     </div>
-                @endif
-                <div class="ak-field">
-                    <label for="f_branch">Branch</label>
-                    <select id="f_branch" name="filter[branch_id]">
-                        <option value="">All branches</option>
-                        @foreach ($branches as $branch)
-                            <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branchNames[$branch->id] }}</option>
-                        @endforeach
-                    </select>
+                    @if ($regionNames->count() > 1)
+                        <div class="ak-field">
+                            <label for="f_region">Region</label>
+                            <select id="f_region" name="filter[region_id]" data-auto-apply>
+                                <option value="">All regions</option>
+                                @foreach ($regionNames as $value => $label)
+                                    <option value="{{ $value }}" @selected((string) ($filters['region_id'] ?? '') === (string) $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @endif
+                    @if ($branches->count() > 1)
+                        <div class="ak-field">
+                            <label for="f_branch">Branch</label>
+                            <select id="f_branch" name="filter[branch_id]" data-auto-apply>
+                                <option value="">All branches</option>
+                                @foreach ($branches as $branch)
+                                    <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branchNames[$branch->id] }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @endif
+                    <div class="ak-field">
+                        <label for="f_cbs">Core banking</label>
+                        <select id="f_cbs" name="filter[cbs_status]" data-auto-apply>
+                            <option value="">Any</option>
+                            @foreach ($cbsNames as $value => $label)
+                                <option value="{{ $value }}" @selected(($filters['cbs_status'] ?? '') === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                 </div>
-                <div class="ak-field">
-                    <label for="f_tat">Turnaround (TAT)</label>
-                    <select id="f_tat" name="filter[tat]">
-                        <option value="">Any</option>
-                        @foreach ($tatNames as $value => $label)
-                            <option value="{{ $value }}" @selected(($filters['tat'] ?? '') === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="ak-field">
-                    <label for="f_cbs">Core banking</label>
-                    <select id="f_cbs" name="filter[cbs_status]">
-                        <option value="">Any</option>
-                        @foreach ($cbsNames as $value => $label)
-                            <option value="{{ $value }}" @selected(($filters['cbs_status'] ?? '') === $value)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="ak-field">
-                    <label for="f_returned">Returned</label>
-                    <select id="f_returned" name="filter[returned]">
-                        <option value="">Any</option>
-                        <option value="1" @selected(($filters['returned'] ?? '') === '1')>Returned at least once</option>
-                        <option value="resubmitted" @selected(($filters['returned'] ?? '') === 'resubmitted')>Resubmitted, back with an approver</option>
-                    </select>
-                </div>
+                <noscript><button type="submit" class="nexus-toolbar-action nexus-toolbar-primary" style="margin-top:12px">Apply</button></noscript>
             </div>
-
-            <nav class="aof-ranges" aria-label="Quick dates">
-                <span class="aof-ranges-label">Quick dates</span>
-                @foreach ($ranges as $label => [$from, $to])
-                    <a href="{{ $rangeUrl($from, $to) }}" @if ($dateFrom === $from && $dateTo === $to) aria-current="true" @endif>{{ $label }}</a>
-                @endforeach
-                <a href="{{ route('account-openings.index') }}" class="aof-clear" title="Remove every filter">&times; Clear</a>
-            </nav>
         </form>
 
         <section class="ak-card" aria-label="Account opening requests">
