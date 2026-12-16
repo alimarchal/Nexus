@@ -181,6 +181,16 @@
                 <span class="aa-kpi-value">{{ $k['median_tat_days'] === null ? '–' : $k['median_tat_days'].' d' }}</span>
                 <span class="aa-kpi-hint">submission → approval &middot; 90% within {{ $k['p90_tat_days'] === null ? '–' : $k['p90_tat_days'].' d' }}</span>
             </div>
+            <div class="aa-kpi {{ $k['within_tat_rate'] !== null && $k['within_tat_rate'] < 90 ? 'aa-kpi-bad' : '' }}" data-kpi="within-tat">
+                <span class="aa-kpi-label">Decided within SBP TAT</span>
+                <span class="aa-kpi-value">{{ $k['within_tat_rate'] === null ? '–' : $k['within_tat_rate'].'%' }}</span>
+                <span class="aa-kpi-hint">of {{ $num($k['tat_decided']) }} decided &middot; {{ \App\Support\AccountOpeningTurnaround::limitFor(\App\Models\AccountOpeningRequest::FORM_INDIVIDUAL) }} working days, {{ \App\Support\AccountOpeningTurnaround::limitFor(\App\Models\AccountOpeningRequest::FORM_ENTITY) }} for entities</span>
+            </div>
+            <a href="{{ $listUrl(['tat' => 'overdue']) }}" class="aa-kpi {{ $k['overdue_now'] > 0 ? 'aa-kpi-bad' : '' }}" data-kpi="overdue">
+                <span class="aa-kpi-label">Overdue now</span>
+                <span class="aa-kpi-value">{{ $num($k['overdue_now']) }}</span>
+                <span class="aa-kpi-hint">past the SBP due date &middot; {{ $num($k['due_today']) }} due today</span>
+            </a>
             <a href="{{ $listUrl(['returned' => '1']) }}" class="aa-kpi {{ ($k['return_rate'] ?? 0) >= 25 ? 'aa-kpi-bad' : '' }}" data-kpi="returns">
                 <span class="aa-kpi-label">Returned for correction</span>
                 <span class="aa-kpi-value">{{ $k['return_rate'] === null ? '–' : $k['return_rate'].'%' }}</span>
@@ -226,6 +236,12 @@
                     <p class="aa-sub">Approved requests, days from submission to approval</p>
                     <div id="aa-turnaround" class="aa-chart-sm" role="img" aria-label="Turnaround distribution"></div>
                 </div>
+                <div class="aa-card" data-card="sbp-tat">
+                    <h3>SBP turnaround (working days)</h3>
+                    <p class="aa-sub">Decided requests against their due date, and requests still waiting by how close they are to it. Working days are Monday to Friday, less Settings &gt; Holidays.</p>
+                    <div id="aa-tat-decided" class="aa-chart-sm" role="img" aria-label="Decided requests against the SBP turnaround"></div>
+                    <div id="aa-tat-waiting" class="aa-chart-sm" role="img" aria-label="Waiting requests against the SBP turnaround"></div>
+                </div>
             </div>
 
             <h2 class="aa-section">Offices</h2>
@@ -247,7 +263,7 @@
                 <p class="aa-sub">Sorted by volume. Approval rate counts approvals against returns; turnaround is the median in days.</p>
                 <div style="overflow-x:auto; margin-top:8px">
                     <table class="aa-table" data-table="branches">
-                        <thead><tr><th>Branch</th><th>Region</th><th class="num">Requests</th><th class="num">Approved</th><th class="num">Waiting</th><th>Approval rate</th><th class="num">Return rate</th><th class="num">Median TAT</th></tr></thead>
+                        <thead><tr><th>Branch</th><th>Region</th><th class="num">Requests</th><th class="num">Approved</th><th class="num">Waiting</th><th>Approval rate</th><th class="num">Return rate</th><th class="num">Median TAT</th><th class="num">Within SBP TAT</th></tr></thead>
                         <tbody>
                             @foreach ($data['branches'] as $row)
                                 <tr>
@@ -259,6 +275,7 @@
                                     <td>@if ($row['approval_rate'] !== null)<div style="display:flex;gap:8px;align-items:center"><div class="aa-bar" aria-hidden="true"><i style="width: {{ $row['approval_rate'] }}%"></i></div>{{ $row['approval_rate'] }}%</div>@else – @endif</td>
                                     <td class="num">{{ $row['return_rate'] === null ? '–' : $row['return_rate'].'%' }}</td>
                                     <td class="num">{{ $row['median_tat'] === null ? '–' : $row['median_tat'].' d' }}</td>
+                                    <td class="num">{{ $row['within_tat_rate'] === null ? '–' : $row['within_tat_rate'].'%' }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -391,6 +408,20 @@
                     colors: [c[1]],
                     plotOptions: { bar: { columnWidth: '64%', borderRadius: 3 } },
                     xaxis: Object.assign({}, base.xaxis, { categories: data.turnaround.labels }),
+                });
+                draw('aa-tat-decided', {
+                    chart: { type: 'bar', height: 170 },
+                    series: [{ name: 'Decided requests', data: data.tat_decided.values }],
+                    colors: [c[1]],
+                    plotOptions: { bar: { columnWidth: '60%', borderRadius: 3 } },
+                    xaxis: Object.assign({}, base.xaxis, { categories: data.tat_decided.labels }),
+                });
+                draw('aa-tat-waiting', {
+                    chart: { type: 'bar', height: 170 },
+                    series: [{ name: 'Waiting requests', data: data.tat_waiting.values }],
+                    colors: [c[3]],
+                    plotOptions: { bar: { columnWidth: '60%', borderRadius: 3 } },
+                    xaxis: Object.assign({}, base.xaxis, { categories: data.tat_waiting.labels }),
                 });
                 hbar('aa-offices', data.offices.labels, [
                     { name: 'Approved', data: data.offices.approved },

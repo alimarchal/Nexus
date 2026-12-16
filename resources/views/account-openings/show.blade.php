@@ -95,6 +95,7 @@
         <div class="aof-grid">
             <div class="space-y-4">
                 @include('account-openings.partials.workflow')
+                @include('account-openings.partials.turnaround-stages')
 
                 {{-- Step-wise progress: open while the inputter fills the form, folded once it is submitted. --}}
                 <details class="uf-card" aria-label="Steps" id="steps" data-no-comment @if ($accountOpeningRequest->isEditable()) open @endif>

@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Designation;
 use App\Models\District;
 use App\Models\FileCategory;
+use App\Models\Holiday;
 use App\Models\Manager;
 use App\Models\Region;
 use App\Models\RiskCategory;
@@ -90,6 +91,7 @@ final class SettingsMenu
                     'account-opening-forms' => ['label' => 'Account opening forms', 'description' => 'Turn the new and old forms on or off.', 'route' => 'settings.account-opening-forms.show', 'permission' => 'manage account opening workflows', 'icon' => 'doc', 'count' => null],
                     'workflows' => ['label' => 'Workflows', 'description' => 'Stages and steps an account opening request goes through.', 'route' => 'settings.workflows.index', 'permission' => 'manage account opening workflows', 'icon' => 'scale', 'count' => null],
                     'risk-categories' => ['label' => 'Risk categories', 'description' => 'Low, medium, high and SBP categories.', 'route' => 'settings.risk-categories.index', 'permission' => 'manage account opening risk categories', 'icon' => 'shield', 'count' => fn (): int => RiskCategory::count()],
+                    'holidays' => ['label' => 'Holidays', 'description' => 'Bank holidays the turnaround (TAT) does not count.', 'route' => 'settings.holidays.index', 'permission' => 'manage holidays', 'icon' => 'calendar', 'count' => fn (): int => Holiday::query()->whereYear('date', now()->year)->count()],
                     'core-banking' => ['label' => 'Core banking', 'description' => 'API endpoints, tokens and the sandbox for the new and old systems.', 'route' => 'settings.core-banking.show', 'permission' => 'manage account opening core banking settings', 'icon' => 'bank', 'count' => null],
                 ],
             ],

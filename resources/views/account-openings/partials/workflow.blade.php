@@ -68,6 +68,16 @@
                             @elseif ($accountOpeningRequest->return_count > 0)
                                 <span class="rounded bg-red-50 px-1.5 font-semibold text-red-800">Returned {{ $accountOpeningRequest->return_count }} {{ \Illuminate\Support\Str::plural('time', $accountOpeningRequest->return_count) }}</span>
                             @endif
+                            @if ($accountOpeningRequest->due_on && $accountOpeningRequest->submitted_at)
+                                {{-- SBP turnaround (#325): due date, and working days used since the branch submitted it. --}}
+                                @php
+                                    $tatEnd = \App\Support\AccountOpeningTurnaround::decidedAt($accountOpeningRequest) ?? now();
+                                    $tatUsed = \App\Support\AccountOpeningTurnaround::shared()->workingDays()->between($accountOpeningRequest->submitted_at, $tatEnd);
+                                    $tatLimit = \App\Support\AccountOpeningTurnaround::limitFor($accountOpeningRequest->aof_form_type);
+                                @endphp
+                                <span data-tat-detail>TAT: due <b>{{ $accountOpeningRequest->due_on->format('d-m-Y') }}</b> · {{ $tatUsed }} of {{ $tatLimit }} working {{ \Illuminate\Support\Str::plural('day', $tatLimit) }} used</span>
+                                <x-aof-tat-badge :request="$accountOpeningRequest" :decided="true" />
+                            @endif
                             @if ($accountOpeningRequest->isLocked())
                                 <span data-locked>Form locked</span>
                             @elseif (! $accountOpeningRequest->isEditable())

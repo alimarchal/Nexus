@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\AccountOpeningTurnaround;
 use App\Support\PaperForm\PaperUploads;
 use App\Traits\UserTracking;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -52,6 +54,7 @@ class AccountOpeningRequest extends Model implements HasMedia
             'authorized_on' => 'date',
             'checked_on' => 'date',
             'submitted_at' => 'datetime',
+            'due_on' => 'date',
             'verified_at' => 'datetime',
             'last_printed_at' => 'datetime',
             'cbs_pushed_at' => 'datetime',
@@ -429,6 +432,27 @@ class AccountOpeningRequest extends Model implements HasMedia
     public static function branchIdsStartableBy(?User $user): ?array
     {
         return self::branchIdsVisibleTo($user);
+    }
+
+    /**
+     * Requests whose turnaround clock runs (#325): submitted, not yet decided, and not back with the inputter.
+     */
+    public function scopeTurnaroundRunning(Builder $query): Builder
+    {
+        return $query->whereNotNull($query->qualifyColumn('due_on'))
+            ->whereIn($query->qualifyColumn('status'), AccountOpeningTurnaround::RUNNING_STATUSES);
+    }
+
+    /** Running requests past their due date. */
+    public function scopeOverdue(Builder $query, ?CarbonInterface $today = null): Builder
+    {
+        return $query->turnaroundRunning()->whereDate($query->qualifyColumn('due_on'), '<', ($today ?? now())->toDateString());
+    }
+
+    /** Running requests due today. */
+    public function scopeDueToday(Builder $query, ?CarbonInterface $today = null): Builder
+    {
+        return $query->turnaroundRunning()->whereDate($query->qualifyColumn('due_on'), ($today ?? now())->toDateString());
     }
 
     /**

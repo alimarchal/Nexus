@@ -35,6 +35,8 @@ final class AccountOpeningAccess
         'forward account openings',
         'comment account openings',
         'manage account opening references',
+        // Settings > Holidays: the working days the SBP turnaround is counted in (#325).
+        'manage holidays',
     ];
 
     /** Permissions of the regional-approval workflow, replaced by the engine. @var array<int, string> */
