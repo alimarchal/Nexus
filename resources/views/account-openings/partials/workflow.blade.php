@@ -36,9 +36,10 @@
                 $riskCategories = ($canSetRisk ?? false) ? \App\Models\RiskCategory::query()->active()->get() : collect();
                 $reassignTo = ($canReassign ?? false) && $stage ? app(\App\Services\Workflow\ActorResolver::class)->reassignableUsers($stage, (int) $accountOpeningRequest->branch_id)->orderBy('name')->get(['id', 'name']) : collect();
             @endphp
-            {{-- Action bar: one status line and the actions open to this user. It stays at the top while the form is read. --}}
+            {{-- Action bar: one status line and the actions open to this user, and nothing else, so it stays slim while it is
+                 pinned at the top as the form is read. Solid, so the form scrolling under it does not show through. --}}
             <div id="workflow" data-no-comment data-stage="{{ $stageKey }}"
-                class="nexus-sticky-under-header z-30 rounded-lg border border-gray-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur sm:px-6 dark:bg-gray-800">
+                class="nexus-sticky-under-header z-30 rounded-lg border border-gray-200 bg-white px-4 py-2.5 shadow-sm sm:px-6 dark:bg-gray-800">
                 @if (session('error'))
                     <div class="mb-3 rounded-md border border-red-300 bg-red-50 px-4 py-2 text-sm font-semibold text-red-800" role="alert">{{ session('error') }}</div>
                 @endif
@@ -47,43 +48,9 @@
                 @endif
 
                 <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div class="min-w-0">
-                        <p class="flex items-center gap-1 text-xs text-gray-500">Status <x-help.info topic="roles" label="Who does what" /></p>
+                    <div class="flex min-w-0 items-center gap-2">
+                        <span class="flex shrink-0 items-center gap-1 text-xs text-gray-500">Status <x-help.info topic="roles" label="Who does what" /></span>
                         <p class="text-base font-bold {{ $statusTone }}" data-status="{{ $accountOpeningRequest->status }}" @if ($stage && ! $stage->isTerminal()) data-current-stage="{{ $stageKey }}" @endif>{{ $statusLine }}</p>
-                        <p class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-600">
-                            @if ($instance && $instance->isActive() && $stage?->needsPick())
-                                <span data-assignee>
-                                    @if ($instance->assignee)
-                                        Held by <b>{{ $instance->assignee->name }}</b> since {{ $instance->assigned_at?->format('d-m-Y H:i') }}
-                                    @else
-                                        In the queue, not picked yet
-                                    @endif
-                                </span>
-                            @endif
-                            @if ($accountOpeningRequest->riskCategory)
-                                <span class="rounded bg-amber-50 px-1.5 font-semibold text-amber-900" data-risk>Risk: {{ $accountOpeningRequest->riskCategory->name }}</span>
-                            @endif
-                            @if ($accountOpeningRequest->isResubmitted())
-                                <x-aof-resubmitted-tag :request="$accountOpeningRequest" class="w-full" />
-                            @elseif ($accountOpeningRequest->return_count > 0)
-                                <span class="rounded bg-red-50 px-1.5 font-semibold text-red-800">Returned {{ $accountOpeningRequest->return_count }} {{ \Illuminate\Support\Str::plural('time', $accountOpeningRequest->return_count) }}</span>
-                            @endif
-                            @if ($accountOpeningRequest->due_on && $accountOpeningRequest->submitted_at)
-                                {{-- SBP turnaround (#325): due date, and working days used since the branch submitted it. --}}
-                                @php
-                                    $tatEnd = \App\Support\AccountOpeningTurnaround::decidedAt($accountOpeningRequest) ?? now();
-                                    $tatUsed = \App\Support\AccountOpeningTurnaround::shared()->workingDays()->between($accountOpeningRequest->submitted_at, $tatEnd);
-                                    $tatLimit = \App\Support\AccountOpeningTurnaround::limitFor($accountOpeningRequest->aof_form_type);
-                                @endphp
-                                <span data-tat-detail>TAT: due <b>{{ $accountOpeningRequest->due_on->format('d-m-Y') }}</b> · {{ $tatUsed }} of {{ $tatLimit }} working {{ \Illuminate\Support\Str::plural('day', $tatLimit) }} used</span>
-                                <x-aof-tat-badge :request="$accountOpeningRequest" :decided="true" />
-                            @endif
-                            @if ($accountOpeningRequest->isLocked())
-                                <span data-locked>Form locked</span>
-                            @elseif (! $accountOpeningRequest->isEditable())
-                                <span data-maker-locked>Form locked for the inputter</span>
-                            @endif
-                        </p>
                     </div>
 
                     <div class="flex flex-wrap items-center justify-end gap-2" data-actions>
@@ -136,6 +103,41 @@
 
             {{-- Tucked under the status bar so the two read as one card; the bar alone stays on screen while the page scrolls. --}}
             <div class="!-mt-3 overflow-hidden rounded-b-lg bg-white p-4 pt-7 shadow-xl dark:bg-gray-800 sm:p-6 sm:pt-8" id="workflow-details" data-no-comment>
+                {{-- Who holds it, risk, returns, turnaround and lock: read once at the top, then scrolls away with the page. --}}
+                <p class="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600" data-status-details>
+                    @if ($instance && $instance->isActive() && $stage?->needsPick())
+                        <span data-assignee>
+                            @if ($instance->assignee)
+                                Held by <b>{{ $instance->assignee->name }}</b> since {{ $instance->assigned_at?->format('d-m-Y H:i') }}
+                            @else
+                                In the queue, not picked yet
+                            @endif
+                        </span>
+                    @endif
+                    @if ($accountOpeningRequest->riskCategory)
+                        <span class="rounded bg-amber-50 px-1.5 font-semibold text-amber-900" data-risk>Risk: {{ $accountOpeningRequest->riskCategory->name }}</span>
+                    @endif
+                    @if ($accountOpeningRequest->isResubmitted())
+                        <x-aof-resubmitted-tag :request="$accountOpeningRequest" class="w-full" />
+                    @elseif ($accountOpeningRequest->return_count > 0)
+                        <span class="rounded bg-red-50 px-1.5 font-semibold text-red-800">Returned {{ $accountOpeningRequest->return_count }} {{ \Illuminate\Support\Str::plural('time', $accountOpeningRequest->return_count) }}</span>
+                    @endif
+                    @if ($accountOpeningRequest->due_on && $accountOpeningRequest->submitted_at)
+                        {{-- SBP turnaround (#325): due date, and working days used since the branch submitted it. --}}
+                        @php
+                            $tatEnd = \App\Support\AccountOpeningTurnaround::decidedAt($accountOpeningRequest) ?? now();
+                            $tatUsed = \App\Support\AccountOpeningTurnaround::shared()->workingDays()->between($accountOpeningRequest->submitted_at, $tatEnd);
+                            $tatLimit = \App\Support\AccountOpeningTurnaround::limitFor($accountOpeningRequest->aof_form_type);
+                        @endphp
+                        <span data-tat-detail>TAT: due <b>{{ $accountOpeningRequest->due_on->format('d-m-Y') }}</b> · {{ $tatUsed }} of {{ $tatLimit }} working {{ \Illuminate\Support\Str::plural('day', $tatLimit) }} used</span>
+                        <x-aof-tat-badge :request="$accountOpeningRequest" :decided="true" />
+                    @endif
+                    @if ($accountOpeningRequest->isLocked())
+                        <span data-locked>Form locked</span>
+                    @elseif (! $accountOpeningRequest->isEditable())
+                        <span data-maker-locked>Form locked for the inputter</span>
+                    @endif
+                </p>
                 @if ($instance)
                     {{-- Stage tracker: one row, the stages the case passes (Compliance and the observation stages only when it went
                          there), then the outcome. It scrolls sideways on a phone. --}}
