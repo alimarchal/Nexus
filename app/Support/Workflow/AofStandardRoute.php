@@ -89,7 +89,7 @@ final class AofStandardRoute
             ['branch_observation', 'answer_up', 'desk_review', ['label' => 'Send answers to the Regional Officer', 'requires_observations' => 'none_open', 'exclude_actors' => $branchMakers]],
             ['branch_observation', 'send_to_maker', 'maker_correction', ['label' => 'Send to inputter for a data change', 'requires_reason' => true, 'style' => 'secondary', 'exclude_actors' => $branchMakers]],
 
-            ['maker_correction', 'resubmit', 'branch_observation', ['label' => 'Resubmit to branch checker']],
+            ['maker_correction', 'resubmit', 'branch_observation', ['label' => 'Resubmit to branch checker', 'requires_reason' => true]],
 
             ['core_banking', 'system_accepted', 'completed', ['label' => 'Accepted by core banking']],
             ['core_banking', 'retry_push', 'core_banking', ['label' => 'Retry core banking', 'style' => 'secondary']],

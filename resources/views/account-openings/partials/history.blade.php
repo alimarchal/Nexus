@@ -256,7 +256,10 @@
                                         @if ($entry->detail())
                                             <p class="mt-1 text-xs text-gray-600">{{ $entry->detail() }}</p>
                                         @endif
-                                        @if ($entry->reason)
+                                        @if ($entry->reason && $entry->event === 'transition' && in_array($entry->action, ['submit', 'resubmit'], true))
+                                            {{-- The inputter's remarks on a resubmission (issue #329): an answer, not a reason to send back. --}}
+                                            <p class="mt-1.5 whitespace-pre-line break-words border-l-2 border-green-600 ps-2 text-sm text-gray-800" data-history-remarks><b>Inputter's remarks:</b> {{ $entry->reason }}</p>
+                                        @elseif ($entry->reason)
                                             <p class="mt-1.5 whitespace-pre-line break-words border-l-2 border-red-300 ps-2 text-sm text-gray-800"><b>Reason:</b> {{ $entry->reason }}</p>
                                         @endif
                                         @if ($entry->note)

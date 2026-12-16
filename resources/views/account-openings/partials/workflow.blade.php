@@ -12,6 +12,9 @@
                 $trackStages = $trackStages->filter(fn ($s) => in_array($s->key, $mainPath, true) || $s->key === $stageKey || $events->contains('from_stage_key', $s->key));
                 $doneBy = fn (string $key) => $events->where('from_stage_key', $key)->last();
                 $submitActions = $actions->whereIn('action', ['submit', 'resubmit']);
+                $isResubmission = $submitActions->isNotEmpty() && $workflow->isResubmission($accountOpeningRequest);
+                $needsRemarks = $isResubmission && $workflow->resubmissionNeedsRemarks($accountOpeningRequest);
+                $resubmissionRemarks = $workflow->lastResubmissionRemarks($accountOpeningRequest);
                 $otherActions = $actions->whereNotIn('action', ['submit', 'resubmit']);
                 $buttonTone = ['primary' => 'border-transparent bg-green-800 text-white hover:bg-green-900', 'secondary' => 'border-blue-950 bg-white text-blue-950 hover:bg-blue-50', 'danger' => 'border-red-300 bg-white text-red-700 hover:bg-red-50'];
                 // Approve first, then the other ways forward, then decline: the main action stands out, decline does not.
@@ -59,13 +62,36 @@
                             <a href="{{ $submitBlocked['url'] }}" class="text-xs font-semibold text-amber-800 hover:underline" data-submit-blocked>{{ $submitBlocked['text'] }} &rarr;</a>
                         @endif
                         @foreach ($submitActions as $transition)
-                            <form method="POST" action="{{ route('account-openings.submit', $accountOpeningRequest) }}">
-                                @csrf
-                                <button type="submit" @disabled(! ($allComplete ?? true)) data-action="{{ $transition->action }}" @if (! ($allComplete ?? true) && ($submitBlocked ?? null)) title="{{ $submitBlocked['text'] }}" @endif
-                                    class="inline-flex items-center rounded-md border border-transparent bg-green-800 px-4 py-2 text-sm font-semibold text-white hover:bg-green-900 disabled:cursor-not-allowed disabled:opacity-50">
-                                    {{ $transition->label }}
-                                </button>
-                            </form>
+                            @if ($isResubmission)
+                                {{-- Sending a returned form again: the inputter says what they corrected (issue #329). --}}
+                                <form method="POST" action="{{ route('account-openings.submit', $accountOpeningRequest) }}" class="relative"
+                                    x-data="{ open: {{ $errors->has('remarks') ? 'true' : 'false' }} }" @keydown.escape="open = false">
+                                    @csrf
+                                    <button type="button" @click="open = !open" :aria-expanded="open" @disabled(! ($allComplete ?? true)) data-action="{{ $transition->action }}" @if (! ($allComplete ?? true) && ($submitBlocked ?? null)) title="{{ $submitBlocked['text'] }}" @endif
+                                        class="inline-flex items-center rounded-md border border-transparent bg-green-800 px-4 py-2 text-sm font-semibold text-white hover:bg-green-900 disabled:cursor-not-allowed disabled:opacity-50">
+                                        Resubmit to branch checker…
+                                    </button>
+                                    <div x-show="open" x-cloak @click.outside="open = false" data-remarks-panel
+                                        class="absolute right-0 top-full z-40 mt-2 w-96 max-w-[calc(100vw-2rem)] space-y-2 rounded-lg border border-gray-200 bg-white p-3 text-left shadow-lg">
+                                        <label for="remarks" class="block text-sm font-semibold">Your remarks @if ($needsRemarks)<span class="text-red-600">*</span>@endif</label>
+                                        <textarea id="remarks" name="remarks" rows="3" maxlength="2000" @required($needsRemarks) class="w-full rounded-md border-gray-400 text-sm"
+                                            placeholder="What did you correct? e.g. Re-attached CNIC copy, fixed mobile number.">{{ old('remarks') }}</textarea>
+                                        <p class="text-xs text-gray-600">The branch checker sees this with the form.</p>
+                                        <div class="flex justify-end gap-2">
+                                            <button type="button" @click="open = false" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
+                                            <button type="submit" class="rounded-md border border-transparent bg-green-800 px-3 py-1.5 text-sm font-semibold text-white hover:bg-green-900">Confirm: Resubmit</button>
+                                        </div>
+                                    </div>
+                                </form>
+                            @else
+                                <form method="POST" action="{{ route('account-openings.submit', $accountOpeningRequest) }}">
+                                    @csrf
+                                    <button type="submit" @disabled(! ($allComplete ?? true)) data-action="{{ $transition->action }}" @if (! ($allComplete ?? true) && ($submitBlocked ?? null)) title="{{ $submitBlocked['text'] }}" @endif
+                                        class="inline-flex items-center rounded-md border border-transparent bg-green-800 px-4 py-2 text-sm font-semibold text-white hover:bg-green-900 disabled:cursor-not-allowed disabled:opacity-50">
+                                        {{ $transition->label }}
+                                    </button>
+                                </form>
+                            @endif
                         @endforeach
                         @if ($canPick ?? false)
                             <form method="POST" action="{{ route('account-openings.workflow.pick', $accountOpeningRequest) }}">
@@ -119,6 +145,12 @@
                     @endif
                     @if ($accountOpeningRequest->isResubmitted())
                         <x-aof-resubmitted-tag :request="$accountOpeningRequest" class="w-full" />
+                        @if ($resubmissionRemarks)
+                            <span class="w-full max-w-3xl break-words border-l-2 border-green-600 ps-2 text-sm text-gray-800" data-resubmission-remarks>
+                                <b>Inputter's remarks</b> <span class="text-xs text-gray-500">({{ $resubmissionRemarks->actor_name }}, {{ $resubmissionRemarks->created_at?->format('d-m-Y H:i') }})</span>:
+                                <span class="whitespace-pre-line">{{ $resubmissionRemarks->reason }}</span>
+                            </span>
+                        @endif
                     @elseif ($accountOpeningRequest->return_count > 0)
                         <span class="rounded bg-red-50 px-1.5 font-semibold text-red-800">Returned {{ $accountOpeningRequest->return_count }} {{ \Illuminate\Support\Str::plural('time', $accountOpeningRequest->return_count) }}</span>
                     @endif

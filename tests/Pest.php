@@ -134,9 +134,9 @@ function completeAof(mixed $test, User $user): AccountOpeningRequest
     return $request->fresh();
 }
 
-function submitAs(mixed $test, User $user, AccountOpeningRequest $request): void
+function submitAs(mixed $test, User $user, AccountOpeningRequest $request, ?string $remarks = null): void
 {
-    actAs($test, $user)->post(route('account-openings.submit', $request))->assertRedirect(route('account-openings.show', $request));
+    actAs($test, $user)->post(route('account-openings.submit', $request), $remarks === null ? [] : ['remarks' => $remarks])->assertRedirect(route('account-openings.show', $request));
 }
 
 /**

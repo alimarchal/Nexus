@@ -119,10 +119,66 @@ final class AccountOpeningWorkflow
         }
     }
 
-    /** The inputter's submit: "submit" at the start, "resubmit" after a data change asked for by observations. */
-    public function submit(AccountOpeningRequest $request, User $user): WorkflowInstance
+    /**
+     * The inputter's submit: "submit" at the start, "resubmit" after a data change asked for by observations.
+     *
+     * A resubmission (issue #329) carries the inputter's remarks, what they corrected, saved as the event's reason. They
+     * are required when the version's "resubmit" step requires a reason (Settings > Workflows), on both ways back.
+     */
+    public function submit(AccountOpeningRequest $request, User $user, ?string $remarks = null): WorkflowInstance
     {
-        return $this->perform($request, $user, $this->reviewStage($request) === 'maker_correction' ? 'resubmit' : 'submit');
+        $remarks = trim((string) $remarks);
+
+        if ($remarks === '' && $this->resubmissionNeedsRemarks($request)) {
+            throw new AccountOpeningWorkflowException('Write your remarks: what you corrected, for the branch checker.');
+        }
+
+        return $this->perform($request, $user, $this->reviewStage($request) === 'maker_correction' ? 'resubmit' : 'submit', $remarks === '' ? [] : ['reason' => $remarks]);
+    }
+
+    /**
+     * Whether the inputter is sending the form again after it came back to them: returned by the branch checker (it is
+     * at the start stage with a return behind it) or sent down for a data change (Inputter correction).
+     */
+    public function isResubmission(AccountOpeningRequest $request): bool
+    {
+        $stage = $this->reviewStage($request);
+
+        return $stage === 'maker_correction' || ($stage === 'maker' && $request->return_count > 0);
+    }
+
+    /**
+     * Whether a resubmission must carry remarks: the "resubmit" step of the case's workflow version requires a reason.
+     * That one setting covers both ways back, so a return by the branch checker follows it too.
+     */
+    public function resubmissionNeedsRemarks(AccountOpeningRequest $request): bool
+    {
+        $instance = $this->instance($request);
+
+        return $instance !== null && $this->isResubmission($request)
+            && WorkflowTransition::query()->whereIn('from_stage_id', $instance->version->stages()->select('id'))
+                ->where('action', 'resubmit')->where('requires_reason', true)->exists();
+    }
+
+    /**
+     * The inputter's remarks on their last resubmission, while the form is with an approver; null when they wrote none.
+     */
+    public function lastResubmissionRemarks(AccountOpeningRequest $request): ?WorkflowEvent
+    {
+        $returnEvent = $request->lastReturnEvent;
+
+        if (! $request->isResubmitted() || $returnEvent === null) {
+            return null;
+        }
+
+        return WorkflowEvent::query()
+            ->where('instance_id', $request->workflow_instance_id)
+            ->where('event', 'transition')
+            ->whereIn('action', ['submit', 'resubmit'])
+            ->where('id', '>', $returnEvent->id)
+            ->whereNotNull('reason')
+            ->latest('id')
+            ->first();
     }
 
     /** Whether this user may change the form now: the stage allows editing and the user can act in it. */

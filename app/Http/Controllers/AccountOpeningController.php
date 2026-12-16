@@ -578,9 +578,14 @@ class AccountOpeningController extends Controller implements HasMiddleware
             ->with('success', 'Start details updated.');
     }
 
-    public function submit(AccountOpeningRequest $accountOpeningRequest): RedirectResponse
+    public function submit(Request $request, AccountOpeningRequest $accountOpeningRequest): RedirectResponse
     {
         $this->authorizeVisibility($accountOpeningRequest);
+
+        // A resubmission carries the inputter's remarks, required when the workflow says so (issue #329).
+        $remarks = $request->validate([
+            'remarks' => [$this->workflow->resubmissionNeedsRemarks($accountOpeningRequest) ? 'required' : 'nullable', 'string', 'max:2000'],
+        ], ['remarks.required' => 'Write your remarks: what you corrected, for the branch checker.'])['remarks'] ?? null;
 
         if ($accountOpeningRequest->isOldEdition()) {
             $missing = PaperFormSchema::missingRequired($accountOpeningRequest->paperForm?->values() ?? []);
@@ -589,8 +594,8 @@ class AccountOpeningController extends Controller implements HasMiddleware
                 return back()->with('error', 'Fill in the mandatory fields before submitting: '.implode(', ', $missing));
             }
 
-            return $this->runWorkflow($accountOpeningRequest, $this->submittedMessage($accountOpeningRequest), function () use ($accountOpeningRequest): void {
-                $this->workflow->submit($accountOpeningRequest, auth()->user());
+            return $this->runWorkflow($accountOpeningRequest, $this->submittedMessage($accountOpeningRequest), function () use ($accountOpeningRequest, $remarks): void {
+                $this->workflow->submit($accountOpeningRequest, auth()->user(), $remarks);
             });
         }
 
@@ -602,8 +607,8 @@ class AccountOpeningController extends Controller implements HasMiddleware
             return back()->with('error', 'Complete every step before submitting: '.$missing->map(fn ($k) => self::STEPS[$k])->implode(', '));
         }
 
-        return $this->runWorkflow($accountOpeningRequest, $this->submittedMessage($accountOpeningRequest), function () use ($accountOpeningRequest): void {
-            $this->workflow->submit($accountOpeningRequest, auth()->user());
+        return $this->runWorkflow($accountOpeningRequest, $this->submittedMessage($accountOpeningRequest), function () use ($accountOpeningRequest, $remarks): void {
+            $this->workflow->submit($accountOpeningRequest, auth()->user(), $remarks);
         });
     }
 

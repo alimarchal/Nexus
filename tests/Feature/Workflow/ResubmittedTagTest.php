@@ -34,7 +34,7 @@ function resubmittedAfterReturn(object $test, ?AccountOpeningRequest $request = 
     }
 
     AofActors::act($request->fresh(), $test->checker, 'return', ['reason' => $reason]);
-    $test->workflow->submit($request->fresh(), $test->maker);
+    $test->workflow->submit($request->fresh(), $test->maker, 'Corrected as asked');
 
     return $request->fresh();
 }
@@ -89,7 +89,7 @@ test('a form sent down with observations and resubmitted is tagged for the branc
     ]);
     $request = AofActors::act($request->fresh(), $this->officer, 'observe');
     $request = AofActors::act($request->fresh(), $this->checker, 'send_to_maker', ['reason' => 'Change the currency']);
-    $request = AofActors::act($request->fresh(), $this->maker, 'resubmit')->fresh();
+    $request = AofActors::act($request->fresh(), $this->maker, 'resubmit', ['reason' => 'Changed the currency'])->fresh();
 
     expect($this->workflow->reviewStage($request))->toBe('branch_observation')
         ->and($request->isResubmitted())->toBeTrue()

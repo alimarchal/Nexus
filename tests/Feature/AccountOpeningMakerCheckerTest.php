@@ -112,7 +112,7 @@ test('a returned request shows the reason to the maker and can be resubmitted', 
     expect($request->fresh()->rejected_by)->toBe($this->checker->id);
     actAs($this, $this->maker)->get(route('account-openings.show', $request))->assertSee('CNIC copy is not attested');
 
-    submitAs($this, $this->maker, $request);
+    submitAs($this, $this->maker, $request, 'Attached the attested CNIC copy');
     expect($request->fresh()->status)->toBe('submitted');
 });
 

@@ -95,7 +95,7 @@ test('branch checker returns to maker and the form unlocks', function (): void {
         ->and($this->workflow->canEdit($request, $this->maker))->toBeTrue()
         ->and($this->workflow->canEdit($request, $this->checker))->toBeFalse();
 
-    $this->workflow->submit($request, $this->maker);
+    $this->workflow->submit($request, $this->maker, 'Attached a clear CNIC copy');
     expect(stageOf($request))->toBe('branch_check');
 });
 
@@ -243,7 +243,7 @@ test('maker correction records field diffs and keeps maker-checker', function ()
     expect($saved->from_stage_key)->toBe('maker_correction')
         ->and(collect($saved->changes)->first(fn ($change) => $change['new'] === 'Ali Raza Khan'))->not->toBeNull();
 
-    $this->workflow->submit($request->fresh(), $this->maker);
+    $this->workflow->submit($request->fresh(), $this->maker, 'Fixed the title of account');
     expect(stageOf($request))->toBe('branch_observation')
         ->and(actionsOf($request, $this->maker))->toBe([])
         ->and(actionsOf($request, $this->checker))->toContain('answer_up');
