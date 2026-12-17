@@ -112,7 +112,7 @@
                         <div>
                             <x-label value="SS Card No." />
                             <x-input name="holders[{{ $index }}][ss_card_number]" type="text" class="mt-1 block w-full"
-                                :value="old('holders.'.$index.'.ss_card_number', $holder?->specimenSignatures->first()?->ss_card_number)" />
+                                :value="old('holders.'.$index.'.ss_card_number', $holder?->specimenSignatures->firstWhere('is_active', true)?->ss_card_number)" />
                         </div>
 
                         <div class="flex items-end">
@@ -126,7 +126,7 @@
                         </div>
 
                         {{-- Saved images show as thumbnails; a newly chosen one previews before Save (and large photos are shrunk). --}}
-                        @php $specimen = $holder?->specimenSignatures->first(); @endphp
+                        @php $specimen = $holder?->specimenSignatures->firstWhere('is_active', true); @endphp
                         <x-aof-image-upload name="holders[{{ $index }}][signature_image]" label="Specimen signature (image) *"
                             :current-path="$specimen?->signature_image_path" :request="$accountOpeningRequest" data-applicant-image="signature"
                             :held-path="old('holders.'.$index.'.signature_image_held')" held-name="holders[{{ $index }}][signature_image_held]" />

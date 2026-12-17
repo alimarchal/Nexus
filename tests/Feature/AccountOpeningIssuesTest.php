@@ -722,6 +722,27 @@ test('a checklist file chosen on a failed due diligence save is kept with its na
         ->and(Storage::disk('local')->allFiles(AccountOpeningFiles::heldFolder($request)))->toBe([]);
 });
 
+test('the applicants page shows the images saved last, not the first ones', function () {
+    $request = aoiStart($this);
+    aoiAccount($this, $request)->assertSessionHasNoErrors();
+    $row = ['customer_id' => $request->customer_id, 'holder_role' => 'primary', 'is_signatory' => 1];
+
+    aoiPut($this, $request, 'holders', ['holders' => [$row + ['signature_image' => aoiPng('first-sign.png'), 'thumb_image' => aoiPng('thumb.png')]]])
+        ->assertSessionHasNoErrors();
+    aoiPut($this, $request, 'holders', ['holders' => [$row + ['signature_image' => aoiPng('new-sign.png')]]])
+        ->assertSessionHasNoErrors();
+
+    $specimens = $request->fresh()->account->holders()->firstOrFail()->specimenSignatures()->get();
+    $active = $specimens->firstWhere('is_active', true);
+    $retired = $specimens->firstWhere('is_active', false);
+    expect(Storage::disk('local')->get($active->signature_image_path))->toEndWith('new-sign.png');
+
+    $this->actingAs($this->admin)->get(route('account-openings.steps.edit', [$request, 'holders']))->assertSuccessful()
+        ->assertSee('src="'.e(AccountOpeningFiles::url($request, $active->signature_image_path)).'"', false)
+        ->assertSee('src="'.e(AccountOpeningFiles::url($request, $active->thumb_left_image_path)).'"', false)
+        ->assertDontSee(e(AccountOpeningFiles::url($request, $retired->signature_image_path)), false);
+});
+
 test('a held image of another request does not count and is not saved', function () {
     $other = aoiStart($this);
     aoiAccount($this, $other)->assertSessionHasNoErrors();
