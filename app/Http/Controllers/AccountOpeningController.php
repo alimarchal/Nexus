@@ -1349,9 +1349,14 @@ class AccountOpeningController extends Controller implements HasMiddleware
 
             $keptHolderIds[] = $holder->id;
 
-            $signature = $request->file("holders.{$index}.signature_image");
-            $thumb = $request->file("holders.{$index}.thumb_image");
-            $stamp = $request->file("holders.{$index}.stamp_image");
+            // Each image: the file chosen now, else one held from a save that failed validation (issue #330).
+            $folder = "account-openings/{$account->id}/signatures";
+            $image = fn (string $field): ?string => ($file = $request->file("holders.{$index}.{$field}"))
+                ? AccountOpeningFiles::store($file, $folder)
+                : AccountOpeningFiles::claimHeld($accountOpeningRequest, $row["{$field}_held"] ?? null, $folder);
+            $signature = $image('signature_image');
+            $thumb = $image('thumb_image');
+            $stamp = $image('stamp_image');
 
             if ($signature || $thumb || $stamp) {
                 // A replacement of one image keeps the others from the specimen it supersedes.
@@ -1362,9 +1367,9 @@ class AccountOpeningController extends Controller implements HasMiddleware
                     'ss_card_number' => $row['ss_card_number'] ?? $previous?->ss_card_number,
                     'specimen_number' => $holder->specimenSignatures()->count() + 1,
                     'specimen_type' => ($signature || $previous?->signature_image_path) ? 'signature' : 'thumb_impression',
-                    'signature_image_path' => ($signature ? AccountOpeningFiles::store($signature, "account-openings/{$account->id}/signatures") : null) ?? $previous?->signature_image_path,
-                    'thumb_left_image_path' => ($thumb ? AccountOpeningFiles::store($thumb, "account-openings/{$account->id}/signatures") : null) ?? $previous?->thumb_left_image_path,
-                    'organization_stamp_path' => ($stamp ? AccountOpeningFiles::store($stamp, "account-openings/{$account->id}/signatures") : null) ?? $previous?->organization_stamp_path,
+                    'signature_image_path' => $signature ?? $previous?->signature_image_path,
+                    'thumb_left_image_path' => $thumb ?? $previous?->thumb_left_image_path,
+                    'organization_stamp_path' => $stamp ?? $previous?->organization_stamp_path,
                     'is_active' => true,
                     'effective_from' => now()->toDateString(),
                 ]);
@@ -1372,6 +1377,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
         }
 
         $account->holders()->whereNotIn('id', $keptHolderIds)->delete();
+        AccountOpeningFiles::clearHeld($accountOpeningRequest);
     }
 
     /* ------------------------------------------------------------------ */

@@ -128,18 +128,21 @@
                         {{-- Saved images show as thumbnails; a newly chosen one previews before Save (and large photos are shrunk). --}}
                         @php $specimen = $holder?->specimenSignatures->first(); @endphp
                         <x-aof-image-upload name="holders[{{ $index }}][signature_image]" label="Specimen signature (image) *"
-                            :current-path="$specimen?->signature_image_path" :request="$accountOpeningRequest" data-applicant-image="signature" />
+                            :current-path="$specimen?->signature_image_path" :request="$accountOpeningRequest" data-applicant-image="signature"
+                            :held-path="old('holders.'.$index.'.signature_image_held')" held-name="holders[{{ $index }}][signature_image_held]" />
                         <x-aof-image-upload name="holders[{{ $index }}][thumb_image]" label="Thumb impression (image) *"
-                            :current-path="$specimen?->thumb_left_image_path" :request="$accountOpeningRequest" data-applicant-image="thumb" />
+                            :current-path="$specimen?->thumb_left_image_path" :request="$accountOpeningRequest" data-applicant-image="thumb"
+                            :held-path="old('holders.'.$index.'.thumb_image_held')" held-name="holders[{{ $index }}][thumb_image_held]" />
                         <x-aof-image-upload name="holders[{{ $index }}][stamp_image]" label="Company's / Organisation's Stamp"
-                            :current-path="$specimen?->organization_stamp_path" :request="$accountOpeningRequest" data-applicant-image="stamp" />
+                            :current-path="$specimen?->organization_stamp_path" :request="$accountOpeningRequest" data-applicant-image="stamp"
+                            :held-path="old('holders.'.$index.'.stamp_image_held')" held-name="holders[{{ $index }}][stamp_image_held]" />
                     </div>
                 </div>
             @endfor
 
             @if ($errors->has('holders.*'))
                 <p class="mb-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
-                    Images chosen before this error were not saved: please choose them again. Images already saved still show their thumbnail.
+                    Images you chose are kept and shown below, so you do not need to choose them again. Only an image marked with its own error has to be chosen again.
                 </p>
             @endif
             <p class="text-xs text-gray-500">

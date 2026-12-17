@@ -193,6 +193,29 @@ test('the document checklist accepts only document types of the customer categor
     expect($request->documents()->count())->toBe(1);
 });
 
+// ---------------------------------------------------------------- #331
+
+test('only one source of income can be chosen', function () {
+    $request = aoiStart($this);
+    aoiAccount($this, $request)->assertSessionHasNoErrors();
+
+    [$salaried, $other] = IncomeSource::active()->forForm('individual')->take(2)->pluck('id')->all();
+    $purpose = AccountPurpose::active()->forForm('individual')->firstOrFail()->id;
+
+    aoiPut($this, $request, 'cdd', ['income_sources' => [$salaried, $other], 'account_purposes' => [$purpose]])
+        ->assertSessionHasErrors(['income_sources' => 'Choose one source of income only.']);
+
+    aoiPut($this, $request, 'cdd', ['income_sources' => [$other], 'account_purposes' => [$purpose]])
+        ->assertSessionHasNoErrors();
+
+    $page = $this->actingAs($this->admin)->get(route('account-openings.steps.edit', [$request, 'cdd']))->assertSuccessful()->getContent();
+
+    expect($request->fresh()->account->dueDiligences()->firstOrFail()->incomeSources->pluck('id')->all())->toBe([$other])
+        ->and($page)->not->toContain('type="checkbox" name="income_sources[]"')
+        ->and(substr_count($page, 'type="radio" name="income_sources[]"'))->toBeGreaterThan(1)
+        ->and(preg_match_all('/name="income_sources\[\]" value="[^"]+"\s+checked/', $page))->toBe(1);
+});
+
 // ---------------------------------------------------------------- #165
 
 test('the generated IBAN is a valid Pakistan IBAN and never repeats', function () {
@@ -597,4 +620,64 @@ test('Edit start details is refused once the form is with the checker', function
         ->assertSessionHas('error');
 
     expect($request->fresh()->customer->category_code_description)->toBeNull();
+});
+
+// ---------------------------------------------------------------- #330
+
+test('images chosen on a save that fails validation are kept and shown again, and the next save uses them', function () {
+    $request = aoiStart($this);
+    aoiAccount($this, $request)->assertSessionHasNoErrors();
+
+    aoiPut($this, $request, 'holders', ['holders' => [
+        ['customer_id' => $request->customer_id, 'holder_role' => 'primary', 'is_signatory' => 1, 'signature_image' => aoiPng('sign.png'), 'thumb_image' => aoiPng('thumb.png')],
+        ['customer_id' => '', 'holder_role' => 'joint', 'designation' => 'Partner'],
+    ]])->assertSessionHasErrors('holders.1.customer_id');
+
+    $held = session()->getOldInput('holders.0');
+    expect(Storage::disk('local')->get($held['signature_image_held']))->toEndWith('sign.png')
+        ->and(Storage::disk('local')->get($held['thumb_image_held']))->toEndWith('thumb.png');
+
+    $this->actingAs($this->admin)->get(route('account-openings.steps.edit', [$request, 'holders']))->assertSuccessful()
+        ->assertSee('<input type="hidden" name="holders[0][signature_image_held]" value="'.$held['signature_image_held'].'" data-held-image>', false)
+        ->assertSee('src="'.e(AccountOpeningFiles::url($request, $held['signature_image_held'])).'"', false)
+        ->assertSee('Kept from your last try');
+    $this->actingAs($this->admin)->get(AccountOpeningFiles::url($request, $held['thumb_image_held']))->assertSuccessful();
+
+    // Fixed and saved again without choosing the images: the held ones are saved, and nothing stays held.
+    aoiPut($this, $request, 'holders', ['holders' => [
+        ['customer_id' => $request->customer_id, 'holder_role' => 'primary', 'is_signatory' => 1, ...$held],
+    ]])->assertSessionHasNoErrors();
+
+    $specimen = $request->fresh()->account->holders()->firstOrFail()->specimenSignatures()->where('is_active', true)->firstOrFail();
+    expect(Storage::disk('local')->get($specimen->signature_image_path))->toEndWith('sign.png')
+        ->and(Storage::disk('local')->get($specimen->thumb_left_image_path))->toEndWith('thumb.png')
+        ->and($specimen->signature_image_path)->toStartWith('account-openings/'.$request->fresh()->account->id.'/signatures/')
+        ->and(Storage::disk('local')->allFiles(AccountOpeningFiles::heldFolder($request)))->toBe([]);
+});
+
+test('an image that fails its own check is not kept', function () {
+    $request = aoiStart($this);
+    aoiAccount($this, $request)->assertSessionHasNoErrors();
+
+    aoiPut($this, $request, 'holders', ['holders' => [
+        ['customer_id' => $request->customer_id, 'holder_role' => 'primary', 'is_signatory' => 1, 'signature_image' => UploadedFile::fake()->create('sign.pdf', 10, 'application/pdf'), 'thumb_image' => aoiPng('thumb.png')],
+    ]])->assertSessionHasErrors('holders.0.signature_image');
+
+    expect(session()->getOldInput('holders.0'))->not->toHaveKey('signature_image_held')
+        ->and(session()->getOldInput('holders.0'))->toHaveKey('thumb_image_held');
+});
+
+test('a held image of another request does not count and is not saved', function () {
+    $other = aoiStart($this);
+    aoiAccount($this, $other)->assertSessionHasNoErrors();
+    $theirs = AccountOpeningFiles::hold($other, aoiPng('their-sign.png'));
+
+    $request = aoiStart($this);
+    aoiAccount($this, $request)->assertSessionHasNoErrors();
+
+    aoiPut($this, $request, 'holders', ['holders' => [
+        ['customer_id' => $request->customer_id, 'holder_role' => 'primary', 'is_signatory' => 1, 'signature_image_held' => $theirs, 'thumb_image' => aoiPng('thumb.png')],
+    ]])->assertSessionHasErrors(['holders.0.signature_image' => 'Please upload the specimen signature for applicant 1 before continuing.']);
+
+    expect(Storage::disk('local')->exists($theirs))->toBeTrue();
 });

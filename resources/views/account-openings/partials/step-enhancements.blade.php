@@ -71,7 +71,7 @@
             form.querySelectorAll('[data-other-for]').forEach((box) => {
                 const name = box.dataset.otherFor;
                 const select = form.querySelector('select[name="' + CSS.escape(name) + '"]');
-                const checks = [...form.querySelectorAll('input[type="checkbox"][name="' + CSS.escape(name + '[]') + '"]')];
+                const checks = [...form.querySelectorAll('input[type="checkbox"][name="' + CSS.escape(name + '[]') + '"], input[type="radio"][name="' + CSS.escape(name + '[]') + '"]')];
                 const labelOf = (checkbox) => checkbox.closest('label')?.textContent ?? '';
                 const hasOtherOption = select
                     ? [...select.options].some((option) => otherPattern.test(option.textContent))

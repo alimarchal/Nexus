@@ -58,6 +58,48 @@ final class AccountOpeningFiles
         return $contents === null ? null : (string) $contents;
     }
 
+    /**
+     * Where images chosen on a step that then failed validation are held until the step saves (issue #330), so the
+     * inputter need not choose them again. One folder per request; it is cleared when the step saves.
+     */
+    public static function heldFolder(AccountOpeningRequest $request): string
+    {
+        return "account-openings/held/{$request->getKey()}";
+    }
+
+    /** Hold an image chosen on a step that failed validation; returns its path. */
+    public static function hold(AccountOpeningRequest $request, UploadedFile $file): string
+    {
+        return (string) $file->store(self::heldFolder($request), self::disk());
+    }
+
+    /** Whether the path is an image held for this request that is still there. */
+    public static function isHeld(AccountOpeningRequest $request, ?string $path): bool
+    {
+        return filled($path) && ! str_contains((string) $path, '..')
+            && str_starts_with((string) $path, self::heldFolder($request).'/')
+            && rescue(fn () => Storage::disk(self::disk())->exists((string) $path), false, false);
+    }
+
+    /** Moves a held image into the folder it belongs in once the step saves; null when it is not held for this request. */
+    public static function claimHeld(AccountOpeningRequest $request, ?string $path, string $folder): ?string
+    {
+        if (! self::isHeld($request, $path)) {
+            return null;
+        }
+
+        $target = $folder.'/'.basename((string) $path);
+        Storage::disk(self::disk())->move((string) $path, $target);
+
+        return $target;
+    }
+
+    /** Removes the images still held for this request (chosen, then replaced or left out). */
+    public static function clearHeld(AccountOpeningRequest $request): void
+    {
+        Storage::disk(self::disk())->deleteDirectory(self::heldFolder($request));
+    }
+
     /** The link that opens one of the form's files, behind login. */
     public static function url(AccountOpeningRequest $request, string $path): string
     {

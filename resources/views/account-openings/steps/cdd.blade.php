@@ -1,6 +1,7 @@
 @php
     $dueDiligence = $account?->dueDiligences->first();
-    $selectedIncome = old('income_sources', $dueDiligence?->incomeSources->pluck('id')->all() ?? []);
+    // One source of income only: a form saved with several before this rule shows the first of them.
+    $selectedIncome = collect((array) old('income_sources', $dueDiligence?->incomeSources->pluck('id')->all() ?? []))->first();
     $selectedWealth = old('wealth_sources', $dueDiligence?->wealthSources->pluck('id')->all() ?? []);
     $selectedPurposes = old('account_purposes', $dueDiligence?->accountPurposes->pluck('id')->all() ?? []);
     $selectedCounterParties = old('counter_party_types', $dueDiligence?->counterPartyTypes->pluck('id')->all() ?? []);
@@ -144,9 +145,9 @@
             <div class="grid grid-cols-2 gap-2 md:grid-cols-4">
                 @foreach ($incomeSources as $source)
                     <label class="flex items-start space-x-2 text-sm">
-                        <input type="checkbox" name="income_sources[]" value="{{ $source->id }}"
-                            @checked(in_array($source->id, (array) $selectedIncome, true))
-                            class="mt-1 rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">
+                        <input type="radio" name="income_sources[]" value="{{ $source->id }}"
+                            @checked($source->id === $selectedIncome)
+                            class="mt-1 border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">
                         <span>{{ $source->name }}</span>
                     </label>
                 @endforeach

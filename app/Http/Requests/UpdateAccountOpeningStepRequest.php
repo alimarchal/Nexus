@@ -15,12 +15,14 @@ use App\Models\IdentificationDocumentType;
 use App\Models\IncomeSource;
 use App\Models\SpecialCategory;
 use App\Services\AccountOpeningWorkflow;
+use App\Support\AccountOpeningFiles;
 use App\Support\MobileNumber;
 use App\Support\PaperForm\PaperFieldFormats;
 use Carbon\Carbon;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -33,6 +35,9 @@ use Illuminate\Validation\Validator;
  */
 class UpdateAccountOpeningStepRequest extends FormRequest
 {
+    /** The image fields of each applicant row on the Applicants & Signatures step. */
+    private const HOLDER_IMAGES = ['signature_image', 'thumb_image', 'stamp_image'];
+
     public function authorize(): bool
     {
         return $this->user()?->can('make account openings') ?? false;
@@ -201,6 +206,9 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'contacts.mobile.1.value.required' => 'Please enter at least one contact number to continue.',
             'contacts.mobile.1.country_code.required' => 'Please enter the country code for the mobile number, for example +92.',
             'special_category_other.required' => 'Please specify the special category when Others is chosen.',
+            'income_sources.required' => 'Choose the source of income.',
+            'income_sources.min' => 'Choose the source of income.',
+            'income_sources.max' => 'Choose one source of income only.',
             'initial_deposit.min' => 'The initial deposit cannot be negative.',
             'initial_deposit.decimal' => 'The initial deposit can have at most 2 decimal places.',
             'initial_deposit.numeric' => 'Enter the initial deposit as an amount, for example '.number_format((float) config('account_opening.minimum_initial_deposit'), 2, '.', '').'.',
@@ -292,6 +300,50 @@ class UpdateAccountOpeningStepRequest extends FormRequest
         }
 
         return $messages;
+    }
+
+    /**
+     * When the Applicants & Signatures step fails validation, the images chosen on it that are fine themselves are
+     * held, so the inputter does not have to choose them again (issue #330). Their paths go back with the typed input.
+     */
+    protected function failedValidation(\Illuminate\Contracts\Validation\Validator $validator): void
+    {
+        if ((string) $this->route('step') === 'holders') {
+            $this->holdChosenImages($validator);
+        }
+
+        parent::failedValidation($validator);
+    }
+
+    private function holdChosenImages(\Illuminate\Contracts\Validation\Validator $validator): void
+    {
+        $accountOpeningRequest = $this->route('accountOpeningRequest');
+        if (! $accountOpeningRequest instanceof AccountOpeningRequest || ! is_array($this->input('holders'))) {
+            return;
+        }
+
+        $holders = $this->input('holders');
+        foreach ($holders as $index => $row) {
+            foreach (self::HOLDER_IMAGES as $field) {
+                $file = $this->file("holders.{$index}.{$field}");
+                if ($file instanceof UploadedFile && $file->isValid() && ! $validator->errors()->has("holders.{$index}.{$field}")) {
+                    $holders[$index]["{$field}_held"] = AccountOpeningFiles::hold($accountOpeningRequest, $file);
+                }
+            }
+        }
+
+        // The redirect back flashes the incoming request's input, so the held paths are offered again with it.
+        $this->merge(['holders' => $holders]);
+        request()->merge(['holders' => $holders]);
+    }
+
+    /** Whether an applicant row has this image: chosen now, or held from a save that failed validation. */
+    private function hasImage(int $index, string $field): bool
+    {
+        $accountOpeningRequest = $this->route('accountOpeningRequest');
+
+        return $this->hasFile("holders.{$index}.{$field}")
+            || ($accountOpeningRequest instanceof AccountOpeningRequest && AccountOpeningFiles::isHeld($accountOpeningRequest, $this->input("holders.{$index}.{$field}_held")));
     }
 
     /**
@@ -481,7 +533,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
 
             if (blank($row['customer_id'] ?? null)) {
                 $hasDetails = collect(['designation', 'signing_order', 'ss_card_number', 'relationship_id'])->contains(fn (string $field): bool => filled($row[$field] ?? null));
-                $hasImages = collect(['signature_image', 'thumb_image', 'stamp_image'])->contains(fn (string $field): bool => $this->hasFile("holders.{$index}.{$field}"));
+                $hasImages = collect(self::HOLDER_IMAGES)->contains(fn (string $field): bool => $this->hasImage((int) $index, $field));
 
                 if ($hasDetails || $hasImages) {
                     $validator->errors()->add("holders.{$index}.customer_id", "Select the customer for applicant {$number}, or clear this row.");
@@ -583,11 +635,11 @@ class UpdateAccountOpeningStepRequest extends FormRequest
 
                 $number = (int) $index + 1;
 
-                if (! $this->hasFile("holders.{$index}.signature_image") && blank($saved?->signature_image_path) && ! $validator->errors()->has("holders.{$index}.signature_image")) {
+                if (! $this->hasImage((int) $index, 'signature_image') && blank($saved?->signature_image_path) && ! $validator->errors()->has("holders.{$index}.signature_image")) {
                     $validator->errors()->add("holders.{$index}.signature_image", "Please upload the specimen signature for applicant {$number} before continuing.");
                 }
 
-                if (! $this->hasFile("holders.{$index}.thumb_image") && blank($saved?->thumb_left_image_path) && ! $validator->errors()->has("holders.{$index}.thumb_image")) {
+                if (! $this->hasImage((int) $index, 'thumb_image') && blank($saved?->thumb_left_image_path) && ! $validator->errors()->has("holders.{$index}.thumb_image")) {
                     $validator->errors()->add("holders.{$index}.thumb_image", "Please upload the thumb impression for applicant {$number} before continuing.");
                 }
             }
@@ -887,6 +939,10 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'holders.*.signature_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:2048'],
             'holders.*.thumb_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:2048'],
             'holders.*.stamp_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:2048'],
+            // Images held after a failed save (issue #330); only one held for this request counts (hasImage, saveHolders).
+            'holders.*.signature_image_held' => ['nullable', 'string', 'max:255'],
+            'holders.*.thumb_image_held' => ['nullable', 'string', 'max:255'],
+            'holders.*.stamp_image_held' => ['nullable', 'string', 'max:255'],
         ];
     }
 
@@ -903,7 +959,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'physical_verification_conducted' => ['nullable', 'boolean'],
             'proscribed_list_cleared' => ['nullable', 'boolean'],
 
-            'income_sources' => ['required', 'array', 'min:1'],
+            'income_sources' => ['required', 'array', 'min:1', 'max:1'],
             'income_sources.*' => ['uuid', 'exists:income_sources,id'],
             'source_of_income_other' => ['nullable', 'string', 'max:200'],
             'wealth_sources' => ['nullable', 'array'],

@@ -20,7 +20,8 @@ class AccountOpeningFileController extends Controller
         abort_unless(AccountOpeningRequest::visibleTo($request->user())->whereKey($accountOpeningRequest->id)->exists(), 404);
 
         $path = (string) $request->query('path', '');
-        abort_unless(in_array($path, AccountOpeningFiles::pathsOf($accountOpeningRequest), true), 404);
+        // Its saved files, or an image held after a step failed validation, shown again until it saves (issue #330).
+        abort_unless(in_array($path, AccountOpeningFiles::pathsOf($accountOpeningRequest), true) || AccountOpeningFiles::isHeld($accountOpeningRequest, $path), 404);
 
         $disk = AccountOpeningFiles::diskHolding($path) ?? abort(404);
         $name = $accountOpeningRequest->documents->firstWhere('file_path', $path)?->file_name ?? basename($path);
