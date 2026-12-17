@@ -45,7 +45,13 @@
                 </div>
             @endif
             @forelse ($documentRequirements as $requirement)
-                @php $onFile = $documentsOnFile[$requirement->document_type_id] ?? null; @endphp
+                @php
+                    $onFile = $documentsOnFile[$requirement->document_type_id] ?? null;
+                    $documentKey = 'documents.'.$requirement->document_type_id;
+                    // A file chosen before a save that failed validation, held so it need not be chosen again (#330).
+                    $heldFile = old($documentKey.'.file_held');
+                    $heldFile = \App\Support\AccountOpeningFiles::isHeld($accountOpeningRequest, $heldFile) ? $heldFile : null;
+                @endphp
                 <div class="mb-2 grid grid-cols-1 items-center gap-3 rounded-lg border border-gray-200 p-3 md:grid-cols-5 dark:border-gray-700">
                     <div class="md:col-span-2">
                         <p class="text-sm font-medium">
@@ -62,7 +68,7 @@
                     <select name="documents[{{ $requirement->document_type_id }}][status]" aria-label="Status of {{ $requirement->documentType->name }}"
                         class="block w-full rounded-md border-gray-300 text-sm shadow-sm">
                         @foreach (['pending', 'received', 'verified', 'waived', 'rejected'] as $status)
-                            <option value="{{ $status }}" @selected(($onFile?->status ?? 'pending') === $status)>
+                            <option value="{{ $status }}" @selected(old($documentKey.'.status', $onFile?->status ?? 'pending') === $status)>
                                 {{ ucfirst($status) }}
                             </option>
                         @endforeach
@@ -71,7 +77,14 @@
                     <div>
                         <input type="file" name="documents[{{ $requirement->document_type_id }}][file]"
                             aria-label="File for {{ $requirement->documentType->name }}" class="block w-full text-xs">
-                        @if ($onFile?->file_path)
+                        @if ($heldFile)
+                            <input type="hidden" name="documents[{{ $requirement->document_type_id }}][file_held]" value="{{ $heldFile }}" data-held-file>
+                            <input type="hidden" name="documents[{{ $requirement->document_type_id }}][file_held_name]" value="{{ old($documentKey.'.file_held_name') }}">
+                            <p class="mt-1 text-xs text-emerald-700" data-held-note>
+                                <a class="underline" href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $heldFile) }}" target="_blank">{{ old($documentKey.'.file_held_name') ?: 'Chosen file' }}</a>
+                                kept from your last try: saved when you click Save.
+                            </p>
+                        @elseif ($onFile?->file_path)
                             <a class="mt-1 inline-block text-xs text-blue-600 underline"
                                 href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $onFile->file_path) }}" target="_blank">
                                 {{ $onFile->file_name ?? 'View file' }}
@@ -83,7 +96,7 @@
                         <label class="inline-flex items-center text-xs">
                             <input type="hidden" name="documents[{{ $requirement->document_type_id }}][is_attested]" value="0">
                             <input type="checkbox" name="documents[{{ $requirement->document_type_id }}][is_attested]"
-                                value="1" @checked($onFile?->is_attested)
+                                value="1" @checked(old($documentKey.'.is_attested', $onFile?->is_attested))
                                 class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500">
                             <span class="ml-2">Attested</span>
                         </label>

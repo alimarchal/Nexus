@@ -967,6 +967,12 @@ class AccountOpeningController extends Controller implements HasMiddleware
         $customer = $accountOpeningRequest->customer;
 
         if ($customer->needsIndividualProfile()) {
+            // An image chosen now, or one held from a save of this step that failed validation (#330).
+            $identityFolder = "account-openings/{$customer->id}/identity";
+            $image = fn (string $field): ?string => ($file = $request->file($field))
+                ? AccountOpeningFiles::store($file, $identityFolder)
+                : AccountOpeningFiles::claimHeld($accountOpeningRequest, $request->input("{$field}_held"), $identityFolder);
+
             $customer->individual()->updateOrCreate([], $request->safe()->only([
                 'title', 'full_name', 'full_name_ur', 'parentage_relationship_id', 'parent_or_spouse_name',
                 'mother_maiden_name', 'gender_id', 'marital_status_id', 'marital_status_other',
@@ -981,9 +987,11 @@ class AccountOpeningController extends Controller implements HasMiddleware
                 'requires_witness' => $request->boolean('requires_witness'),
                 'thumb_impression_taken' => $request->boolean('thumb_impression_taken'),
                 // Photo Account / shaky signature images (AOF Important Notes c & e).
-                'photograph_path' => ($request->hasFile('photograph') ? AccountOpeningFiles::store($request->file('photograph'), "account-openings/{$customer->id}/identity") : null),
-                'witness_signature_path' => ($request->hasFile('witness_signature') ? AccountOpeningFiles::store($request->file('witness_signature'), "account-openings/{$customer->id}/identity") : null),
+                'photograph_path' => $image('photograph'),
+                'witness_signature_path' => $image('witness_signature'),
             ], fn ($value): bool => $value !== null));
+
+            AccountOpeningFiles::clearHeld($accountOpeningRequest);
         }
 
         if ($customer->needsOrganizationProfile()) {
@@ -1463,6 +1471,12 @@ class AccountOpeningController extends Controller implements HasMiddleware
 
         foreach ($request->input('documents', []) as $documentTypeId => $row) {
             $file = $request->file("documents.{$documentTypeId}.file");
+            $folder = "account-openings/{$accountOpeningRequest->id}/documents";
+            // A file chosen now, or one held from a save of this step that failed validation (#330).
+            $path = $file
+                ? AccountOpeningFiles::store($file, $folder)
+                : AccountOpeningFiles::claimHeld($accountOpeningRequest, $row['file_held'] ?? null, $folder);
+            $name = $file?->getClientOriginalName() ?? ($path !== null ? ($row['file_held_name'] ?? null) : null);
 
             $accountOpeningRequest->documents()->updateOrCreate(
                 ['document_type_id' => $documentTypeId],
@@ -1472,11 +1486,13 @@ class AccountOpeningController extends Controller implements HasMiddleware
                     'status' => $row['status'] ?? 'pending',
                     'is_attested' => (bool) ($row['is_attested'] ?? false),
                     'remarks' => $row['remarks'] ?? null,
-                    'file_path' => $file ? AccountOpeningFiles::store($file, "account-openings/{$accountOpeningRequest->id}/documents") : null,
-                    'file_name' => $file?->getClientOriginalName(),
+                    'file_path' => $path,
+                    'file_name' => $name,
                 ], fn ($value): bool => $value !== null)
             );
         }
+
+        AccountOpeningFiles::clearHeld($accountOpeningRequest);
 
         $accountOpeningRequest->update($request->safe()->only([
             'sales_staff_name_1', 'sales_staff_employee_no_1',

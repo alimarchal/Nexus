@@ -23,6 +23,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -303,38 +304,61 @@ class UpdateAccountOpeningStepRequest extends FormRequest
     }
 
     /**
-     * When the Applicants & Signatures step fails validation, the images chosen on it that are fine themselves are
-     * held, so the inputter does not have to choose them again (issue #330). Their paths go back with the typed input.
+     * When a step fails validation, the files chosen on it that are fine themselves are held, so the inputter does not
+     * have to choose them again (issue #330): the images of Customer Information and Applicants & Signatures, and the
+     * checklist files of Customer Due Diligence. Their paths go back with the typed input, as "{field}_held".
      */
     protected function failedValidation(\Illuminate\Contracts\Validation\Validator $validator): void
     {
-        if ((string) $this->route('step') === 'holders') {
-            $this->holdChosenImages($validator);
-        }
+        $this->holdChosenFiles($validator);
 
         parent::failedValidation($validator);
     }
 
-    private function holdChosenImages(\Illuminate\Contracts\Validation\Validator $validator): void
+    /**
+     * The file fields of this step, as dot keys.
+     *
+     * @return array<int, string>
+     */
+    private function fileFieldsOfStep(): array
+    {
+        return match ((string) $this->route('step')) {
+            'cif' => ['photograph', 'witness_signature'],
+            'holders' => collect(array_keys((array) $this->input('holders', [])))
+                ->flatMap(fn (int|string $index): array => array_map(fn (string $field): string => "holders.{$index}.{$field}", self::HOLDER_IMAGES))
+                ->all(),
+            'cdd' => array_map(fn (int|string $documentTypeId): string => "documents.{$documentTypeId}.file", array_keys((array) $this->input('documents', []))),
+            default => [],
+        };
+    }
+
+    private function holdChosenFiles(\Illuminate\Contracts\Validation\Validator $validator): void
     {
         $accountOpeningRequest = $this->route('accountOpeningRequest');
-        if (! $accountOpeningRequest instanceof AccountOpeningRequest || ! is_array($this->input('holders'))) {
+        if (! $accountOpeningRequest instanceof AccountOpeningRequest) {
             return;
         }
 
-        $holders = $this->input('holders');
-        foreach ($holders as $index => $row) {
-            foreach (self::HOLDER_IMAGES as $field) {
-                $file = $this->file("holders.{$index}.{$field}");
-                if ($file instanceof UploadedFile && $file->isValid() && ! $validator->errors()->has("holders.{$index}.{$field}")) {
-                    $holders[$index]["{$field}_held"] = AccountOpeningFiles::hold($accountOpeningRequest, $file);
-                }
+        $changes = [];
+        foreach ($this->fileFieldsOfStep() as $key) {
+            $file = $this->file($key);
+            if (! $file instanceof UploadedFile || ! $file->isValid() || $validator->errors()->has($key)) {
+                continue;
             }
+
+            $top = Str::before($key, '.') === $key ? "{$key}_held" : Str::before($key, '.');
+            $changes[$top] ??= $this->input($top);
+            Arr::set($changes, "{$key}_held", AccountOpeningFiles::hold($accountOpeningRequest, $file));
+            Arr::set($changes, "{$key}_held_name", Str::limit($file->getClientOriginalName(), 250, ''));
+        }
+
+        if ($changes === []) {
+            return;
         }
 
         // The redirect back flashes the incoming request's input, so the held paths are offered again with it.
-        $this->merge(['holders' => $holders]);
-        request()->merge(['holders' => $holders]);
+        $this->merge($changes);
+        request()->merge($changes);
     }
 
     /** Whether an applicant row has this image: chosen now, or held from a save that failed validation. */
@@ -762,6 +786,8 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'photograph' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:2048'],
             'thumb_impression_taken' => ['nullable', 'boolean'],
             'witness_signature' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:2048'],
+            'photograph_held' => ['nullable', 'string', 'max:255'],
+            'witness_signature_held' => ['nullable', 'string', 'max:255'],
 
             'nationalities' => ['nullable', 'array', 'max:3'],
             'nationalities.*' => ['nullable', 'uuid', 'exists:countries,id'],
@@ -1021,6 +1047,8 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'documents.*.is_attested' => ['nullable', 'boolean'],
             'documents.*.remarks' => ['nullable', 'string', 'max:500'],
             'documents.*.file' => ['nullable', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,doc,docx'],
+            'documents.*.file_held' => ['nullable', 'string', 'max:255'],
+            'documents.*.file_held_name' => ['nullable', 'string', 'max:255'],
 
             'sales_staff_name_1' => ['nullable', 'string', 'max:150'],
             'sales_staff_employee_no_1' => ['nullable', 'string', 'max:30'],

@@ -667,6 +667,61 @@ test('an image that fails its own check is not kept', function () {
         ->and(session()->getOldInput('holders.0'))->toHaveKey('thumb_image_held');
 });
 
+test('the photograph and witness signature chosen on a failed customer information save are kept and used by the next save', function () {
+    $request = aoiStart($this);
+
+    aoiPut($this, $request, 'cif', ['photograph' => aoiPng('photo.png'), 'witness_signature' => aoiPng('witness.png')])
+        ->assertSessionHasErrors('full_name');
+
+    $photo = session()->getOldInput('photograph_held');
+    $witness = session()->getOldInput('witness_signature_held');
+    expect(Storage::disk('local')->get($photo))->toEndWith('photo.png')
+        ->and(Storage::disk('local')->get($witness))->toEndWith('witness.png');
+
+    $this->actingAs($this->admin)->get(route('account-openings.steps.edit', [$request, 'cif']))->assertSuccessful()
+        ->assertSee('<input type="hidden" name="photograph_held" value="'.$photo.'" data-held-image>', false)
+        ->assertSee('<input type="hidden" name="witness_signature_held" value="'.$witness.'" data-held-image>', false);
+
+    aoiPut($this, $request, 'cif', ['full_name' => 'Ali Raza', 'date_of_birth' => '1990-05-04', 'photograph_held' => $photo, 'witness_signature_held' => $witness])
+        ->assertSessionHasNoErrors();
+
+    $individual = $request->fresh()->customer->individual;
+    expect(Storage::disk('local')->get($individual->photograph_path))->toEndWith('photo.png')
+        ->and(Storage::disk('local')->get($individual->witness_signature_path))->toEndWith('witness.png')
+        ->and($individual->photograph_path)->toStartWith('account-openings/'.$request->customer_id.'/identity/')
+        ->and(Storage::disk('local')->allFiles(AccountOpeningFiles::heldFolder($request)))->toBe([]);
+});
+
+test('a checklist file chosen on a failed due diligence save is kept with its name and used by the next save', function () {
+    $request = aoiStart($this);
+    aoiAccount($this, $request)->assertSessionHasNoErrors();
+    $typeId = DocumentRequirement::where('customer_category_id', $request->customer->customer_category_id)->firstOrFail()->document_type_id;
+
+    aoiPut($this, $request, 'cdd', ['documents' => [$typeId => ['status' => 'received', 'file' => UploadedFile::fake()->create('id-card.pdf', 20, 'application/pdf')]]])
+        ->assertSessionHasErrors('income_sources');
+
+    $held = session()->getOldInput("documents.{$typeId}");
+    expect($held['file_held_name'])->toBe('id-card.pdf')
+        ->and(Storage::disk('local')->exists($held['file_held']))->toBeTrue();
+
+    $this->actingAs($this->admin)->get(route('account-openings.steps.edit', [$request, 'cdd']))->assertSuccessful()
+        ->assertSee('<input type="hidden" name="documents['.$typeId.'][file_held]" value="'.$held['file_held'].'" data-held-file>', false)
+        ->assertSee('kept from your last try')
+        ->assertSee('<option value="received" selected', false);
+
+    aoiPut($this, $request, 'cdd', [
+        'income_sources' => [IncomeSource::active()->forForm('individual')->firstOrFail()->id],
+        'account_purposes' => [AccountPurpose::active()->forForm('individual')->firstOrFail()->id],
+        'documents' => [$typeId => ['status' => 'received', 'file_held' => $held['file_held'], 'file_held_name' => 'id-card.pdf']],
+    ])->assertSessionHasNoErrors();
+
+    $document = $request->documents()->where('document_type_id', $typeId)->firstOrFail();
+    expect($document->file_name)->toBe('id-card.pdf')
+        ->and($document->file_path)->toStartWith('account-openings/'.$request->id.'/documents/')
+        ->and(Storage::disk('local')->exists($document->file_path))->toBeTrue()
+        ->and(Storage::disk('local')->allFiles(AccountOpeningFiles::heldFolder($request)))->toBe([]);
+});
+
 test('a held image of another request does not count and is not saved', function () {
     $other = aoiStart($this);
     aoiAccount($this, $other)->assertSessionHasNoErrors();
