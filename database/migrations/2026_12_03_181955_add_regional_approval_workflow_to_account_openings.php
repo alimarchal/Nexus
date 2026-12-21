@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Support\Database\EnumColumn;
+use App\Support\Database\UuidKey;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -72,6 +73,23 @@ return new class extends Migration
     {
         EnumColumn::change('account_opening_requests', 'status', self::STATUSES, 'draft');
 
+        // Re-runnable: a run that failed part way (MySQL cannot roll back table changes) has already added these columns.
+        if (! Schema::hasColumn('account_opening_requests', 'verified_by')) {
+            $this->addRequestColumns();
+        }
+
+        if (! Schema::hasColumn('account_opening_histories', 'from_status')) {
+            $this->addHistoryColumns();
+        }
+
+        Schema::dropIfExists('account_opening_cbs_transmissions');
+        $this->createTransmissionsTable();
+
+        $this->seedPermissions();
+    }
+
+    private function addRequestColumns(): void
+    {
         Schema::table('account_opening_requests', function (Blueprint $table): void {
             $table->foreignId('verified_by')->nullable()->after('submitted_at')->constrained('users')->nullOnDelete()->comment('Branch checker who verified the request');
             $table->timestamp('verified_at')->nullable()->after('verified_by');
@@ -91,7 +109,10 @@ return new class extends Migration
             $table->index(['form_edition', 'status'], 'aof_edition_status_index');
             $table->index('cbs_status', 'aof_cbs_status_index');
         });
+    }
 
+    private function addHistoryColumns(): void
+    {
         Schema::table('account_opening_histories', function (Blueprint $table): void {
             $table->string('from_status', 30)->nullable()->after('step');
             $table->string('to_status', 30)->nullable()->after('from_status');
@@ -99,11 +120,14 @@ return new class extends Migration
             $table->string('ip_address', 45)->nullable()->after('note');
             $table->string('user_agent', 255)->nullable()->after('ip_address');
         });
+    }
 
+    private function createTransmissionsTable(): void
+    {
         Schema::create('account_opening_cbs_transmissions', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             // Explicit short names: the generated ones pass MySQL's 64-character identifier limit.
-            $table->foreignUuid('account_opening_request_id')->constrained(indexName: 'aof_cbs_tx_request_fk')->cascadeOnDelete();
+            UuidKey::foreignTo($table, 'account_opening_request_id', 'account_opening_requests', 'aof_cbs_tx_request_fk');
             $table->foreignId('user_id')->nullable()->constrained('users', indexName: 'aof_cbs_tx_user_fk')->nullOnDelete();
             $table->string('status', 20)->comment('sent, failed, acknowledged');
             $table->string('endpoint', 500)->nullable();
@@ -120,8 +144,6 @@ return new class extends Migration
             $table->index(['account_opening_request_id', 'created_at'], 'aof_cbs_request_time');
             $table->index('status', 'aof_cbs_status');
         });
-
-        $this->seedPermissions();
     }
 
     public function down(): void
