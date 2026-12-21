@@ -104,6 +104,7 @@
         a.pk-kpi { color: inherit; cursor: pointer; }
         a.pk-kpi:hover, a.ak-kpi:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -12px rgba(15, 23, 42, .3); }
         .pk-kpis { gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+        .pk-kpis.db-kpis-five { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
         .ak-kpis { gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
         .pk-kpis > *, .ak-kpis > * { min-width: 0; }
         .pk-meter > span, .db-meter > span { transform-origin: left; animation: db-grow .9s cubic-bezier(.2, .8, .2, 1) both; }
@@ -262,7 +263,7 @@
                 @if ($k['cases'] === 0 && ! $filtered)
                     <div class="db-card"><div class="db-empty"><b>No AKSIC cases yet</b><span>Cases booked in your area will show here.</span></div></div>
                 @else
-                    <div class="pk-kpis">
+                    <div class="pk-kpis db-kpis-five">
                         <a href="{{ route('aksic.index') }}" class="pk-kpi" style="--pk-c:#2a78d6;text-decoration:none">
                             <span class="pk-kpi-label">Total cases</span>
                             <span class="pk-kpi-value">{{ $n($k['cases']) }}</span>
