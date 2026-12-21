@@ -124,6 +124,94 @@ class AksicClaimService
     }
 
     /**
+     * Record a claim that the Bank has already received from the department (earlier claims, loaded from the
+     * claim workbooks). The claim is created as Settled. For every case the received markup is spread over the
+     * case's instalments due up to the end of the period that no live claim covers yet, in proportion to each
+     * instalment's scheduled markup, so the claim total is exactly the received amount and the case ledger shows
+     * it as Markup Received.
+     *
+     * @param  array<string, float>  $amounts  received markup keyed by AKSIC case id
+     * @return array{claim: ?AksicClaim, recorded: int, skipped: array<string, string>}
+     */
+    public function recordReceived(array $amounts, string $periodFrom, string $periodTo, string $remarks): array
+    {
+        return DB::transaction(function () use ($amounts, $periodFrom, $periodTo, $remarks): array {
+            $lines = [];
+            $skipped = [];
+
+            Aksic::query()
+                ->whereIn('id', array_keys($amounts))
+                ->with('branch:id,region_id')
+                ->get()
+                ->each(function (Aksic $aksic) use ($amounts, $periodTo, &$lines, &$skipped): void {
+                    $rows = $aksic->amortizations()->unclaimed()->whereDate('due_date', '<=', $periodTo)->orderBy('installment_no')->get();
+                    $scheduled = (float) $rows->sum('total_interest');
+
+                    if ($rows->isEmpty() || $scheduled <= 0) {
+                        $skipped[$aksic->getKey()] = 'no unclaimed instalment due by '.$periodTo;
+
+                        return;
+                    }
+
+                    $remaining = round((float) $amounts[$aksic->getKey()], 2);
+                    $split = $rows->map(function ($row, int $index) use ($rows, $scheduled, $amounts, $aksic, &$remaining): array {
+                        $part = $index === $rows->count() - 1
+                            ? $remaining
+                            : round((float) $amounts[$aksic->getKey()] * (float) $row->total_interest / $scheduled, 2);
+                        $remaining = round($remaining - $part, 2);
+
+                        return ['row' => $row, 'amount' => $part];
+                    });
+
+                    $lines[] = compact('aksic', 'rows', 'split');
+                });
+
+            if ($lines === []) {
+                return ['claim' => null, 'recorded' => 0, 'skipped' => $skipped];
+            }
+
+            $claim = AksicClaim::create([
+                'claim_no' => $this->nextClaimNumber($periodTo),
+                'claim_date' => $periodTo,
+                'period_from' => $periodFrom,
+                'period_to' => $periodTo,
+                'total_loans' => count($lines),
+                'total_principal_outstanding' => round(collect($lines)->sum(fn (array $l): float => (float) $l['rows']->first()->principal_amount_os), 2),
+                'total_markup' => round(collect($lines)->sum(fn (array $l): float => (float) $l['split']->sum('amount')), 2),
+                'status' => 'Settled',
+                'status_date' => $periodTo,
+                'remarks' => $remarks,
+            ]);
+
+            foreach ($lines as $line) {
+                /** @var Aksic $aksic */
+                $aksic = $line['aksic'];
+
+                $item = $claim->items()->create([
+                    'aksic_id' => $aksic->getKey(),
+                    'district_id' => $aksic->district_id,
+                    'region_id' => $aksic->branch?->region_id,
+                    'branch_id' => $aksic->branch_id,
+                    'gender' => $aksic->gender,
+                    'installments_count' => $line['rows']->count(),
+                    'principal_outstanding' => round((float) $line['rows']->first()->principal_amount_os, 2),
+                    'markup_amount' => round((float) $line['split']->sum('amount'), 2),
+                ]);
+
+                $item->installments()->createMany($line['split']->map(fn (array $part): array => [
+                    'aksic_id' => $aksic->getKey(),
+                    'aksic_amortization_id' => $part['row']->getKey(),
+                    'installment_no' => $part['row']->installment_no,
+                    'due_date' => $part['row']->due_date,
+                    'markup_amount' => $part['amount'],
+                ])->all());
+            }
+
+            return ['claim' => $claim, 'recorded' => count($lines), 'skipped' => $skipped];
+        });
+    }
+
+    /**
      * CLM-YYYYMM-0001, sequential per claim month.
      */
     private function nextClaimNumber(string $claimDate): string

@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
  *   - DISBURSED means the case has a disbursement date, anything else is
  *     "sanctioned - not disbursed" (no date = not disbursed, never guessed);
  *   - amounts are the sanctioned principal (aksics.principal_amount);
- *   - a case belongs to the region of its branch and to its own district.
+ *   - a case belongs to its borrower's district and to that district's region.
  *
  * Everything is aggregated in SQL and limited to the user's branches
  * (OfficeAccess), so a branch or region user never sees another office's numbers.
@@ -185,7 +185,7 @@ class AksicProgrammeService
      */
     private function regionRows(User $user): array
     {
-        $stats = $this->grouped($this->base($user, [])->join('branches as b', 'b.id', '=', 'aksics.branch_id'), 'b.region_id');
+        $stats = $this->grouped($this->base($user, [])->leftJoin('districts as d', 'd.id', '=', 'aksics.district_id'), 'd.region_id');
 
         return Region::query()->orderBy('id')->get(['id', 'name'])
             ->map(fn (Region $r) => ($stats->get($r->id) ?? ['cases' => 0, 'disbursed' => 0, 'pending' => 0, 'amount' => 0.0, 'disbursed_amount' => 0.0, 'pending_amount' => 0.0]) + ['name' => (string) $r->name])
@@ -306,8 +306,8 @@ class AksicProgrammeService
             ->whereDate('am.due_date', '>=', $quarter['from'])->whereDate('am.due_date', '<=', $quarter['to']);
 
         if ($by === 'region') {
-            $rows = $query->join('branches as b', 'b.id', '=', 'aksics.branch_id')
-                ->selectRaw('b.region_id as group_key, sum(am.total_interest) as amount')->groupBy('group_key')->get();
+            $rows = $query->leftJoin('districts as d', 'd.id', '=', 'aksics.district_id')
+                ->selectRaw('d.region_id as group_key, sum(am.total_interest) as amount')->groupBy('group_key')->get();
             $names = Region::query()->pluck('name', 'id');
         } else {
             $rows = $query->selectRaw('aksics.branch_id as group_key, sum(am.total_interest) as amount')->groupBy('group_key')->get();

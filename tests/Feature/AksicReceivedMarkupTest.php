@@ -1,0 +1,88 @@
+<?php
+
+use App\Models\Aksic;
+use App\Models\Branch;
+use App\Models\District;
+use App\Models\Region;
+use App\Models\User;
+use App\Services\AksicClaimService;
+use App\Services\AksicLedgerService;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+
+/*
+ * Markup received from the department: an earlier claim is recorded as settled and posted against the case's
+ * instalments; the case page shows Markup Received / Remaining and the schedule has a Markup Received column.
+ */
+function receivedMarkupCase(): Aksic
+{
+    $region = Region::create(['name' => 'Region A']);
+    $district = District::factory()->create(['region_id' => $region->id]);
+    $branch = Branch::factory()->create(['region_id' => $region->id, 'district_id' => $district->id]);
+
+    $aksic = Aksic::factory()->create([
+        'status' => 'Approved', 'principal_amount' => 3000, 'total_interest' => 55,
+        'disbursement_date' => '2026-05-10', 'branch_id' => $branch->id, 'district_id' => $district->id,
+        'tehsil_name' => null,
+    ]);
+
+    foreach ([[1, '2026-05-10', '2026-05-31', 0, 10], [2, '2026-06-01', '2026-06-30', 1500, 30], [3, '2026-07-01', '2026-07-31', 1500, 15]] as [$no, $start, $due, $principal, $markup]) {
+        $aksic->amortizations()->create([
+            'installment_no' => $no, 'period_start_date' => $start, 'due_date' => $due, 'days' => 30,
+            'principal_amount_os' => 3000, 'installment_per_month' => $principal, 'product' => 0,
+            'interest_rate_per_month' => 0, 'total_interest' => $markup, 'total_rate' => 14.04,
+            'total_installment' => $principal + $markup, 'principal_balance_after_installment' => 3000 - $principal,
+        ]);
+    }
+
+    return $aksic;
+}
+
+test('a received claim is settled, split over the instalments due and shown as markup received', function (): void {
+    $aksic = receivedMarkupCase();
+
+    $result = app(AksicClaimService::class)->recordReceived([$aksic->getKey() => 36.0], '2026-04-01', '2026-06-30', 'Test');
+
+    expect($result['recorded'])->toBe(1)
+        ->and($result['claim']->status)->toBe('Settled')
+        ->and((float) $result['claim']->total_markup)->toBe(36.0);
+
+    $ledger = app(AksicLedgerService::class)->forCase($aksic)['rows']->where('type', 'installment')->keyBy('installment_no');
+
+    // 36 over instalments 1 and 2 (markup 10 and 30): 9.00 and 27.00; instalment 3 (due July) is untouched.
+    expect($ledger[1]->markup_received)->toBe(9.0)
+        ->and($ledger[2]->markup_received)->toBe(27.0)
+        ->and($ledger[3]->markup_received)->toBe(0.0);
+
+    $again = app(AksicClaimService::class)->recordReceived([$aksic->getKey() => 10.0], '2026-04-01', '2026-06-30', 'Test');
+    expect($again['recorded'])->toBe(0)->and($again['skipped'])->toHaveCount(1);
+});
+
+test('the case page shows markup received and remaining, hides blank fields and the guideline markup', function (): void {
+    foreach (['view aksics', 'view all aksic cases'] as $permission) {
+        Permission::firstOrCreate(['name' => $permission]);
+    }
+    $user = User::factory()->create();
+    $user->assignRole(Role::firstOrCreate(['name' => 'head-office'])->givePermissionTo(['view aksics', 'view all aksic cases']));
+
+    $aksic = receivedMarkupCase();
+    app(AksicClaimService::class)->recordReceived([$aksic->getKey() => 36.0], '2026-04-01', '2026-06-30', 'Test');
+
+    $this->actingAs($user)->get(route('aksic.show', $aksic))
+        ->assertOk()
+        ->assertSee('Markup Received')
+        ->assertSee('Remaining:')
+        ->assertDontSee('Scheme guideline markup')
+        ->assertDontSee('Tehsil');
+});
+
+test('tier follows the financing amount', function (): void {
+    expect(Aksic::tierForAmount(500000))->toBe(1)
+        ->and(Aksic::tierForAmount(500001))->toBe(2)
+        ->and(Aksic::tierForAmount(1000000))->toBe(2)
+        ->and(Aksic::tierForAmount(1000001))->toBe(3)
+        ->and(Aksic::tierForAmount(2000000))->toBe(3)
+        ->and(Aksic::tierForAmount(null))->toBeNull();
+
+    expect(Aksic::factory()->create(['principal_amount' => 750000])->tier)->toBe(2);
+});

@@ -538,7 +538,7 @@
                                                 @if ($aksic->rejection_reason) <div class="ak-muted ak-hide-compact" title="{{ $aksic->rejection_reason }}">{{ \Illuminate\Support\Str::limit($aksic->rejection_reason, 40) }}</div> @endif
                                             @else
                                                 <span class="ak-status ak-status-amber"><i aria-hidden="true"></i>Pending</span>
-                                                <div class="ak-muted ak-hide-compact">awaiting approval</div>
+                                                <div class="ak-muted ak-hide-compact">{{ blank($aksic->disbursement_date) ? 'yet to be disbursed' : 'awaiting approval' }}</div>
                                             @endif
                                         </td>
                                         <td data-label="Application / A/c">

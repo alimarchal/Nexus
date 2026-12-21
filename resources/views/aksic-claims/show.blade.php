@@ -68,25 +68,25 @@
             @can('settle aksic claims')
                 @if ($claim->status === 'Lodged')
                     <form method="POST" action="{{ route('aksic-claims.status', $claim) }}" x-data="{ status: 'Settled' }"
-                        @submit="if (!confirm('Mark claim {{ $claim->claim_no }} as ' + status + '?')) $event.preventDefault()"
+                        @submit="if (!confirm(status === 'Settled' ? 'Mark the markup of claim {{ $claim->claim_no }} as received? It is posted against each case and instalment of this claim.' : 'Mark claim {{ $claim->claim_no }} as Rejected?')) $event.preventDefault()"
                         class="grid grid-cols-1 items-end gap-4 bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg md:grid-cols-4 print:hidden">
                         @csrf
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Outcome</label>
                             <select name="status" x-model="status" class="{{ $control }}">
-                                <option value="Settled">Settled</option>
+                                <option value="Settled">Markup received (settled)</option>
                                 <option value="Rejected">Rejected</option>
                             </select>
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Date (D.M.Y)</label>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300" x-text="status === 'Settled' ? 'Date received (D.M.Y)' : 'Date (D.M.Y)'">Date (D.M.Y)</label>
                             <input type="text" name="status_date" required value="{{ now()->format(\App\Support\AksicDate::DISPLAY) }}" class="{{ $control }}">
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Remarks</label>
                             <input type="text" name="remarks" value="{{ $claim->remarks }}" class="{{ $control }}">
                         </div>
-                        <div><x-button class="bg-blue-950 hover:bg-green-800">Update claim</x-button></div>
+                        <div><x-button class="bg-blue-950 hover:bg-green-800"><span x-text="status === 'Settled' ? 'Mark markup received' : 'Reject claim'">Mark markup received</span></x-button></div>
                     </form>
                 @endif
             @endcan
