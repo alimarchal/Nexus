@@ -77,6 +77,6 @@ test('the workspace and reports pages still open for the super admin without the
     $admin = User::where('email', 'superadmin@example.com')->firstOrFail();
 
     foreach (['workspace.index', 'reports.index', 'dashboard'] as $route) {
-        $this->actingAs($admin)->get(route($route))->assertSuccessful();
+        $this->actingAs($admin)->followingRedirects()->get(route($route))->assertSuccessful();
     }
 });

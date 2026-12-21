@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AccountOpeningRequest;
 use App\Models\Aksic;
 use App\Models\AksicBudget;
+use App\Models\AppSetting;
 use App\Models\Branch;
 use App\Models\Division;
 use App\Models\FileManagementSystem;
@@ -42,6 +43,11 @@ class DashboardService
         'files' => ['view file management systems', 'view file management dashboard'],
         'account_openings' => ['view account openings', 'view account opening dashboard'],
     ];
+
+    public const ORDER_SETTING_KEY = 'dashboard.section_order';
+
+    /** Tab order when nobody changed it on Settings > Dashboard order. */
+    public const DEFAULT_ORDER = ['aksic', 'account_openings', 'files'];
 
     /** @var array<string, array{0: string, 1: string}> section => [URL slug, page title] of its own dashboard page */
     public const SECTION_PAGES = [
@@ -362,10 +368,35 @@ class DashboardService
      */
     public function sectionsFor(User $user): array
     {
-        return array_values(array_filter(
+        $allowed = array_filter(
             array_keys(self::SECTION_PERMISSIONS),
             fn (string $section) => $this->shows($user, $section)
-        ));
+        );
+
+        return array_values(array_filter(self::sectionOrder(), fn (string $section) => in_array($section, $allowed, true)));
+    }
+
+    /**
+     * The saved tab order (every section exactly once; unknown or missing keys are fixed up).
+     *
+     * @return array<int, string>
+     */
+    public static function sectionOrder(): array
+    {
+        $saved = array_filter(explode(',', (string) AppSetting::value(self::ORDER_SETTING_KEY, '')));
+        $valid = array_values(array_unique(array_filter($saved, fn (string $key) => isset(self::SECTION_PERMISSIONS[$key]))));
+
+        return array_values(array_merge($valid, array_diff(self::DEFAULT_ORDER, $valid)));
+    }
+
+    /**
+     * @param  array<int, string>  $order
+     */
+    public static function saveSectionOrder(array $order, ?User $user = null): void
+    {
+        $valid = array_values(array_unique(array_filter($order, fn (string $key) => isset(self::SECTION_PERMISSIONS[$key]))));
+
+        AppSetting::put(self::ORDER_SETTING_KEY, implode(',', array_merge($valid, array_diff(self::DEFAULT_ORDER, $valid))), user: $user);
     }
 
     /**

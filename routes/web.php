@@ -27,6 +27,7 @@ use App\Http\Controllers\ComplaintController;
 use App\Http\Controllers\ComplaintStatusTypeController;
 use App\Http\Controllers\CoreBankingSettingsController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DashboardOrderSettingsController;
 use App\Http\Controllers\DatabaseExportController;
 use App\Http\Controllers\DesignationController;
 use App\Http\Controllers\DistrictController;
@@ -91,6 +92,8 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     // Which account opening forms (new / old) may be started.
     Route::get('/settings/account-opening-forms', [AccountOpeningFormSettingsController::class, 'show'])->name('settings.account-opening-forms.show');
     Route::put('/settings/account-opening-forms', [AccountOpeningFormSettingsController::class, 'update'])->name('settings.account-opening-forms.update');
+    Route::get('/settings/dashboard-order', [DashboardOrderSettingsController::class, 'show'])->name('settings.dashboard-order.show');
+    Route::put('/settings/dashboard-order', [DashboardOrderSettingsController::class, 'update'])->name('settings.dashboard-order.update');
     // Workflows (draft, edit, check, publish), risk categories and designations.
     Route::prefix('settings/workflows')->name('settings.workflows.')->group(function () {
         Route::get('/', [WorkflowSettingsController::class, 'index'])->name('index');

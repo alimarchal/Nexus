@@ -100,6 +100,7 @@ final class SettingsMenu
                 'items' => [
                     'categories' => ['label' => 'Categories', 'description' => 'Categories used across the modules.', 'route' => 'categories.index', 'permission' => 'view categories', 'icon' => 'tag', 'count' => fn (): int => Category::count()],
                     'file-categories' => ['label' => 'File categories', 'description' => 'Categories for files in the File Management System.', 'route' => 'file-categories.index', 'permission' => 'view file categories', 'icon' => 'box', 'count' => fn (): int => FileCategory::count()],
+                    'dashboard-order' => ['label' => 'Dashboard order', 'description' => 'Which dashboard tab opens first, second and third.', 'route' => 'settings.dashboard-order.show', 'permission' => 'manage dashboard order', 'icon' => 'cube', 'count' => null],
                     'database' => ['label' => 'Database', 'description' => 'Export a backup and migrate.', 'route' => 'settings.database.index', 'permission' => 'export database backups', 'icon' => 'cube', 'count' => null],
                 ],
             ],

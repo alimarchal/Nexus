@@ -78,14 +78,14 @@ test('branch user dashboard shows only own branch aksic and file figures', funct
         ->and($files['totals']['incoming'])->toBe(1)
         ->and($files['totals']['outgoing'])->toBe(0);
 
-    $this->actingAs($user)->get(route('dashboard'))->assertOk();
+    $this->actingAs($user)->followingRedirects()->get(route('dashboard'))->assertOk();
     // Second request is served from the cache.
-    $this->actingAs($user)->get(route('dashboard'))
+    $this->actingAs($user)->followingRedirects()->get(route('dashboard'))
         ->assertOk()
-        ->assertSee('PM Youth Loan Scheme')
+        ->assertSee('Monthly disbursements')
         ->assertSee('File management')
-        ->assertSee('db-aksic-monthly', false)
-        ->assertSee('db-files-category', false);
+        ->assertSee('db-aksic-monthly', false);
+    $this->actingAs($user)->get(route('dashboard.section', 'file-management'))->assertOk()->assertSee('db-files-category', false);
 
     if ($dump = getenv('DUMP_DASHBOARD_HTML')) {
         file_put_contents($dump, $this->actingAs($user)->get(route('dashboard'))->getContent());
@@ -104,7 +104,7 @@ test('view all aksic cases permission shows every branch on the dashboard', func
     // head office has no file permission here, so the files section is left out.
     expect(app(DashboardService::class)->files($user))->toBeNull();
 
-    $this->actingAs($user)->get(route('dashboard'))->assertOk()->assertDontSee('id="db-files"', false);
+    $this->actingAs($user)->followingRedirects()->get(route('dashboard'))->assertOk()->assertDontSee('id="db-files"', false);
 });
 
 test('user without aksic permission gets no aksic section', function (): void {
@@ -113,7 +113,7 @@ test('user without aksic permission gets no aksic section', function (): void {
     $user->assignRole('branch');
 
     expect(app(DashboardService::class)->aksic($user))->toBeNull();
-    $this->actingAs($user)->get(route('dashboard'))->assertOk()->assertDontSee('id="db-aksic"', false)->assertSee('File management');
+    $this->actingAs($user)->followingRedirects()->get(route('dashboard'))->assertOk()->assertDontSee('id="db-aksic"', false)->assertSee('File management');
 });
 
 test('account opening section shows only the branch own requests', function (): void {
@@ -129,7 +129,7 @@ test('account opening section shows only the branch own requests', function (): 
         ->and($aof['awaiting'])->toHaveCount(1)
         ->and($aof['awaiting'][0]['number'])->toBe('AOF-TEST-1');
 
-    $this->actingAs($user)->get(route('dashboard'))->assertOk()
+    $this->actingAs($user)->get(route('dashboard.section', 'account-opening'))->assertOk()
         ->assertSee('id="db-aof"', false)->assertSee('db-aof-status', false)->assertSee('AOF-TEST-1')->assertDontSee('AOF-TEST-4');
 });
 
@@ -153,7 +153,7 @@ test('a section is hidden when its dashboard permission is removed', function ()
         ->and(app(DashboardService::class)->aksic($user))->toBeNull();
 
     // The module itself stays open: only the dashboard section is hidden.
-    $this->actingAs($user)->get(route('dashboard'))->assertOk()
+    $this->actingAs($user)->followingRedirects()->get(route('dashboard'))->assertOk()
         ->assertDontSee('id="db-aof"', false)->assertDontSee('id="db-aksic"', false)->assertSee('id="db-files"', false);
     $this->actingAs($user)->get(route('account-openings.index'))->assertOk();
 });
@@ -163,7 +163,7 @@ test('a user with no module on the dashboard is sent to a module and sees no das
     $user = User::factory()->create(['branch_id' => $this->own->id]);
     $user->assignRole('branch');
     // Only files left: the dashboard still shows (files section).
-    $this->actingAs($user)->get(route('dashboard'))->assertOk()->assertSee('id="db-files"', false);
+    $this->actingAs($user)->followingRedirects()->get(route('dashboard'))->assertOk()->assertSee('id="db-files"', false);
 
     Role::findByName('branch', 'web')->revokePermissionTo('view file management dashboard');
     $user = $user->fresh();
@@ -193,9 +193,49 @@ test('super admin always sees the dashboard', function (): void {
     $user = User::factory()->create();
     $user->assignRole('super-admin');
 
-    $this->actingAs($user)->get(route('dashboard'))->assertOk()
-        ->assertSee('id="db-aksic"', false)->assertSee('id="db-aof"', false)->assertSee('id="db-files"', false)
-        ->assertSee('href="'.route('dashboard').'"', false);
+    $this->actingAs($user)->followingRedirects()->get(route('dashboard'))->assertOk()
+        ->assertSee('id="db-aksic"', false)
+        ->assertSee('href="'.route('dashboard.section', 'account-opening').'"', false)
+        ->assertSee('href="'.route('dashboard.section', 'file-management').'"', false)
+        ->assertDontSee('Overview');
+    $this->actingAs($user)->get(route('dashboard.section', 'account-opening'))->assertOk()->assertSee('id="db-aof"', false);
+    $this->actingAs($user)->get(route('dashboard.section', 'file-management'))->assertOk()->assertSee('id="db-files"', false);
+});
+
+test('the dashboard opens the first tab in the saved order and each user sees only the tabs they may open', function (): void {
+    $user = User::factory()->create(['branch_id' => $this->own->id]);
+    $user->assignRole('branch');
+
+    // Default order: AKSIC, account opening, file management.
+    $this->actingAs($user)->get(route('dashboard'))->assertRedirect(route('dashboard.section', 'aksic'));
+    expect(array_keys(app(DashboardService::class)->tabsFor($user)))->toBe(['aksic', 'account_openings', 'files']);
+
+    DashboardService::saveSectionOrder(['files', 'aksic', 'account_openings']);
+    $this->actingAs($user)->get(route('dashboard'))->assertRedirect(route('dashboard.section', 'file-management'));
+    expect(array_keys(app(DashboardService::class)->tabsFor($user)))->toBe(['files', 'aksic', 'account_openings']);
+
+    // Without the AKSIC dashboard permission only the other two are shown, still in the saved order.
+    Role::findByName('branch', 'web')->revokePermissionTo('view aksic dashboard');
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    expect(array_keys(app(DashboardService::class)->tabsFor($user->fresh())))->toBe(['files', 'account_openings']);
+});
+
+test('only users with the permission can change the dashboard order', function (): void {
+    Permission::firstOrCreate(['name' => 'manage dashboard order']);
+    $plain = User::factory()->create();
+    $manager = User::factory()->create();
+    $manager->givePermissionTo('manage dashboard order');
+
+    $this->actingAs($plain)->get(route('settings.dashboard-order.show'))->assertForbidden();
+    $this->actingAs($plain)->put(route('settings.dashboard-order.update'), ['order' => ['files', 'aksic', 'account_openings']])->assertForbidden();
+
+    $this->actingAs($manager)->get(route('settings.dashboard-order.show'))->assertOk()->assertSee('Dashboard order');
+    $this->actingAs($manager)->put(route('settings.dashboard-order.update'), ['order' => ['account_openings', 'files', 'aksic']])
+        ->assertRedirect(route('settings.dashboard-order.show'));
+    expect(DashboardService::sectionOrder())->toBe(['account_openings', 'files', 'aksic']);
+
+    $this->actingAs($manager)->put(route('settings.dashboard-order.update'), ['order' => ['aksic', 'aksic', 'files']])->assertSessionHasErrors('order.1');
+    expect(DashboardService::sectionOrder())->toBe(['account_openings', 'files', 'aksic']);
 });
 
 test('before the dashboard permissions are migrated a branch user with a module still gets the dashboard', function (): void {
@@ -204,8 +244,8 @@ test('before the dashboard permissions are migrated a branch user with a module 
     $user = User::factory()->create(['branch_id' => $this->own->id]);
     $user->assignRole('branch');
 
-    expect(app(DashboardService::class)->sectionsFor($user))->toBe(['aksic', 'files', 'account_openings']);
-    $this->actingAs($user)->get(route('dashboard'))->assertOk()->assertSee('id="db-aksic"', false);
+    expect(app(DashboardService::class)->sectionsFor($user))->toBe(['aksic', 'account_openings', 'files']);
+    $this->actingAs($user)->followingRedirects()->get(route('dashboard'))->assertOk()->assertSee('id="db-aksic"', false);
 });
 
 test('super admin is warned about migrations that have not been run', function (): void {
@@ -214,11 +254,11 @@ test('super admin is warned about migrations that have not been run', function (
     $admin->assignRole('super-admin');
 
     // All migrations ran in the test database: no warning.
-    $this->actingAs($admin)->get(route('dashboard'))->assertOk()->assertDontSee('not applied yet');
+    $this->actingAs($admin)->followingRedirects()->get(route('dashboard'))->assertOk()->assertDontSee('not applied yet');
 
     DB::table('migrations')->where('migration', '2026_09_23_000004_seed_access_permissions')->delete();
 
-    $this->actingAs($admin)->get(route('dashboard'))->assertOk()
+    $this->actingAs($admin)->followingRedirects()->get(route('dashboard'))->assertOk()
         ->assertSee('1 database update not applied yet')->assertSee('2026_09_23_000004_seed_access_permissions');
 });
 
@@ -227,18 +267,15 @@ test('each module has its own dashboard page showing only that module', function
     $user->assignRole('branch');
 
     $this->actingAs($user)->get(route('dashboard.section', 'aksic'))->assertOk()
-        ->assertSee('AKSIC dashboard')
         ->assertSee('id="db-aksic"', false)
         ->assertDontSee('id="db-files"', false)
         ->assertDontSee('id="db-aof"', false);
 
     $this->actingAs($user)->get(route('dashboard.section', 'file-management'))->assertOk()
-        ->assertSee('File management dashboard')
         ->assertSee('id="db-files"', false)
         ->assertDontSee('id="db-aksic"', false);
 
     $this->actingAs($user)->get(route('dashboard.section', 'account-opening'))->assertOk()
-        ->assertSee('Account opening dashboard')
         ->assertSee('id="db-aof"', false)
         ->assertDontSee('id="db-aksic"', false);
 });
@@ -251,7 +288,7 @@ test('a dashboard page and its tab need that dashboard permission', function ():
 
     $this->actingAs($user->fresh())->get(route('dashboard.section', 'aksic'))->assertForbidden();
 
-    $this->actingAs($user->fresh())->get(route('dashboard'))->assertOk()
+    $this->actingAs($user->fresh())->followingRedirects()->get(route('dashboard'))->assertOk()
         ->assertDontSee('href="'.route('dashboard.section', 'aksic').'"', false)
         ->assertSee('href="'.route('dashboard.section', 'file-management').'"', false);
 });
@@ -306,7 +343,7 @@ test('account opening section measures turnaround, first-time right and core ban
         ->and($aof['daily']['total'])->toHaveCount(30)
         ->and(array_sum($aof['daily']['total']))->toBe(4);
 
-    $this->actingAs($user)->get(route('dashboard'))->assertOk()
+    $this->actingAs($user)->get(route('dashboard.section', 'account-opening'))->assertOk()
         ->assertSee('db-aof-funnel', false)->assertSee('db-aof-turnaround', false)->assertSee('db-aof-cbs', false)
         ->assertSee('db-aof-risk', false)->assertSee('1 failed');
 });
@@ -355,6 +392,6 @@ test('account opening section sums only the accounts opened from visible approve
         ->and($aof['account_classes'])->toBe(['Current' => 1, 'Saving' => 1])
         ->and($aof['services'])->toBe(['SMS alerts' => 1, 'Digital banking' => 1, 'Debit card' => 1, 'Cheque book' => 0]);
 
-    $this->actingAs($user)->get(route('dashboard'))->assertOk()
+    $this->actingAs($user)->get(route('dashboard.section', 'account-opening'))->assertOk()
         ->assertSee('db-aof-classes', false)->assertSee('db-aof-services', false)->assertSee('across 2 accounts opened');
 });

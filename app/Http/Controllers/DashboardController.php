@@ -11,10 +11,10 @@ use Illuminate\View\View;
 class DashboardController extends Controller
 {
     /**
-     * Home dashboard: AKSIC, file management and account opening figures for
-     * the user's own office (branch, region, ...) or the whole bank. Each
-     * section is shown only with its module and dashboard permissions; with
-     * no section at all the user is sent to their first module instead.
+     * Home dashboard: sends the user to their first dashboard page (AKSIC, account
+     * opening or file management, in the order set on Settings > Dashboard order).
+     * A section needs its module and dashboard permissions; with no section at all
+     * the user is sent to their first module instead.
      */
     public function dashboard(Request $request, DashboardService $dashboard): View|RedirectResponse
     {
@@ -26,7 +26,10 @@ class DashboardController extends Controller
             return redirect()->to($dashboard->landingUrl($user));
         }
 
-        return $this->render($user, $dashboard, null);
+        // No Overview page: the user lands on the first dashboard they may open, in the order set on Settings.
+        $first = collect($dashboard->tabsFor($user))->first();
+
+        return $first ? redirect()->to($first['url']) : redirect()->to($dashboard->landingUrl($user));
     }
 
     /**
