@@ -24,6 +24,7 @@ use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -441,6 +442,23 @@ class AksicController extends Controller implements HasMiddleware
         ]);
 
         $file = $validated['file'];
+
+        // Double click / double submit: an identical file from the same user is already queued or running.
+        $duplicate = AksicImport::query()
+            ->where('user_id', $request->user()->id)
+            ->where('original_name', $file->getClientOriginalName())
+            ->whereIn('status', [AksicImport::QUEUED, AksicImport::PROCESSING])
+            ->where('created_at', '>=', now()->subMinutes(10))
+            ->latest('id')
+            ->get()
+            ->first(fn (AksicImport $existing): bool => Storage::disk('local')->exists($existing->file_path)
+                && Storage::disk('local')->size($existing->file_path) === $file->getSize());
+
+        if ($duplicate) {
+            return redirect()->route('aksic-imports.show', $duplicate)
+                ->with('success', 'This file is already being imported. Showing the existing run; nothing was uploaded twice.');
+        }
+
         $import = AksicImport::query()->create([
             'user_id' => $request->user()->id,
             'original_name' => $file->getClientOriginalName(),

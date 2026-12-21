@@ -6,6 +6,7 @@ use App\Models\AksicImport;
 use App\Services\AksicExcelService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -34,6 +35,22 @@ class ProcessAksicImport implements ShouldQueue
     public function __construct(public int $importId) {}
 
     public function handle(AksicExcelService $service): void
+    {
+        // Never two workers on the same run (double dispatch, retry while still running).
+        $lock = Cache::lock('aksic-import-run-'.$this->importId, $this->timeout + 60);
+
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            $this->process($service);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function process(AksicExcelService $service): void
     {
         $import = AksicImport::query()->find($this->importId);
 

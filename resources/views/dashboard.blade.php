@@ -25,17 +25,6 @@
                 <h1 class="ak-title">{{ $pageTitle }}</h1>
                 <p class="ak-sub">{{ $greeting }}, {{ $user->name }} &middot; {{ now()->format('l, d F Y') }}</p>
             </div>
-            <div class="ak-head-actions db-scopes" aria-label="What you are viewing">
-                @if ($aksic)
-                    <span class="ak-scope" title="AKSIC cases you can see">AKSIC: {{ $aksic['office']['label'] }}</span>
-                @endif
-                @if ($files)
-                    <span class="ak-scope" title="Files you can see">Files: {{ $files['unit_label'] }}</span>
-                @endif
-                @if ($accountOpenings)
-                    <span class="ak-scope" title="Account opening requests you can see">Accounts: {{ $accountOpenings['label'] }}</span>
-                @endif
-            </div>
         </div>
     </x-slot>
 
@@ -43,7 +32,6 @@
 
     <style>
         .db-page { --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #6a4ce2; --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --idle: #94a3b8; }
-        .db-scopes { flex-wrap: wrap; gap: 6px; }
         .db-section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
         .db-section-head h2 { font-size: 18px; font-weight: 700; color: var(--ak-text); }
         .db-section-head p { font-size: 13px; color: var(--ak-muted); margin-top: 2px; }
@@ -87,9 +75,60 @@
         .db-kpi-unit { font-size: 14px; font-weight: 600; color: var(--ak-muted); margin-left: 2px; }
         .db-note { font-size: 11px; color: var(--ak-muted); margin-top: 6px; }
         .db-card-empty { display: flex; align-items: center; justify-content: center; min-height: 240px; text-align: center; color: var(--ak-muted); font-size: 13px; }
+
+        [x-cloak] { display: none !important; }
+        .db-page > * + * { margin-top: 28px; }
+        .db-page section { animation: db-rise .45s ease both; }
+        @keyframes db-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        @keyframes db-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+        .db-card, .pk-card, .pk-kpi, .ak-kpi { border-radius: 14px; transition: box-shadow .2s ease, transform .2s ease, border-color .2s ease; }
+        .db-card, .pk-card { padding: 14px 16px; }
+        .db-card:hover, .pk-card:hover { box-shadow: 0 8px 24px -12px rgba(15, 23, 42, .25); }
+        .pk-kpi { background: linear-gradient(135deg, #fff 55%, color-mix(in srgb, var(--pk-c, #2a78d6) 9%, #fff)); padding: 12px 14px 12px 16px; }
+        .ak-kpi { background: linear-gradient(135deg, #fff 60%, #f1f5fb); padding: 14px 16px; }
+        a.pk-kpi { color: inherit; cursor: pointer; }
+        a.pk-kpi:hover, a.ak-kpi:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -12px rgba(15, 23, 42, .3); }
+        .pk-kpis { gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+        .ak-kpis { gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+        .pk-kpis > *, .ak-kpis > * { min-width: 0; }
+        .pk-meter > span, .db-meter > span { transform-origin: left; animation: db-grow .9s cubic-bezier(.2, .8, .2, 1) both; }
+        .db-grid, .pk-grid, .db-grid-3 { gap: 12px; align-items: stretch; }
+        .db-grid-3 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+        .db-grid > .db-card, .pk-grid > .pk-card, .db-grid-3 > .db-card { display: flex; flex-direction: column; }
+        .db-chart, .pk-chart { min-height: 250px; flex: 1; }
+        .db-chart-sm { min-height: 220px; flex: 1; }
+        .db-card-empty { min-height: 160px; }
+        .db-stack { display: flex; flex-direction: column; gap: 12px; }
+        .db-stack > * + * { margin-top: 0; }
+        .db-stack > .db-card { flex: 1; }
+        .mt-4 { margin-top: 12px !important; }
+        .db-section-head { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--ak-line); }
+        .db-section-head h2 { background: linear-gradient(90deg, var(--ak-navy), #2a78d6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .db-list a { border-radius: 8px; padding: 8px 8px; transition: background .15s ease; }
+        .db-budget { display: flex; flex-direction: column; }
+        .db-budget-pct { margin-top: 18px; font-size: 40px; line-height: 1; font-weight: 700; color: var(--ak-text); }
+        .db-budget-pct small { font-size: 14px; font-weight: 600; color: var(--ak-muted); margin-left: 4px; }
+        .db-budget .db-meter { height: 14px; margin-top: 14px; }
+        .db-budget .db-figs { grid-template-columns: 1fr; flex: 1; margin-top: 16px; grid-auto-rows: 1fr; }
+        .db-budget .db-figs div { display: flex; align-items: center; justify-content: space-between; padding: 6px 14px; }
+        .db-budget .db-figs b { font-size: 16px; }
+        .db-budget .db-figs span { font-size: 13px; }
+        .db-meter { height: 12px; }
+        .db-meter > span { background: linear-gradient(90deg, #2a78d6, #1baf7a); }
+        .db-filter { position: relative; margin-bottom: 12px; }
+        .db-filter-bar { display: flex; align-items: center; gap: 12px; }
+        .db-filter-btn { display: inline-flex; align-items: center; gap: 6px; }
+        .db-filter-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--ak-navy); color: #fff; font-size: 11px; font-weight: 700; }
+        .db-filter-clear { font-size: 12px; font-weight: 600; color: var(--ak-navy); }
+        .db-filter-clear:hover { text-decoration: underline; }
+        .db-filter-panel { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; display: flex; flex-wrap: wrap; gap: 12px; padding: 14px; width: max-content; max-width: min(92vw, 520px); background: #fff; border: 1px solid var(--ak-border); border-radius: 14px; box-shadow: 0 16px 40px -12px rgba(15, 23, 42, .3); }
+        .db-filter-panel label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--ak-muted); }
+        .db-filter-panel select { height: 36px; min-width: 190px; max-width: 100%; padding: 0 28px 0 10px; border: 1px solid var(--ak-border); border-radius: 8px; background: #fff; color: var(--ak-text); font-size: 13px; }
+        @media (max-width: 640px) { .db-filter-panel { width: 100%; } .db-filter-panel > div, .db-filter-panel select { width: 100%; } }
+        @media (prefers-reduced-motion: reduce) { .db-page section, .pk-meter > span, .db-meter > span { animation: none; } }
     </style>
 
-    <div class="db-page mx-auto max-w-7xl space-y-10 px-4 py-6 sm:px-6 lg:px-8">
+    <div class="db-page mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         @if (count($tabs) > 0)
             <nav class="ak-tabs" aria-label="Dashboards" role="tablist">
                 <a href="{{ route('dashboard') }}" role="tab" aria-selected="{{ $only === null ? 'true' : 'false' }}" class="ak-tab {{ $only === null ? 'is-active' : '' }}">Overview</a>
@@ -137,7 +176,7 @@
                 <div class="db-section-head">
                     <div>
                         <h2 id="db-aksic">AKSIC &mdash; PM Youth Loan Scheme</h2>
-                        <p>{{ $aksic['office']['label'] }} &middot; cases, disbursement and mark-up claim &middot; claim quarter {{ $p['quarter']['label'] }}</p>
+                        <p title="{{ $aksic['office']['label'] }}">Cases, disbursement and mark-up claim &middot; claim quarter {{ $p['quarter']['label'] }}</p>
                     </div>
                     <div class="db-links">
                         @can('view aksic programme status report')
@@ -154,34 +193,44 @@
                 </div>
 
                 @if (count($opt['regions']) > 1 || count($opt['districts']) > 1)
-                    <form method="GET" action="{{ url()->current() }}" class="pk-filters" style="margin-bottom:14px">
-                        @if (count($opt['regions']) > 1)
+                    @php $activeFilters = ($f['region_id'] ? 1 : 0) + ($f['district_id'] ? 1 : 0); @endphp
+                    <div class="db-filter" x-data="{ open: false }" @keydown.escape.window="open = false" @click.outside="open = false">
+                        <div class="db-filter-bar">
+                            <button type="button" class="ak-btn ak-btn-outline db-filter-btn" @click="open = ! open" :aria-expanded="open">
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4.5h18M6 12h12m-8 7.5h4" /></svg>
+                                Filters
+                                @if ($activeFilters)<span class="db-filter-count">{{ $activeFilters }}</span>@endif
+                            </button>
+                            @if ($activeFilters)
+                                <a href="{{ url()->current() }}" class="db-filter-clear">Clear filters</a>
+                            @endif
+                        </div>
+                        <form method="GET" action="{{ url()->current() }}" class="db-filter-panel" x-show="open" x-cloak x-transition.opacity.duration.150ms>
+                            @if (count($opt['regions']) > 1)
+                                <div>
+                                    <label for="pk-region-filter">Region</label>
+                                    <select id="pk-region-filter" name="region_id" onchange="this.form.submit()">
+                                        <option value="">All regions</option>
+                                        @foreach ($opt['regions'] as $r)
+                                            <option value="{{ $r['id'] }}" @selected($f['region_id'] === $r['id'])>{{ $r['name'] }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            @endif
                             <div>
-                                <label for="pk-region-filter">Region</label>
-                                <select id="pk-region-filter" name="region_id" onchange="this.form.submit()">
-                                    <option value="">All regions</option>
-                                    @foreach ($opt['regions'] as $r)
-                                        <option value="{{ $r['id'] }}" @selected($f['region_id'] === $r['id'])>{{ $r['name'] }}</option>
+                                <label for="pk-district-filter">District</label>
+                                <select id="pk-district-filter" name="district_id" onchange="this.form.submit()">
+                                    <option value="">All districts</option>
+                                    @foreach ($opt['districts'] as $d)
+                                        @if (! $f['region_id'] || $d['region_id'] === $f['region_id'])
+                                            <option value="{{ $d['id'] }}" @selected($f['district_id'] === $d['id'])>{{ $d['name'] }}</option>
+                                        @endif
                                     @endforeach
                                 </select>
                             </div>
-                        @endif
-                        <div>
-                            <label for="pk-district-filter">District</label>
-                            <select id="pk-district-filter" name="district_id" onchange="this.form.submit()">
-                                <option value="">All districts</option>
-                                @foreach ($opt['districts'] as $d)
-                                    @if (! $f['region_id'] || $d['region_id'] === $f['region_id'])
-                                        <option value="{{ $d['id'] }}" @selected($f['district_id'] === $d['id'])>{{ $d['name'] }}</option>
-                                    @endif
-                                @endforeach
-                            </select>
-                        </div>
-                        <noscript><button class="ak-btn ak-btn-primary" type="submit">Apply</button></noscript>
-                        @if ($filtered)
-                            <a href="{{ url()->current() }}" class="ak-btn ak-btn-outline">Clear</a>
-                        @endif
-                    </form>
+                            <noscript><button class="ak-btn ak-btn-primary" type="submit">Apply</button></noscript>
+                        </form>
+                    </div>
                 @endif
 
                 @if ($t['pending'])
@@ -191,10 +240,10 @@
                 @endif
 
                 @if ($k['cases'] === 0 && ! $filtered)
-                    <div class="db-card"><div class="db-empty"><b>No AKSIC cases yet</b><span>Cases booked at {{ $aksic['office']['label'] }} will show here.</span></div></div>
+                    <div class="db-card"><div class="db-empty"><b>No AKSIC cases yet</b><span>Cases booked in your area will show here.</span></div></div>
                 @else
                     <div class="pk-kpis">
-                        <div class="pk-kpi" style="--pk-c:#2a78d6">
+                        <a href="{{ route('aksic.index') }}" class="pk-kpi" style="--pk-c:#2a78d6;text-decoration:none">
                             <span class="pk-kpi-label">Total cases</span>
                             <span class="pk-kpi-value">{{ $n($k['cases']) }}</span>
                             @if ($k['target_percent'] !== null)
@@ -203,18 +252,18 @@
                             @else
                                 <span class="pk-kpi-hint">in selected area &middot; Rs {{ $rs($k['sanctioned_amount']) }} sanctioned</span>
                             @endif
-                        </div>
+                        </a>
                         <div class="pk-kpi {{ $meterTone($k['disbursed_percent']) }}" style="--pk-c:#15803d">
                             <span class="pk-kpi-label">Disbursed</span>
                             <span class="pk-kpi-value">{{ $n($k['disbursed_cases']) }}</span>
                             <span class="pk-kpi-hint">{{ $k['disbursed_percent'] }}% of cases</span>
                             <div class="pk-meter"><span style="width: {{ min(100, $k['disbursed_percent']) }}%"></span></div>
                         </div>
-                        <div class="pk-kpi" style="--pk-c:#d97706">
+                        <a href="{{ $pendingUrl }}" class="pk-kpi" style="--pk-c:#d97706;text-decoration:none">
                             <span class="pk-kpi-label">Yet to be disbursed</span>
                             <span class="pk-kpi-value">{{ $n($k['pending_cases']) }}</span>
                             <span class="pk-kpi-hint" title="Rs {{ number_format($k['pending_amount']) }}">Rs {{ $rs($k['pending_amount']) }} &middot; {{ $n($k['awaiting_consent']) }} awaiting consent</span>
-                        </div>
+                        </a>
                         <div class="pk-kpi" style="--pk-c:#15803d" title="Rs {{ number_format($k['disbursed_amount']) }}">
                             <span class="pk-kpi-label">Disbursed amount</span>
                             <span class="pk-kpi-value">{{ $rs($k['disbursed_amount']) }}</span>
@@ -276,12 +325,12 @@
                     @if ($aksic['budget'])
                         @php $b = $aksic['budget']; @endphp
                         <div class="pk-grid pk-grid-2 mt-4">
-                            <div class="pk-card">
+                            <div class="pk-card db-budget">
                                 <div class="db-card-head">
                                     <div><h3>Markup budget</h3><p class="pk-sub">{{ $b['title'] }}</p></div>
                                     <a href="{{ $b['url'] }}">Open →</a>
                                 </div>
-                                <p class="ak-kpi-value ak-kpi-value-sm">{{ $b['percent'] }}% used</p>
+                                <p class="db-budget-pct">{{ $b['percent'] }}<small>% used</small></p>
                                 <div class="db-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $b['percent'] }}" aria-label="Markup budget used">
                                     <span class="{{ $b['percent'] > 100 ? 'over' : ($b['percent'] >= 85 ? 'warn' : '') }}" style="width: {{ min(100, $b['percent']) }}%"></span>
                                 </div>
@@ -310,7 +359,7 @@
                 <div class="db-section-head">
                     <div>
                         <h2 id="db-aof">Account opening</h2>
-                        <p>{{ $accountOpenings['label'] }} &middot; account opening forms (AOF), approvals and products</p>
+                        <p title="{{ $accountOpenings['label'] }}">Account opening forms (AOF), approvals and products</p>
                     </div>
                     <div class="db-links">
                         {{-- "New request" lives on the Open requests page only, so it is not duplicated here. --}}
@@ -322,14 +371,14 @@
                 </div>
 
                 <div class="ak-kpis">
-                    <div class="ak-kpi">
+                    <a href="{{ route('account-openings.index') }}" class="ak-kpi">
                         <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M15 9h3.75M15 12h3.75M15 15h3.75M4.5 19.5h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Zm6-10.125a1.875 1.875 0 1 1-3.75 0 1.875 1.875 0 0 1 3.75 0Zm1.294 6.336a6.721 6.721 0 0 1-3.17.789 6.721 6.721 0 0 1-3.168-.789 3.376 3.376 0 0 1 6.338 0Z" /></svg></span>
                         <span class="ak-kpi-body">
                             <span class="ak-kpi-label">Requests</span>
                             <span class="ak-kpi-value">{{ $n($a['requests']) }}</span>
                             <span class="ak-kpi-hint">{{ $n($a['this_month']) }} this month &middot; {{ $n($a['individual']) }} individual, {{ $n($a['entity']) }} entity</span>
                         </span>
-                    </div>
+                    </a>
                     <a href="{{ route('account-openings.index', ['filter' => ['status' => 'submitted']]) }}" class="ak-kpi{{ $a['awaiting'] ? ' ak-kpi-action' : '' }}">
                         <span class="ak-kpi-icon ak-tone-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m5-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg></span>
                         <span class="ak-kpi-body">
@@ -360,7 +409,7 @@
                     <div class="db-card mt-4">
                         <div class="db-empty">
                             <b>No account opening requests yet</b>
-                            <span>Requests for {{ $accountOpenings['label'] }} will show here with monthly, status and product charts.</span>
+                            <span>Requests will show here with monthly, status and product charts.</span>
                             @can('make account openings')
                                 @if (\App\Support\AccountOpeningForms::enabled() !== [])
                                     <a href="{{ route('account-openings.create', \App\Support\AccountOpeningForms::isEnabled('new') ? [] : ['edition' => 'old']) }}" class="ak-btn ak-btn-primary mt-2">＋ Start the first request</a>
@@ -552,7 +601,7 @@
                 <div class="db-section-head">
                     <div>
                         <h2 id="db-files">File management</h2>
-                        <p>{{ $files['unit_label'] }} &middot; digitised records, archive boxes and transfers</p>
+                        <p title="{{ $files['unit_label'] }}">Digitised records, archive boxes and transfers</p>
                     </div>
                     <div class="db-links">
                         <a href="{{ route('file-management-systems.index') }}" class="ak-btn ak-btn-outline">Open files</a>
@@ -566,14 +615,14 @@
                 </div>
 
                 <div class="ak-kpis">
-                    <div class="ak-kpi">
+                    <a href="{{ route('file-management-systems.index') }}" class="ak-kpi">
                         <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z" /></svg></span>
                         <span class="ak-kpi-body">
                             <span class="ak-kpi-label">Files</span>
                             <span class="ak-kpi-value">{{ $n($f['files']) }}</span>
                             <span class="ak-kpi-hint">{{ $n($f['this_month']) }} added this month</span>
                         </span>
-                    </div>
+                    </a>
                     <div class="ak-kpi">
                         <span class="ak-kpi-icon ak-tone-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5m6 4.125 2.25 2.25m0 0 2.25 2.25M12 13.875l2.25-2.25M12 13.875l-2.25 2.25M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" /></svg></span>
                         <span class="ak-kpi-body">
@@ -604,7 +653,7 @@
                     <div class="db-card mt-4">
                         <div class="db-empty">
                             <b>No files yet</b>
-                            <span>Files recorded for {{ $files['unit_label'] }} will show here with monthly and category charts.</span>
+                            <span>Files will show here with monthly and category charts.</span>
                             @can('create file management systems')
                                 <a href="{{ route('file-management-systems.create') }}" class="ak-btn ak-btn-primary mt-2">＋ Add the first file</a>
                             @endcan
@@ -699,6 +748,22 @@
 
     @push('modals')
         <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
+                document.querySelectorAll('.db-page .pk-kpi-value, .db-page .ak-kpi-value').forEach(function (el) {
+                    const node = el.firstChild;
+                    if (! node || node.nodeType !== 3 || ! /^\d[\d,]*$/.test(node.textContent.trim())) { return; }
+                    const target = parseInt(node.textContent.replace(/,/g, ''), 10);
+                    if (! target || target > 1e9) { return; }
+                    const t0 = performance.now();
+                    const tick = function (t) {
+                        const p = Math.min(1, (t - t0) / 900);
+                        node.textContent = Math.round(target * (1 - Math.pow(1 - p, 3))).toLocaleString('en-US');
+                        if (p < 1) { requestAnimationFrame(tick); }
+                    };
+                    requestAnimationFrame(tick);
+                });
+            });
             document.addEventListener('DOMContentLoaded', function () {
                 if (typeof ApexCharts === 'undefined') { return; }
                 const data = {{ Illuminate\Support\Js::from($chartData) }};

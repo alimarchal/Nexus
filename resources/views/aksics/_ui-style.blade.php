@@ -227,6 +227,51 @@
     .ak-empty h2 { margin: 0; font-size: 17px; font-weight: 700; color: var(--ak-text); }
     .ak-empty p { margin: 6px 0 18px; font-size: 14px; color: var(--ak-muted); }
 
+
+    /* Apple-style refinements (list page) */
+    .ak-menu-list { min-width: 230px; padding: 6px; background: rgba(255,255,255,.92); backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6);
+        border: 1px solid rgba(15,23,42,.08); border-radius: 14px; box-shadow: 0 18px 40px -8px rgba(15,23,42,.25); }
+    .ak-menu-list a, .ak-menu-list button { padding: 8px 12px; border-radius: 9px; font-weight: 500; }
+    .ak-menu-list a:hover, .ak-menu-list button:hover { background: rgba(15,23,42,.06); }
+    .ak-card { border-color: rgba(15,23,42,.08); border-radius: 16px; }
+    .ak-tabs { margin: 0; padding: 3px; background: #ececf0; border-radius: 999px; }
+    .ak-tab { min-height: 32px; padding: 4px 12px; border-radius: 999px; transition: background .15s, color .15s; }
+    .ak-dt th, .ak-dt td { padding: 10px 12px; border-bottom-color: #eef0f3; }
+    .ak-dt thead th { background: #fafafb; font-size: 11px; letter-spacing: .04em; color: #64748b; font-weight: 600; border-bottom-color: #e5e7eb; }
+    .ak-dt thead th[aria-sort="ascending"], .ak-dt thead th[aria-sort="descending"] { background: #eef2ff; color: var(--ak-navy); }
+    .ak-dt tfoot td { background: #fafafb; border-top-width: 1px; }
+    .ak-dt .ak-sticky-2 { min-width: 200px; }
+    .ak-dt-scroll { border-top-color: #eef0f3; border-bottom-color: #eef0f3; }
+    @media (max-width: 1279px) { .ak-dt .ak-secondary { display: none; } .ak-dt { min-width: 860px; } }
+    @media screen and (max-width: 767px) { .ak-dt .ak-secondary { display: flex; } .ak-dt tfoot .ak-secondary { display: none; } .ak-dt { min-width: 0; } }
+    @media print { .ak-dt .ak-secondary { display: table-cell !important; } .ak-bulk { display: none !important; } }
+    .ak-check { width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid #cbd5e1; cursor: pointer; }
+    .ak-status { padding: 2px 9px; font-size: 11.5px; }
+
+    /* Bulk selection bar: floats at the bottom, slides in */
+    .ak-bulk { position: fixed; z-index: 40; left: 0; right: 0; margin: 0 auto; bottom: 16px; width: min(46rem, calc(100vw - 24px));
+        padding: 10px 12px; border-radius: 20px; background: rgba(255,255,255,.86); backdrop-filter: blur(20px) saturate(1.8); -webkit-backdrop-filter: blur(20px) saturate(1.8);
+        border: 1px solid rgba(15,23,42,.08); box-shadow: 0 20px 50px -10px rgba(15,23,42,.35); }
+    .ak-bulk[x-cloak] { display: none; }
+    .ak-bulk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .ak-bulk-count { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 10px; border-radius: 999px;
+        background: var(--ak-navy); color: #fff; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .ak-bulk-text { flex: 1 1 12rem; margin: 0; font-size: 13px; color: var(--ak-text); }
+    .ak-bulk-link { display: block; margin-left: 0; border: 0; background: none; padding: 0; color: var(--ak-navy); font-weight: 600; font-size: 13px; cursor: pointer; }
+    .ak-bulk-link:hover { text-decoration: underline; }
+    .ak-bulk-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .ak-bulk-confirm { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #e5e7eb; }
+    .ak-pill { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 16px; border-radius: 999px; border: 1px solid transparent;
+        font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s; }
+    .ak-pill[disabled] { opacity: .6; cursor: progress; }
+    .ak-pill-primary { background: var(--ak-navy); color: #fff; }
+    .ak-pill-primary:hover { background: var(--ak-navy-hover); }
+    .ak-pill-danger { background: #fff; border-color: #fca5a5; color: #b91c1c; }
+    .ak-pill-danger:hover { background: #fef2f2; }
+    .ak-pill-danger-solid { background: #dc2626; color: #fff; }
+    .ak-pill-ghost { background: rgba(15,23,42,.06); color: var(--ak-text); }
+    .ak-pill-ghost:hover { background: rgba(15,23,42,.1); }
+
     /* Printed header: only on paper */
     .ak-print-head { display: none; }
 

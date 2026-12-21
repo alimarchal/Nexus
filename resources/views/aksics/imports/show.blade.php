@@ -34,9 +34,11 @@
                     <span class="ak-sub" style="margin-left:8px" x-show="state.total_rows === null">Reading the file…</span>
                 </div>
                 <div class="ak-head-actions">
-                    <form method="POST" action="{{ route('aksic-imports.retry', $import) }}" x-show="state.can_retry" x-cloak>
+                    <form method="POST" action="{{ route('aksic-imports.retry', $import) }}" x-show="state.can_retry" x-cloak x-data="{ busy: false }" @submit="if (busy) { $event.preventDefault(); return; } busy = true;">
                         @csrf
-                        <button type="submit" class="ak-btn ak-btn-primary">Retry (continues where it stopped)</button>
+                        <button type="submit" class="ak-btn ak-btn-primary" :disabled="busy" :style="busy ? 'opacity:.6;cursor:not-allowed' : ''">
+                            <span x-show="!busy">Retry (continues where it stopped)</span><span x-show="busy" x-cloak>Retrying…</span>
+                        </button>
                     </form>
                     <a :href="'{{ route('aksic-imports.errors', $import) }}'" class="ak-btn ak-btn-outline" x-show="state.error_count > 0" x-cloak>Download skipped rows (CSV)</a>
                     <a href="{{ route('aksic.index') }}" class="ak-btn ak-btn-outline" x-show="state.finished" x-cloak>View cases</a>

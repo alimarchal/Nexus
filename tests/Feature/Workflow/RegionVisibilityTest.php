@@ -88,5 +88,5 @@ test('the desk manager and Compliance still see every region', function (): void
 });
 
 test('the dashboard shows a desk officer their own region', function (): void {
-    actAs($this, $this->officer)->get(route('dashboard.section', 'account-opening'))->assertOk()->assertSee('Accounts: Region: Muzaffarabad');
+    actAs($this, $this->officer)->get(route('dashboard.section', 'account-opening'))->assertOk()->assertSee('Region: Muzaffarabad');
 });

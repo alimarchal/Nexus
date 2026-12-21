@@ -70,12 +70,21 @@ class AksicImportController extends Controller implements HasMiddleware
             return back()->with('error', 'The uploaded file is no longer on the server. Upload it again.');
         }
 
-        // Carries on after the last saved row; rows already imported are not repeated.
-        $aksicImport->forceFill([
-            'status' => AksicImport::QUEUED,
-            'message' => null,
-            'finished_at' => null,
-        ])->save();
+        // Atomic claim: only one request can flip a failed/stalled run back to queued.
+        $claimed = AksicImport::query()
+            ->whereKey($aksicImport->id)
+            ->where(function ($query): void {
+                $query->where('status', AksicImport::FAILED)
+                    ->orWhere(fn ($stalled) => $stalled
+                        ->whereIn('status', [AksicImport::QUEUED, AksicImport::PROCESSING])
+                        ->where('updated_at', '<', now()->subMinutes(self::STALLED_AFTER_MINUTES)));
+            })
+            ->update(['status' => AksicImport::QUEUED, 'message' => null, 'finished_at' => null, 'updated_at' => now()]);
+
+        if ($claimed === 0) {
+            return redirect()->route('aksic-imports.show', $aksicImport)
+                ->with('success', 'This import was already queued again.');
+        }
 
         ProcessAksicImport::dispatch($aksicImport->id);
 
