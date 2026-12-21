@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreAksicRequest;
 use App\Http\Requests\UpdateAksicRequest;
+use App\Jobs\ProcessAksicImport;
 use App\Models\Aksic;
 use App\Models\AksicBusinessCategory;
+use App\Models\AksicImport;
 use App\Models\AksicRule;
 use App\Models\Branch;
 use App\Models\District;
@@ -22,6 +24,7 @@ use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -437,11 +440,19 @@ class AksicController extends Controller implements HasMiddleware
             'file' => ['required', 'file', 'mimes:xlsx'],
         ]);
 
-        $result = $this->excelService->import($validated['file'], OfficeAccess::branchIds($request->user()));
+        $file = $validated['file'];
+        $import = AksicImport::query()->create([
+            'user_id' => $request->user()->id,
+            'original_name' => $file->getClientOriginalName(),
+            'file_path' => $file->storeAs('aksic-imports', Str::uuid().'.xlsx', 'local'),
+            'status' => AksicImport::QUEUED,
+            'allowed_branch_ids' => OfficeAccess::branchIds($request->user()),
+        ]);
 
-        return redirect()->route('aksic.index')
-            ->with('success', "{$result['imported']} AKSIC rows imported. {$result['skipped']} rows skipped.")
-            ->with('import_errors', $result['errors']);
+        ProcessAksicImport::dispatch($import->id);
+
+        return redirect()->route('aksic-imports.show', $import)
+            ->with('success', 'The file was uploaded and is being imported in the background. You can leave this page; progress is kept here.');
     }
 
     public function destroy(Aksic $aksic): RedirectResponse

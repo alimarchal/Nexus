@@ -12,6 +12,7 @@ use App\Models\User;
 final class AksicReports
 {
     public const GROUPS = [
+        'programme' => ['title' => 'Programme status', 'hint' => 'Cases sanctioned and disbursed by region, district and branch.'],
         'markup' => ['title' => 'Mark-up quota & utilisation', 'hint' => 'Budget quotas against mark-up used by disbursed and pipeline cases.'],
         'principal' => ['title' => 'Principal (lending) & consent', 'hint' => 'Lending quota against principal used, and cases awaiting consent.'],
         'cases' => ['title' => 'Cases & rules', 'hint' => 'District rules, beneficiary limits and loans.'],
@@ -22,9 +23,16 @@ final class AksicReports
      * key => definition. `number` is the report's place in the mark-up pack;
      * `filters` lists the mark-up filters that apply to it.
      *
-     * @var array<string, array{group: string, title: string, description: string, permission: string, icon: string, number?: int, partial?: int, measure?: string, filters?: array<int, string>, ledger?: string}>
+     * @var array<string, array{group: string, programme?: bool, title: string, description: string, permission: string, icon: string, number?: int, partial?: int, measure?: string, filters?: array<int, string>, ledger?: string}>
      */
     public const REPORTS = [
+        'programme-status' => [
+            'group' => 'programme', 'programme' => true,
+            'title' => 'Programme status',
+            'description' => 'Sanctioned, disbursed and not yet disbursed cases and amounts, by region, district and branch.',
+            'permission' => 'view aksic programme status report',
+            'icon' => 'sum',
+        ],
         'quota-utilisation' => [
             'group' => 'markup', 'number' => 1,
             'title' => 'Quota utilisation by region & district',
@@ -209,8 +217,8 @@ final class AksicReports
     public static function menuCategoriesFor(?User $user): array
     {
         $visible = self::visibleTo($user);
-        $colors = ['markup' => '#5856d6', 'cases' => '#30b0c7', 'ledger' => '#ff9500'];
-        $categoryIcons = ['markup' => 'chart', 'cases' => 'doc', 'ledger' => 'cash'];
+        $colors = ['programme' => '#34c759', 'markup' => '#5856d6', 'cases' => '#30b0c7', 'ledger' => '#ff9500'];
+        $categoryIcons = ['programme' => 'chart', 'markup' => 'chart', 'cases' => 'doc', 'ledger' => 'cash'];
         $icons = ['map' => 'building', 'users' => 'users', 'split' => 'scale', 'heart' => 'sparkle', 'sum' => 'cash', 'clock' => 'clock', 'rules' => 'doc', 'calendar' => 'calendar', 'alert' => 'shield', 'check' => 'shield'];
 
         $categories = [];

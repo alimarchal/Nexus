@@ -76,17 +76,34 @@ class DashboardService
         'failed' => 'Failed',
     ];
 
-    public function __construct(private readonly AksicBudgetService $budgets) {}
+    public function __construct(private readonly AksicBudgetService $budgets, private readonly AksicProgrammeService $programme) {}
 
     /**
+     * @param  array<string, mixed>  $filters  region_id / district_id picked on the page
      * @return array<string, mixed>|null null when the user may not view AKSIC cases
      */
-    public function aksic(User $user): ?array
+    public function aksic(User $user, array $filters = []): ?array
     {
         if (! $this->shows($user, 'aksic')) {
             return null;
         }
 
+        $workflow = $this->aksicWorkflow($user);
+        $filters = $this->programme->filters($filters);
+
+        return $workflow + [
+            'programme' => $this->programme->dashboard($user, $filters),
+            'filter_options' => $this->programme->options($user),
+        ];
+    }
+
+    /**
+     * Applications / approval figures (pending cases, budget, quota mix).
+     *
+     * @return array<string, mixed>
+     */
+    private function aksicWorkflow(User $user): array
+    {
         $office = OfficeAccess::for($user);
         $canBudget = $office['level'] === OfficeAccess::ALL && $user->can('view aksic budget');
         $key = 'dashboard:aksic:v1:'.Cache::get(Aksic::STATS_VERSION_KEY, 0).':'.md5(json_encode([$office['branch_ids'], $canBudget]));

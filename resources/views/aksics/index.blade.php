@@ -118,6 +118,7 @@
                             @if ($canImport)
                                 <button type="button" @click="open = false; $dispatch('open-import-aksic-modal')">Import from Excel…</button>
                                 <a href="{{ route('aksic.template') }}">Download Excel template</a>
+                                <a href="{{ route('aksic-imports.index') }}">Import history</a>
                             @endif
                             @if ($canDemo)
                                 <form method="POST" action="{{ route('aksic.demo-data') }}" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Creating demo cases…';">

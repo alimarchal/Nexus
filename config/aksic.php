@@ -15,6 +15,7 @@
 |                             (import, new case, approval) so the excess is tracked in the reports
 |   AKSIC_PRINCIPAL_PROGRAMME_SIZE=2685000000
 |                             Lending programme size (Rs) the principal reports split by district
+|   AKSIC_PROGRAMME_TARGET=2400  Number of cases the programme aims for (dashboard progress card)
 |   AKSIC_COUNT_CONSENT_AWAITED=true
 |                             Mark-up reports also count cases whose consent is still awaited as utilised
 |   AKSIC_REQUIRE_CONSENT_AND_SUB_CATEGORY=true
@@ -30,6 +31,7 @@ return [
     'allow_over_quota' => (bool) env('AKSIC_ALLOW_OVER_QUOTA', false),
     // Lending (principal) programme size the principal reports split by district.
     'principal_programme_size' => (int) env('AKSIC_PRINCIPAL_PROGRAMME_SIZE', 2685000000),
+    'programme_target' => (int) env('AKSIC_PROGRAMME_TARGET', 2400),
     'count_consent_awaited' => (bool) env('AKSIC_COUNT_CONSENT_AWAITED', false),
     'require_consent_and_sub_category' => (bool) env('AKSIC_REQUIRE_CONSENT_AND_SUB_CATEGORY', false),
 ];

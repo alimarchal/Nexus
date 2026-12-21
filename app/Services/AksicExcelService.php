@@ -8,8 +8,6 @@ use App\Models\AksicRule;
 use App\Models\Branch;
 use App\Models\District;
 use App\Support\AksicDate;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -23,6 +21,12 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class AksicExcelService
 {
+    /** @var array<int, AksicRule|null> */
+    private array $rules = [];
+
+    /** @var array<string, array<string, int>> */
+    private array $lookups = [];
+
     /** Rows prepared with dropdowns / date formats in the template (header is row 1). */
     private const TEMPLATE_ROWS = 5001;
 
@@ -129,106 +133,107 @@ class AksicExcelService
     }
 
     /**
-     * @param  array<int, int>|null  $allowedBranchIds  null = any branch; otherwise rows must belong to one of these (branch / region users)
-     * @return array{imported: int, skipped: int, errors: array<int, string>}
+     * Open only the "AKSIC Import" sheet (values only: no styles, no empty
+     * cells, no hidden Lists sheet) so a file with 5,000 pre-formatted rows
+     * stays small in memory.
      */
-    public function import(UploadedFile $file, ?array $allowedBranchIds = null): array
+    public function openSheet(string $path): Worksheet
     {
-        // The template pre-formats 5,000 rows; reading values only (no styles,
-        // no empty cells, no hidden Lists sheet) keeps a large file within memory.
         $reader = new XlsxReader;
         $reader->setReadDataOnly(true);
         $reader->setReadEmptyCells(false);
-        $sheetNames = $reader->listWorksheetNames($file->getRealPath());
+        $sheetNames = $reader->listWorksheetNames($path);
         $reader->setLoadSheetsOnly([in_array('AKSIC Import', $sheetNames, true) ? 'AKSIC Import' : $sheetNames[0]]);
-        $spreadsheet = $reader->load($file->getRealPath());
-        $sheet = $spreadsheet->getSheet(0);
-        $highestRow = $sheet->getHighestDataRow();
-        $errors = [];
-        $imported = 0;
-        $skipped = 0;
-        $seenApplicationNumbers = [];
-        $seenCnics = [];
 
-        for ($row = 2; $row <= $highestRow; $row++) {
-            $data = $this->rowData($sheet, $row);
+        return $reader->load($path)->getSheet(0);
+    }
 
-            if ($this->isEmptyRow($data)) {
-                continue;
+    /**
+     * Data rows in the sheet (blank template rows are not counted).
+     */
+    public function countDataRows(Worksheet $sheet): int
+    {
+        $count = 0;
+
+        for ($row = 2, $highest = $sheet->getHighestDataRow(); $row <= $highest; $row++) {
+            if (! $this->isEmptyRow($this->rowData($sheet, $row))) {
+                $count++;
             }
-
-            $applicationNo = trim((string) ($data['application_no'] ?? ''));
-            $cnic = trim((string) ($data['cnic'] ?? ''));
-
-            if (isset($seenApplicationNumbers[$applicationNo]) || isset($seenCnics[$cnic])) {
-                $errors[] = "Row {$row}: duplicate application no or CNIC inside import file.";
-                $skipped++;
-
-                continue;
-            }
-
-            $seenApplicationNumbers[$applicationNo] = true;
-            $seenCnics[$cnic] = true;
-
-            if (Aksic::query()->where('application_no', $applicationNo)->orWhere('cnic', $cnic)->exists()) {
-                $errors[] = "Row {$row}: skipped because application no or CNIC already exists.";
-                $skipped++;
-
-                continue;
-            }
-
-            $payload = $this->normalizeRow($data);
-            $validator = Validator::make($payload, $this->rules());
-
-            if ($validator->fails()) {
-                $errors[] = "Row {$row}: ".$validator->errors()->first();
-                $skipped++;
-
-                continue;
-            }
-
-            if ($allowedBranchIds !== null && ! in_array((int) ($payload['branch_id'] ?? 0), $allowedBranchIds, true)) {
-                $errors[] = "Row {$row}: branch is outside your office, so the row was not imported.";
-                $skipped++;
-
-                continue;
-            }
-
-            $rule = AksicRule::query()
-                ->where('district_id', $payload['district_id'])
-                ->where('is_active', true)
-                ->first();
-            $ruleId = $rule?->id;
-
-            if (! $rule) {
-                $errors[] = "Row {$row}: no active AKSIC rule exists for selected district.";
-                $skipped++;
-
-                continue;
-            }
-
-            // Same scheme caps as the case form: district beneficiaries and gender quota.
-            if ($limitError = $this->capError($rule, $payload['quota'])) {
-                $errors[] = "Row {$row}: {$limitError}";
-                $skipped++;
-
-                continue;
-            }
-
-            DB::transaction(function () use ($payload, $ruleId): void {
-                $payload['aksic_rule_id'] = $ruleId;
-                $payload['status'] = 'Pending';
-                $payload['total_interest'] = null;
-                $payload['gender'] = $this->resolveGender($payload);
-                $payload['total_rate'] = bcadd((string) $payload['kibor_rate'], (string) $payload['spread_rate'], 2);
-
-                Aksic::create($payload);
-            });
-
-            $imported++;
         }
 
-        return ['imported' => $imported, 'skipped' => $skipped, 'errors' => $errors];
+        return $count;
+    }
+
+    /**
+     * Import one sheet row. Returns null when the case was created, otherwise
+     * the reason the row was skipped (nothing is saved for a skipped row).
+     *
+     * @param  array<int, int>|null  $allowedBranchIds  null = any branch; otherwise the row must belong to one of these (branch / region users)
+     */
+    public function importRow(Worksheet $sheet, int $row, ?array $allowedBranchIds = null, ?int $userId = null): ?string
+    {
+        $data = $this->rowData($sheet, $row);
+        $applicationNo = trim((string) ($data['application_no'] ?? ''));
+        $cnic = trim((string) ($data['cnic'] ?? ''));
+
+        if ($applicationNo !== '' && $cnic !== ''
+            && Aksic::query()->where('application_no', $applicationNo)->orWhere('cnic', $cnic)->exists()) {
+            return "Row {$row}: skipped because application no or CNIC already exists (application {$applicationNo}).";
+        }
+
+        $payload = $this->normalizeRow($data);
+        $validator = Validator::make($payload, $this->rules());
+
+        if ($validator->fails()) {
+            return "Row {$row}: ".$validator->errors()->first();
+        }
+
+        if ($allowedBranchIds !== null && ! in_array((int) ($payload['branch_id'] ?? 0), $allowedBranchIds, true)) {
+            return "Row {$row}: branch is outside your office, so the row was not imported.";
+        }
+
+        $rule = $this->activeRule((int) $payload['district_id']);
+
+        if (! $rule) {
+            return "Row {$row}: no active AKSIC rule exists for selected district.";
+        }
+
+        // Same scheme caps as the case form: district beneficiaries and gender quota.
+        if ($limitError = $this->capError($rule, $payload['quota'])) {
+            return "Row {$row}: {$limitError}";
+        }
+
+        $payload['aksic_rule_id'] = $rule->id;
+        $payload['status'] = 'Pending';
+        $payload['total_interest'] = null;
+        $payload['gender'] = $this->resolveGender($payload);
+        $payload['total_rate'] = bcadd((string) $payload['kibor_rate'], (string) $payload['spread_rate'], 2);
+
+        if ($userId !== null) {
+            $payload['created_by'] = $userId;
+            $payload['updated_by'] = $userId;
+        }
+
+        Aksic::create($payload);
+
+        return null;
+    }
+
+    public function isBlankRow(Worksheet $sheet, int $row): bool
+    {
+        return $this->isEmptyRow($this->rowData($sheet, $row));
+    }
+
+    private function activeRule(int $districtId): ?AksicRule
+    {
+        if (! array_key_exists($districtId, $this->rules)) {
+            $this->rules[$districtId] = AksicRule::query()
+                ->where('district_id', $districtId)
+                ->where('is_active', true)
+                ->first();
+        }
+
+        return $this->rules[$districtId];
     }
 
     /**
@@ -466,6 +471,29 @@ class AksicExcelService
         ];
     }
 
+    /**
+     * Name / code to id maps, loaded once per run instead of one query per row.
+     */
+    private function lookup(string $type, string $key): ?int
+    {
+        if (! isset($this->lookups[$type])) {
+            $rows = match ($type) {
+                'categoryId' => AksicBusinessCategory::query()->where('parent_id', 0)->orderByDesc('id')->get(['id', 'name as label']),
+                'districtId' => District::query()->orderByDesc('id')->get(['id', 'name as label']),
+                default => Branch::query()->orderByDesc('id')->get(['id', 'code as label']),
+            };
+
+            // Lower-cased like the database's case-insensitive match; the lowest id wins a duplicate.
+            $this->lookups[$type] = [];
+
+            foreach ($rows as $row) {
+                $this->lookups[$type][mb_strtolower(trim((string) $row->label))] = (int) $row->id;
+            }
+        }
+
+        return $this->lookups[$type][mb_strtolower($key)] ?? null;
+    }
+
     private function nullableString(mixed $value): ?string
     {
         $value = trim((string) $value);
@@ -475,42 +503,35 @@ class AksicExcelService
 
     private function categoryId(mixed $value): ?int
     {
-        $name = trim((string) $value);
+        $key = trim((string) $value);
 
-        if ($name === '') {
+        if ($key === '') {
             return null;
         }
 
-        return AksicBusinessCategory::query()
-            ->where('parent_id', 0)
-            ->where('name', $name)
-            ->value('id');
+        return $this->lookup('categoryId', $key);
     }
 
     private function districtId(mixed $value): ?int
     {
-        $name = trim((string) $value);
+        $key = trim((string) $value);
 
-        if ($name === '') {
+        if ($key === '') {
             return null;
         }
 
-        return District::query()
-            ->where('name', $name)
-            ->value('id');
+        return $this->lookup('districtId', $key);
     }
 
     private function branchId(mixed $value): ?int
     {
-        $code = trim((string) $value);
+        $key = trim((string) $value);
 
-        if ($code === '') {
+        if ($key === '') {
             return null;
         }
 
-        return Branch::query()
-            ->where('code', $code)
-            ->value('id');
+        return $this->lookup('branchId', $key);
     }
 
     /**

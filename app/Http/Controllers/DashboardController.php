@@ -48,7 +48,7 @@ class DashboardController extends Controller
         $wants = fn (string $key) => $only === null || $only === $key;
 
         return view('dashboard', [
-            'aksic' => $wants('aksic') ? $dashboard->aksic($user) : null,
+            'aksic' => $wants('aksic') ? $dashboard->aksic($user, request()->only(['region_id', 'district_id'])) : null,
             'files' => $wants('files') ? $dashboard->files($user) : null,
             'accountOpenings' => $wants('account_openings') ? $dashboard->accountOpenings($user) : null,
             'tabs' => $dashboard->tabsFor($user),
