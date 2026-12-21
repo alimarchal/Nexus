@@ -131,11 +131,12 @@ class AksicClaimService
      * it as Markup Received.
      *
      * @param  array<string, float>  $amounts  received markup keyed by AKSIC case id
+     * @param  bool  $allowAdvance  when no instalment is due by the period end (the Bank record date is later than the department's), post the amount against the case's first unclaimed instalment
      * @return array{claim: ?AksicClaim, recorded: int, skipped: array<string, string>}
      */
-    public function recordReceived(array $amounts, string $periodFrom, string $periodTo, string $remarks): array
+    public function recordReceived(array $amounts, string $periodFrom, string $periodTo, string $remarks, bool $allowAdvance = false): array
     {
-        return DB::transaction(function () use ($amounts, $periodFrom, $periodTo, $remarks): array {
+        return DB::transaction(function () use ($amounts, $periodFrom, $periodTo, $remarks, $allowAdvance): array {
             $lines = [];
             $skipped = [];
 
@@ -143,8 +144,13 @@ class AksicClaimService
                 ->whereIn('id', array_keys($amounts))
                 ->with('branch:id,region_id')
                 ->get()
-                ->each(function (Aksic $aksic) use ($amounts, $periodTo, &$lines, &$skipped): void {
+                ->each(function (Aksic $aksic) use ($amounts, $periodTo, $allowAdvance, &$lines, &$skipped): void {
                     $rows = $aksic->amortizations()->unclaimed()->whereDate('due_date', '<=', $periodTo)->orderBy('installment_no')->get();
+
+                    if ($rows->isEmpty() && $allowAdvance) {
+                        $rows = $aksic->amortizations()->unclaimed()->orderBy('installment_no')->limit(1)->get();
+                    }
+
                     $scheduled = (float) $rows->sum('total_interest');
 
                     if ($rows->isEmpty() || $scheduled <= 0) {
@@ -302,7 +308,7 @@ class AksicClaimService
                 continue;
             }
 
-            $caseIds = Aksic::query()->whereIn('application_no', array_keys($claim['amounts']))->pluck('id', 'application_no');
+            $caseIds = Aksic::query()->whereIn('application_no', array_map('strval', array_keys($claim['amounts'])))->pluck('id', 'application_no');
             $amounts = [];
 
             foreach ($claim['amounts'] as $applicationNo => $amount) {
@@ -311,7 +317,7 @@ class AksicClaimService
                 }
             }
 
-            $result = $this->recordReceived($amounts, $claim['period_from'], $claim['period_to'], $claim['remarks']);
+            $result = $this->recordReceived($amounts, $claim['period_from'], $claim['period_to'], $claim['remarks'], (bool) ($claim['allow_advance'] ?? false));
 
             $report[] = [
                 'period_to' => $claim['period_to'],
