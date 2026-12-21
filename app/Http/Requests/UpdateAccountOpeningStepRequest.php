@@ -15,6 +15,7 @@ use App\Models\IdentificationDocumentType;
 use App\Models\IncomeSource;
 use App\Models\SpecialCategory;
 use App\Services\AccountOpeningWorkflow;
+use App\Support\AccountOpeningCompleteness;
 use App\Support\AccountOpeningFiles;
 use App\Support\MobileNumber;
 use App\Support\PaperForm\PaperFieldFormats;
@@ -405,6 +406,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
 
         if ((string) $this->route('step') === 'compliance') {
             $this->validateTaxResidency($validator);
+            $this->validateUsPerson($validator);
         }
 
         if ((string) $this->route('step') === 'holders') {
@@ -712,6 +714,16 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             if ($excluded) {
                 $validator->errors()->add('tax_residencies', 'Pakistan and the USA are covered elsewhere on this form; choose a different country of tax residence.');
             }
+
+            if ($this->boolean('save_and_exit')) {
+                return;
+            }
+
+            foreach ((array) $this->input('tax_residencies', []) as $index => $row) {
+                if (filled($row['country_id'] ?? null) && blank($row['tin'] ?? null) && blank($row['no_tin_reason'] ?? null)) {
+                    $validator->errors()->add("tax_residencies.{$index}.tin", 'Enter the TIN for '.(Country::query()->whereKey($row['country_id'])->value('name') ?? 'each country').', or choose the reason there is none.');
+                }
+            }
         });
     }
 
@@ -724,6 +736,32 @@ class UpdateAccountOpeningStepRequest extends FormRequest
     private function initialDepositRules(): array
     {
         return $this->amountRules();
+    }
+
+    /**
+     * FATCA (issue #337): a "Yes" to any U.S. question needs a signed W-9 or W-8 BEN, and the country of birth answer
+     * must agree with step 1. "Save & exit" may still keep a draft; submit checks the same again.
+     */
+    private function validateUsPerson(Validator $validator): void
+    {
+        $customer = $this->route('accountOpeningRequest')?->customer;
+
+        if ($this->boolean('save_and_exit') || ! $customer?->needsIndividualProfile()) {
+            return;
+        }
+
+        $validator->after(function (Validator $validator) use ($customer): void {
+            $answers = array_map(fn (string $question): bool => $this->boolean($question), array_combine(AccountOpeningCompleteness::US_QUESTIONS, AccountOpeningCompleteness::US_QUESTIONS));
+
+            if (in_array(true, $answers, true) && ! $this->boolean('form_w9_signed') && ! $this->boolean('form_w8_ben_signed')) {
+                $validator->errors()->add('form_w9_signed', AccountOpeningCompleteness::US_FORM_MESSAGE);
+            }
+
+            $mismatch = AccountOpeningCompleteness::birthCountryMismatch($customer, $answers['q2_country_of_birth_us']);
+            if ($mismatch !== null) {
+                $validator->errors()->add('q2_country_of_birth_us', $mismatch);
+            }
+        });
     }
 
     /** @return array<int, string> */

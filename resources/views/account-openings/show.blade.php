@@ -312,6 +312,26 @@
                                                 href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $document->file_path) }}" target="_blank">
                                                 View
                                             </a>
+                                            {{-- The file in use is the latest; the ones it replaced stay open to whoever can see the form (issue #342). --}}
+                                            @php
+                                                [$latest, $earlier] = $document->versions->partition(fn ($version) => $version->file_path === $document->file_path);
+                                            @endphp
+                                            @if ($earlier->isNotEmpty())
+                                                <span class="ml-1 rounded bg-green-100 px-1 text-xs font-semibold text-green-800">Latest</span>
+                                            @endif
+                                            @if ($latest->first()?->uploaded_at)
+                                                <div class="text-xs text-gray-600">{{ $latest->first()->uploadedLine() }}</div>
+                                            @endif
+                                            @if ($earlier->isNotEmpty())
+                                                <details class="mt-1 text-xs" data-earlier-files>
+                                                    <summary class="cursor-pointer text-gray-600">{{ $earlier->count() }} earlier {{ \Illuminate\Support\Str::plural('file', $earlier->count()) }}</summary>
+                                                    <ul class="mt-1 space-y-1">
+                                                        @foreach ($earlier as $version)
+                                                            <li><a class="text-blue-600 underline" href="{{ \App\Support\AccountOpeningFiles::url($accountOpeningRequest, $version->file_path) }}" target="_blank">{{ $version->file_name ?? 'View file' }}</a> <span class="text-gray-600">{{ $version->uploadedLine() }}</span></li>
+                                                        @endforeach
+                                                    </ul>
+                                                </details>
+                                            @endif
                                         @else
                                             -
                                         @endif

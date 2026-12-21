@@ -7,6 +7,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** AOF #27 -- checklist ke against jo document actually jama hua. */
 class CustomerDocument extends Model
@@ -52,6 +53,12 @@ class CustomerDocument extends Model
     public function openingRequest(): BelongsTo
     {
         return $this->belongsTo(AccountOpeningRequest::class, 'account_opening_request_id');
+    }
+
+    /** Every file this document has had, newest first. The first one is the file in use (issue #342). */
+    public function versions(): HasMany
+    {
+        return $this->hasMany(CustomerDocumentVersion::class)->orderByDesc('id');
     }
 
     public function documentType(): BelongsTo

@@ -24,7 +24,9 @@ class AccountOpeningFileController extends Controller
         abort_unless(in_array($path, AccountOpeningFiles::pathsOf($accountOpeningRequest), true) || AccountOpeningFiles::isHeld($accountOpeningRequest, $path), 404);
 
         $disk = AccountOpeningFiles::diskHolding($path) ?? abort(404);
-        $name = $accountOpeningRequest->documents->firstWhere('file_path', $path)?->file_name ?? basename($path);
+        $name = $accountOpeningRequest->documents->flatMap->versions->firstWhere('file_path', $path)?->file_name
+            ?? $accountOpeningRequest->documents->firstWhere('file_path', $path)?->file_name
+            ?? basename($path);
 
         return $disk->response($path, $name, ['Cache-Control' => 'private, no-store']);
     }

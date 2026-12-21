@@ -114,7 +114,7 @@ final class AccountOpeningFiles
      */
     public static function pathsOf(AccountOpeningRequest $request): array
     {
-        $request->loadMissing(['customer.individual', 'account.holders.customer.individual', 'account.holders.specimenSignatures', 'documents']);
+        $request->loadMissing(['customer.individual', 'account.holders.customer.individual', 'account.holders.specimenSignatures', 'documents.versions']);
 
         $individuals = collect([$request->customer?->individual])
             ->merge($request->account?->holders->map(fn ($holder) => $holder->customer?->individual) ?? []);
@@ -125,6 +125,7 @@ final class AccountOpeningFiles
                 $specimen->signature_image_path, $specimen->thumb_left_image_path, $specimen->organization_stamp_path,
             ])) ?? [])
             ->merge($request->documents->pluck('file_path'))
+            ->merge($request->documents->flatMap->versions->pluck('file_path'))
             ->filter(fn ($path) => filled($path))
             ->map(fn ($path): string => (string) $path)
             ->unique()

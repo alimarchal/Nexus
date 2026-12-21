@@ -214,6 +214,35 @@ class AccountOpeningRequest extends Model implements HasMedia
     }
 
     /**
+     * The decline of the form: who declined it, at which stage, when and why (issue #344). The latest one, because a
+     * declined form can be reopened and declined again.
+     */
+    public function lastDeclineEvent(): HasOne
+    {
+        return $this->hasOne(WorkflowEvent::class, 'instance_id', 'workflow_instance_id')->ofMany(['id' => 'max'], fn (Builder $event) => $event
+            ->where('event', 'transition')
+            ->where('to_stage_key', 'declined'));
+    }
+
+    /** The name of a workflow stage, e.g. "Branch checker" for branch_check. */
+    private static function stageName(string $key): string
+    {
+        return once(fn (): array => WorkflowStage::query()->pluck('name', 'key')->all())[$key] ?? Str::headline($key);
+    }
+
+    /** "Branch Manager · Branch checker · 22-12-2026 10:15", from the decline. */
+    public function declinedLine(): ?string
+    {
+        $event = $this->lastDeclineEvent;
+
+        return $event === null ? null : implode(' · ', array_filter([
+            $event->actor_name ?? 'System',
+            $event->from_stage_key ? self::stageName($event->from_stage_key) : null,
+            $event->created_at?->format('d-m-Y H:i'),
+        ]));
+    }
+
+    /**
      * A form the Inputter corrected and sent again: it was sent back at least once and is now with an approver, so it is
      * told apart from a first-time form in the approval lists (issue #309). Not while it is with the Inputter.
      */
@@ -247,7 +276,7 @@ class AccountOpeningRequest extends Model implements HasMedia
 
         $event = $this->lastReturnEvent;
         $stageKey = $event?->from_stage_key ?? $this->returned_stage;
-        $stage = $stageKey ? (once(fn (): array => WorkflowStage::query()->pluck('name', 'key')->all())[$stageKey] ?? Str::headline($stageKey)) : null;
+        $stage = $stageKey ? self::stageName($stageKey) : null;
         $who = $event?->actor_name ?? $this->rejecter?->name;
         $when = $event?->created_at ?? $this->rejected_at;
         $reason = $event?->reason ?? $this->rejection_reason;

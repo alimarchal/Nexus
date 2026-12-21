@@ -53,6 +53,7 @@
                             <span class="ml-1 text-xs font-semibold">Yes</span>
                         </span>
                     </label>
+                    <x-input-error :for="$field" class="mt-1" />
                 @endforeach
             </div>
 
@@ -76,6 +77,8 @@
                     <span class="ml-2">Claims revocation of U.S. nationality</span>
                 </label>
             </div>
+            <p class="mt-2 text-xs text-gray-600">If any answer above is Yes, tick the form the customer signed: W-9 or W-8 BEN.</p>
+            <x-input-error for="form_w9_signed" class="mt-1" />
         </x-aof-section>
     @endunless
 
@@ -202,7 +205,6 @@
             </label>
             <p class="mb-3 text-xs text-gray-600" x-show="!other">Tick the box above to enter tax residency details.</p>
             @error('tax_residencies') <p class="mb-2 text-sm text-red-600">{{ $message }}</p> @enderror
-            @error('tax_residencies.*') <p class="mb-2 text-sm text-red-600">{{ $message }}</p> @enderror
 
             @foreach ($taxResidencies as $index => $row)
                 <div class="mb-2 grid grid-cols-1 gap-3 md:grid-cols-4">
@@ -233,6 +235,8 @@
                     <x-input name="tax_residencies[{{ $index }}][reason_b_explanation]" type="text" class="block w-full"
                         x-bind:disabled="!other" x-bind:class="!other && '{{ $fieldOff }}'"
                         placeholder="Explanation (Reason B only)" :value="$row['reason_b_explanation'] ?? null" />
+
+                    @error("tax_residencies.{$index}.*") <p class="text-sm text-red-600 md:col-span-4">{{ $message }}</p> @enderror
                 </div>
             @endforeach
 

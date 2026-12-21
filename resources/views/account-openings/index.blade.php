@@ -197,7 +197,7 @@
         /* Phones: each request is a card. Request and date on top, the customer, the status, form and account side by
            side, the actions at the bottom; the row number is left out and a draft keeps its amber edge. */
         @media screen and (max-width: 767px) {
-            .aof-table > tbody > tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "request dated" "customer customer" "status status" "form account" "actions actions"; }
+            .aof-table > tbody > tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "request dated" "customer customer" "status status" "form account" "decline decline" "actions actions"; }
             .aof-table > tbody > tr.aof-draft { border-left: 4px solid #f59e0b; }
             .aof-table > tbody > tr.aof-draft > td:first-child { box-shadow: none; }
             section[aria-label="Account opening requests"] > .ak-tabs { position: static; }
@@ -213,6 +213,7 @@
             .aof-table > tbody > tr > td[data-label="Status"] { grid-area: status; }
             .aof-table > tbody > tr > td[data-label="Form / category"] { grid-area: form; }
             .aof-table > tbody > tr > td[data-label="Account"] { grid-area: account; text-align: right; }
+            .aof-table > tbody > tr > td[data-decline] { grid-area: decline; }
             .aof-table > tbody > tr > td.ak-sticky-end { grid-area: actions; padding: 8px 14px 10px; border-top: 1px solid #eef0f3; }
         }
     </style>
@@ -406,6 +407,7 @@
                                     <th scope="col">Account</th>
                                     <th scope="col" class="ak-c" aria-sort="{{ $ariaSort('request_date') }}"><a href="{{ $sortUrl('request_date') }}">Dated <span aria-hidden="true">{{ $sortMark('request_date') }}</span></a></th>
                                     <th scope="col" aria-sort="{{ $ariaSort('status') }}"><a href="{{ $sortUrl('status') }}">Status <span aria-hidden="true">{{ $sortMark('status') }}</span></a></th>
+                                    @if ($tab === 'declined') <th scope="col">Why and by whom</th> @endif
                                     <th scope="col" class="ak-sticky-end print:hidden"><span class="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
@@ -450,6 +452,21 @@
                                                 <div class="ak-muted ak-hide-compact" data-waiting title="Waiting at this stage since {{ $openInstance->stage_entered_at->format('d-m-Y H:i') }}">{{ $openInstance->stage?->name }} · waiting {{ $openInstance->stage_entered_at->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE, true, 1) }}</div>
                                             @endif
                                         </td>
+                                        @if ($tab === 'declined')
+                                            {{-- The reason, shortened; a long one opens in full (issue #344). --}}
+                                            @php $declineReason = trim((string) $accountOpeningRequest->lastDeclineEvent?->reason); @endphp
+                                            <td data-label="Why and by whom" data-decline style="min-width:220px; white-space:normal">
+                                                @if (mb_strlen($declineReason) > 80)
+                                                    <details>
+                                                        <summary style="cursor:pointer">{{ \Illuminate\Support\Str::limit($declineReason, 80) }}</summary>
+                                                        <div style="margin-top:4px; white-space:pre-line">{{ $declineReason }}</div>
+                                                    </details>
+                                                @else
+                                                    <div>{{ $declineReason !== '' ? $declineReason : '—' }}</div>
+                                                @endif
+                                                <div class="ak-muted" style="font-size:12px">{{ $accountOpeningRequest->declinedLine() }}</div>
+                                            </td>
+                                        @endif
                                         <td class="ak-sticky-end print:hidden" data-label="">
                                             <div class="aof-act" x-data="{ open: false, pos: '',
                                                 toggle(e) {

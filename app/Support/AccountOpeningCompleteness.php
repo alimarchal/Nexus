@@ -21,6 +21,11 @@ final class AccountOpeningCompleteness
     /** A checklist condition the form can answer itself, e.g. "profession IN (HOUSEWIFE, UNEMPLOYED)". */
     private const CONDITION = '/^(profession|income_source)\s*(?:=|IN)\s*\(?([A-Z0-9_,\s]+)\)?$/';
 
+    /** The FATCA questions on step 3; a "Yes" to any of them needs a signed W-9 or W-8 BEN. */
+    public const US_QUESTIONS = ['q1_is_us_person', 'q2_country_of_birth_us', 'q3_has_us_address_or_phone', 'q4_has_us_mandate_or_links'];
+
+    public const US_FORM_MESSAGE = 'A "Yes" to any U.S. question needs a signed Form W-9 or Form W-8 BEN. Tick the one the customer signed.';
+
     /**
      * The missing items, by step. A step that was never saved is not described here: the step list already shows it.
      *
@@ -30,6 +35,7 @@ final class AccountOpeningCompleteness
     {
         return array_filter([
             'cif' => self::missingCustomerFields($request->customer),
+            'compliance' => self::missingTaxDetails($request->customer),
             'account' => $request->account !== null && ! $request->terms_and_conditions_accepted
                 ? ['terms_and_conditions_accepted' => 'Terms & Conditions not accepted']
                 : [],
@@ -105,6 +111,56 @@ final class AccountOpeningCompleteness
             $missing += collect(['business_name' => 'Company / Business Name', 'business_nature_id' => 'Nature of Business'])
                 ->filter(fn (string $label, string $field): bool => blank($organization->{$field}))
                 ->all();
+        }
+
+        return $missing;
+    }
+
+    /** Why the FATCA birth answer and the country of birth on step 1 disagree, or null when they agree. */
+    public static function birthCountryMismatch(Customer $customer, bool $saysBornInUs): ?string
+    {
+        $country = $customer->individual?->birthCountry;
+
+        if ($country === null || ($country->iso2 === 'US') === $saysBornInUs) {
+            return null;
+        }
+
+        return "Step 1 says the country of birth is {$country->name}, but the U.S. country of birth question is answered ".($saysBornInUs ? 'Yes' : 'No').'. Correct one of them.';
+    }
+
+    /** @return array<string, string> */
+    private static function missingTaxDetails(?Customer $customer): array
+    {
+        $fatca = $customer?->fatcaDetail;
+
+        if ($fatca === null) {
+            return [];
+        }
+
+        $missing = [];
+
+        if ($customer->needsIndividualProfile()) {
+            $isUsPerson = collect(self::US_QUESTIONS)->contains(fn (string $question): bool => (bool) $fatca->{$question});
+
+            if ($isUsPerson && ! $fatca->form_w9_signed && ! $fatca->form_w8_ben_signed) {
+                $missing['form_w9_signed'] = 'Signed Form W-9 or W-8 BEN (a U.S. question is answered Yes)';
+            }
+
+            if (($mismatch = self::birthCountryMismatch($customer, (bool) $fatca->q2_country_of_birth_us)) !== null) {
+                $missing['q2_country_of_birth_us'] = rtrim($mismatch, '.');
+            }
+        }
+
+        if ($fatca->is_tax_resident_other_country) {
+            if ($customer->taxResidencies->isEmpty()) {
+                $missing['tax_residencies'] = 'Country of tax residence';
+            }
+
+            foreach ($customer->taxResidencies as $residency) {
+                if (blank($residency->tin) && blank($residency->no_tin_reason)) {
+                    $missing["tax_residencies.{$residency->id}"] = 'TIN, or the reason there is none, for '.($residency->country?->name ?? 'a country of tax residence');
+                }
+            }
         }
 
         return $missing;

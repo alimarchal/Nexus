@@ -122,7 +122,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
         $perPage = in_array((int) $request->query('per_page'), self::PER_PAGE, true) ? (int) $request->query('per_page') : 25;
 
         $accountOpeningRequests = $this->listQuery($request, $request->user())
-            ->with(['workflowInstance.stage', 'lastReturnEvent', 'rejecter:id,name', 'branch', 'paperForm', 'customer.individual', 'customer.organization', 'customer.customerCategory', 'customer.identifications', 'account.product', 'account.holders.customer.identifications'])
+            ->with(['workflowInstance.stage', 'lastReturnEvent', 'lastDeclineEvent', 'rejecter:id,name', 'branch', 'paperForm', 'customer.individual', 'customer.organization', 'customer.customerCategory', 'customer.identifications', 'account.product', 'account.holders.customer.identifications'])
             ->paginate($perPage)
             ->withQueryString();
 
@@ -429,7 +429,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
             'account.dueDiligences.incomeSources', 'account.dueDiligences.wealthSources',
             'account.dueDiligences.transactionModes', 'account.dueDiligences.accountPurposes',
             'account.dueDiligences.counterPartyTypes', 'account.ultimateBeneficialOwners.relationship',
-            'documents.documentType',
+            'documents.documentType', 'documents.versions.uploader:id,name',
         ]);
 
         $accountOpeningRequest->load(['histories.user', 'submitter', 'verifier', 'approver', 'rejecter', 'unlocker', 'creator', 'lastPrinter', 'cbsTransmissions.user']);
@@ -1496,7 +1496,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
                 : AccountOpeningFiles::claimHeld($accountOpeningRequest, $row['file_held'] ?? null, $folder);
             $name = $file?->getClientOriginalName() ?? ($path !== null ? ($row['file_held_name'] ?? null) : null);
 
-            $accountOpeningRequest->documents()->updateOrCreate(
+            $document = $accountOpeningRequest->documents()->updateOrCreate(
                 ['document_type_id' => $documentTypeId],
                 array_filter([
                     'customer_id' => $customer->id,
@@ -1508,6 +1508,11 @@ class AccountOpeningController extends Controller implements HasMiddleware
                     'file_name' => $name,
                 ], fn ($value): bool => $value !== null)
             );
+
+            // A replaced file stays on record as an earlier version (issue #342).
+            if ($path !== null) {
+                $document->versions()->create(['file_path' => $path, 'file_name' => $name, 'uploaded_by' => $request->user()->id, 'uploaded_at' => now()]);
+            }
         }
 
         AccountOpeningFiles::clearHeld($accountOpeningRequest);

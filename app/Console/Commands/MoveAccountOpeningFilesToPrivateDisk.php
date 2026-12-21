@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Support\AccountOpeningFiles;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -20,6 +21,7 @@ class MoveAccountOpeningFilesToPrivateDisk extends Command
         'customer_individuals' => ['photograph_path', 'witness_signature_path'],
         'specimen_signatures' => ['signature_image_path', 'thumb_left_image_path', 'organization_stamp_path'],
         'customer_documents' => ['file_path'],
+        'customer_document_versions' => ['file_path'],
     ];
 
     protected $signature = 'aof:move-files-to-private';
@@ -41,6 +43,11 @@ class MoveAccountOpeningFilesToPrivateDisk extends Command
         $failed = 0;
 
         foreach (self::COLUMNS as $table => $columns) {
+            // A migration runs this command before the later tables exist.
+            if (! Schema::hasTable($table)) {
+                continue;
+            }
+
             foreach ($columns as $column) {
                 DB::table($table)->whereNotNull($column)->where($column, '!=', '')->orderBy('id')
                     ->select(['id', $column])
