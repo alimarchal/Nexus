@@ -151,7 +151,7 @@
                                     @endif
                                 </td>
                                 <td class="px-3 py-1.5">{{ $item->aksic?->account_no ?? '—' }}</td>
-                                <td class="px-3 py-1.5">{{ $item->aksic?->name ?? '—' }}</td>
+                                <td class="px-3 py-1.5">{{ $item->aksic?->name ?? '—' }}@if ($item->remarks)<div class="text-xs font-normal text-amber-700 dark:text-amber-300">{{ $item->remarks }}</div>@endif</td>
                                 <td class="px-3 py-1.5">{{ $item->district?->name ?? '—' }}</td>
                                 <td class="px-3 py-1.5">{{ $item->region?->name ?? '—' }}</td>
                                 <td class="px-3 py-1.5">{{ $item->branch?->code ?? '—' }}</td>
@@ -171,6 +171,43 @@
                     </tfoot>
                 </table>
             </div>
+
+            @if ($unallocated->isNotEmpty())
+                {{-- Received amounts whose case is not identified yet ------------------- --}}
+                <div class="overflow-hidden bg-white shadow-xl dark:bg-gray-800 sm:rounded-lg print:shadow-none">
+                    <h3 class="border-b border-gray-200 px-6 py-3 text-sm font-bold uppercase tracking-wide text-green-800 dark:border-gray-700 dark:text-green-400">Unallocated received &mdash; case not identified yet</h3>
+                    <table class="aksic-grid">
+                        <thead class="bg-gray-50 text-xs uppercase text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+                            <tr>
+                                <th class="px-3 py-2 text-left">#</th>
+                                <th class="px-3 py-2 text-left">Name (claim file)</th>
+                                <th class="px-3 py-2 text-left">CNIC (claim file)</th>
+                                <th class="px-3 py-2 text-center">Row in file</th>
+                                <th class="px-3 py-2 text-left">Remarks</th>
+                                <th class="px-3 py-2 text-right">Received</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+                            @foreach ($unallocated as $receipt)
+                                <tr>
+                                    <td class="px-3 py-1.5 text-gray-500">{{ $loop->iteration }}</td>
+                                    <td class="px-3 py-1.5">{{ $receipt->name }}</td>
+                                    <td class="px-3 py-1.5">{{ $receipt->cnic ?? '—' }}</td>
+                                    <td class="px-3 py-1.5 text-center">{{ $receipt->claim_file_row ?? '—' }}</td>
+                                    <td class="px-3 py-1.5">{{ $receipt->remarks ?? '—' }}</td>
+                                    <td class="px-3 py-1.5 text-right font-semibold">{{ number_format((float) $receipt->amount, 2) }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                        <tfoot class="bg-gray-100 font-bold dark:bg-gray-700">
+                            <tr>
+                                <td colspan="5" class="px-3 py-2 text-right">Unallocated total</td>
+                                <td class="px-3 py-2 text-right text-green-800 dark:text-green-300">{{ number_format((float) $unallocated->sum('amount'), 2) }}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            @endif
         </div>
     </div>
 </x-app-layout>

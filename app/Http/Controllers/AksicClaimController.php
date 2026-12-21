@@ -68,6 +68,7 @@ class AksicClaimController extends Controller implements HasMiddleware
             ->with(['district:id,name', 'region:id,name', 'branch:id,code,name', 'creator:id,name'])
             ->withCount(['items as visible_loans' => $itemScope])
             ->withSum(['items as visible_markup' => $itemScope], 'markup_amount')
+            ->withSum('unallocatedReceipts as unallocated_markup', 'amount')
             ->defaultSort('-claim_date')
             ->allowedSorts(['claim_date', 'claim_no', 'total_markup', 'total_loans'])
             ->paginate(15)
@@ -161,6 +162,10 @@ class AksicClaimController extends Controller implements HasMiddleware
         $aksicClaim->total_principal_outstanding = $aksicClaim->items->sum('principal_outstanding');
         $aksicClaim->total_markup = $aksicClaim->items->sum('markup_amount');
 
+        // Received amounts whose case is not identified yet belong to no office, so only users who see everything get them.
+        $unallocated = OfficeAccess::seesAll($user) ? $aksicClaim->unallocatedReceipts()->orderBy('claim_file_row')->get() : collect();
+        $aksicClaim->total_markup += $unallocated->sum('amount');
+
         $breakdowns = collect(self::GROUPS)->mapWithKeys(fn (string $label, string $key) => [
             $key => $aksicClaim->items
                 ->groupBy(fn ($item) => match ($key) {
@@ -181,6 +186,7 @@ class AksicClaimController extends Controller implements HasMiddleware
 
         return view('aksic-claims.show', [
             'claim' => $aksicClaim,
+            'unallocated' => $unallocated,
             'breakdowns' => $breakdowns,
             'groups' => self::GROUPS,
         ]);
