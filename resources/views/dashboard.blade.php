@@ -255,7 +255,7 @@
                 @endif
                 @if ($t['pending'])
                     <a href="{{ $pendingUrl }}" class="ak-alert ak-alert-warn" style="display:block;margin:0 0 10px;padding-top:7px;padding-bottom:7px;text-decoration:none">
-                        <b>{{ $n($t['pending']) }} {{ \Illuminate\Support\Str::plural('case', $t['pending']) }} awaiting approval.</b> Review and approve &rarr;
+                        <b>{{ $n($t['pending']) }} {{ \Illuminate\Support\Str::plural('case', $t['pending']) }} yet to be disbursed.</b> Review &rarr;
                     </a>
                 @endif
 
@@ -293,11 +293,6 @@
                             <span class="pk-kpi-label">Current quarter claim</span>
                             <span class="pk-kpi-value">{{ $rs($k['quarter_claim']) }}</span>
                             <span class="pk-kpi-hint">Mark-up due {{ $p['quarter']['label'] }}</span>
-                        </div>
-                        <div class="pk-kpi" style="--pk-c:#0e7490" title="Rs {{ number_format($k['claimed_to_date']) }}">
-                            <span class="pk-kpi-label">Claimed to date</span>
-                            <span class="pk-kpi-value">{{ $rs($k['claimed_to_date']) }}</span>
-                            <span class="pk-kpi-hint">Lodged in claims, not rejected</span>
                         </div>
                     </div>
 

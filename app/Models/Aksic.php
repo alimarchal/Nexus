@@ -110,8 +110,27 @@ class Aksic extends Model
     protected static function booted(): void
     {
         $bump = fn () => rescue(fn () => Cache::forever(self::STATS_VERSION_KEY, (string) microtime(true)), null, false);
+        static::saving(function (self $aksic): void {
+            $aksic->tier = self::tierForAmount($aksic->principal_amount ?? $aksic->amount) ?? $aksic->tier;
+        });
         static::saved($bump);
         static::deleted($bump);
+    }
+
+    /**
+     * Tier from the financing amount: 1 up to Rs 500,000, 2 up to Rs 1,000,000, 3 up to Rs 2,000,000.
+     */
+    public static function tierForAmount(int|float|string|null $amount): ?int
+    {
+        if ($amount === null || $amount === '' || (float) $amount <= 0) {
+            return null;
+        }
+
+        return match (true) {
+            (float) $amount <= 500000 => 1,
+            (float) $amount <= 1000000 => 2,
+            default => 3,
+        };
     }
 
     /**

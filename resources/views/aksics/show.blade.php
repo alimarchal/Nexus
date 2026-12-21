@@ -22,14 +22,15 @@
     $totalPayable = (float) $schedule->sum('total_installment');
     $totalPrincipal = (float) $schedule->sum('installment_per_month');
 
-    // #3 / #10: instalment 1 is the markup-only broken period; the rest are the
-    // regular instalments whose markup is checked against the scheme guideline.
+    // Instalment 1 is the markup-only broken period; the rest are the regular instalments.
     $brokenPeriodMarkup = (float) ($schedule->first()?->total_interest ?? 0);
     $regularMarkup = $totalInterest - $brokenPeriodMarkup;
-    $guidelineMarkup = ($aksic->principal_amount !== null && $aksic->tenure && $aksic->total_rate !== null)
-        ? (float) app(\App\Services\AksicAmortizationScheduleGenerator::class)
-            ->guidelineMarkup((string) $aksic->principal_amount, (int) $aksic->tenure, (string) $aksic->total_rate)
-        : null;
+    // Markup the Bank has received from the department: instalments of claims marked settled.
+    $ledgerRows = $schedule->isEmpty() ? collect() : app(\App\Services\AksicLedgerService::class)->forCase($aksic)['rows']->where('type', 'installment')->keyBy('installment_no');
+    $receivedByInstalment = fn ($row) => (float) ($ledgerRows->get($row->installment_no)?->markup_received ?? 0);
+    $markupReceived = (float) $ledgerRows->sum('markup_received');
+    $markupTotal = $schedule->isEmpty() ? (float) $aksic->total_interest : $totalInterest;
+    $markupRemaining = $markupTotal - $markupReceived;
     $isNewSchedule = $schedule->isNotEmpty() && (float) $schedule->first()->installment_per_month === 0.0;
 
     $canApprove = ! in_array($aksic->status, ['Reject', 'Rejected'], true) && $canModifyAksic;
@@ -194,7 +195,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 px-6 py-4 dark:border-gray-700">
                     <div class="flex items-center gap-3">
                         <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide ring-1 ring-inset {{ $statusClass }}">
-                            {{ $val($aksic->status) }}
+                            {{ $aksic->status === 'Pending' && blank($aksic->disbursement_date) ? 'Yet to be Disbursed' : $val($aksic->status) }}
                         </span>
                         @if ($aksic->bank_status)
                             <span class="text-xs text-gray-500 dark:text-gray-400">Bank status: {{ $aksic->bank_status }}</span>
@@ -228,6 +229,8 @@
                     <div class="px-6 py-4">
                         <dt class="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Total Markup</dt>
                         <dd class="mt-1 text-lg font-bold text-gray-900 dark:text-gray-100">{{ $money($aksic->total_interest) }}</dd>
+                        <dd class="mt-1 text-xs text-gray-500 dark:text-gray-400">Received: <b class="text-green-800 dark:text-green-300">{{ number_format($markupReceived, 2) }}</b></dd>
+                        <dd class="text-xs text-gray-500 dark:text-gray-400">Remaining: <b class="text-gray-900 dark:text-gray-100">{{ number_format($markupRemaining, 2) }}</b></dd>
                     </div>
                     <div class="px-6 py-4">
                         <dt class="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Total Payable</dt>
@@ -244,22 +247,43 @@
                 <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg">
                     <h3 class="mb-4 text-base font-bold uppercase tracking-wide text-green-800 dark:text-green-400">Applicant</h3>
                     <dl class="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+                        @if (filled($aksic->name))
                         <div><dt class="text-gray-500 dark:text-gray-400">Applicant Name</dt><dd class="font-semibold text-gray-900 dark:text-gray-100">{{ $val($aksic->name) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->father_name))
                         <div><dt class="text-gray-500 dark:text-gray-400">Father Name</dt><dd class="text-gray-900 dark:text-gray-100">{{ $val($aksic->father_name) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->cnic))
                         <div><dt class="text-gray-500 dark:text-gray-400">CNIC</dt><dd class="text-gray-900 dark:text-gray-100">{{ $val($aksic->cnic) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->cnic_issue_date))
                         <div><dt class="text-gray-500 dark:text-gray-400">CNIC Issue Date</dt><dd class="text-gray-900 dark:text-gray-100">{{ $date($aksic->cnic_issue_date) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->dob))
                         <div><dt class="text-gray-500 dark:text-gray-400">Date of Birth</dt><dd class="text-gray-900 dark:text-gray-100">{{ $date($aksic->dob) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->phone))
                         <div><dt class="text-gray-500 dark:text-gray-400">Phone</dt><dd class="text-gray-900 dark:text-gray-100">{{ $val($aksic->phone) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->quota))
                         <div><dt class="text-gray-500 dark:text-gray-400">Quota</dt><dd class="text-gray-900 dark:text-gray-100">{{ $val($aksic->quota) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->gender))
                         <div><dt class="text-gray-500 dark:text-gray-400">Gender</dt><dd class="text-gray-900 dark:text-gray-100">{{ $val($aksic->gender) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->permanent_address))
                         <div class="sm:col-span-2"><dt class="text-gray-500 dark:text-gray-400">Permanent Address</dt><dd class="whitespace-pre-line text-gray-900 dark:text-gray-100">{{ $val($aksic->permanent_address) }}</dd></div>
+                        @endif
                     </dl>
                 </div>
 
                 <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg">
                     <h3 class="mb-4 text-base font-bold uppercase tracking-wide text-green-800 dark:text-green-400">Business</h3>
                     <dl class="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+                        @if (filled($aksic->business_name))
                         <div><dt class="text-gray-500 dark:text-gray-400">Business Name</dt><dd class="font-semibold text-gray-900 dark:text-gray-100">{{ $val($aksic->business_name) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->business_type) || $aksic->is_startup_business)
                         <div>
                             <dt class="text-gray-500 dark:text-gray-400">Business Nature</dt>
                             <dd class="text-gray-900 dark:text-gray-100">
@@ -269,11 +293,22 @@
                                 @endif
                             </dd>
                         </div>
+                        @endif
+                        @if (filled($aksic->businessCategory?->name))
                         <div><dt class="text-gray-500 dark:text-gray-400">Business Category</dt><dd class="text-gray-900 dark:text-gray-100">{{ $val($aksic->businessCategory?->name) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->businessSubCategory?->name))
                         <div><dt class="text-gray-500 dark:text-gray-400">Business Sub Category</dt><dd class="text-gray-900 dark:text-gray-100">{{ $val($aksic->businessSubCategory?->name) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->tier))
                         <div><dt class="text-gray-500 dark:text-gray-400">Tier</dt><dd class="text-gray-900 dark:text-gray-100">{{ $val($aksic->tier) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->amount))
                         <div><dt class="text-gray-500 dark:text-gray-400">Applied Amount</dt><dd class="text-gray-900 dark:text-gray-100">{{ $money($aksic->amount) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->business_address))
                         <div class="sm:col-span-2"><dt class="text-gray-500 dark:text-gray-400">Business Address</dt><dd class="whitespace-pre-line text-gray-900 dark:text-gray-100">{{ $val($aksic->business_address) }}</dd></div>
+                        @endif
                     </dl>
                 </div>
             </div>
@@ -283,13 +318,25 @@
                 <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg">
                     <h3 class="mb-4 text-base font-bold uppercase tracking-wide text-green-800 dark:text-green-400">Location, Branch &amp; Fee</h3>
                     <dl class="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+                        @if (filled($aksic->district?->name ?? $aksic->district_name))
                         <div><dt class="text-gray-500 dark:text-gray-400">District</dt><dd class="font-semibold text-gray-900 dark:text-gray-100">{{ $val($aksic->district?->name ?? $aksic->district_name) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->tehsil_name))
                         <div><dt class="text-gray-500 dark:text-gray-400">Tehsil</dt><dd class="text-gray-900 dark:text-gray-100">{{ $val($aksic->tehsil_name) }}</dd></div>
+                        @endif
                         <div><dt class="text-gray-500 dark:text-gray-400">Financing Branch</dt><dd class="text-gray-900 dark:text-gray-100">{{ $aksic->branch ? $aksic->branch->code.' - '.$aksic->branch->name : $dash }}</dd></div>
+                        @if (filled($aksic->applicant_choosed_branch_code))
                         <div><dt class="text-gray-500 dark:text-gray-400">Branch Chosen by Applicant</dt><dd class="text-gray-900 dark:text-gray-100">{{ $val($aksic->applicant_choosed_branch_code) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->challan_branch_code))
                         <div><dt class="text-gray-500 dark:text-gray-400">Challan Branch Code</dt><dd class="text-gray-900 dark:text-gray-100">{{ $val($aksic->challan_branch_code) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->fee_branch_code))
                         <div><dt class="text-gray-500 dark:text-gray-400">Fee Collecting Branch</dt><dd class="text-gray-900 dark:text-gray-100">{{ $val($aksic->fee_branch_code) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->challan_fee))
                         <div><dt class="text-gray-500 dark:text-gray-400">Challan Fee</dt><dd class="text-gray-900 dark:text-gray-100">{{ $money($aksic->challan_fee) }}</dd></div>
+                        @endif
                         @if ($rule)
                             <div><dt class="text-gray-500 dark:text-gray-400">Scheme Rule</dt>
                                 <dd class="text-gray-900 dark:text-gray-100">
@@ -306,9 +353,13 @@
                 <div class="overflow-hidden bg-white p-6 shadow-xl dark:bg-gray-800 sm:rounded-lg">
                     <h3 class="mb-4 text-base font-bold uppercase tracking-wide text-green-800 dark:text-green-400">Financing &amp; Security</h3>
                     <dl class="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+                        @if (filled($aksic->account_no))
                         <div><dt class="text-gray-500 dark:text-gray-400">Account No</dt><dd class="font-semibold text-gray-900 dark:text-gray-100">{{ $val($aksic->account_no) }}</dd></div>
+                        @endif
                         <div><dt class="text-gray-500 dark:text-gray-400">Date of Disbursement</dt><dd class="font-semibold text-gray-900 dark:text-gray-100">{{ \App\Support\AksicDate::display($aksic->disbursement_date, 'Not disbursed') }}</dd></div>
+                        @if (filled($aksic->principal_amount))
                         <div><dt class="text-gray-500 dark:text-gray-400">Principal Amount</dt><dd class="font-semibold text-gray-900 dark:text-gray-100">{{ $money($aksic->principal_amount) }}</dd></div>
+                        @endif
                         <div><dt class="text-gray-500 dark:text-gray-400">Tenure</dt><dd class="text-gray-900 dark:text-gray-100">{{ $aksic->tenure ? $aksic->tenure.' Months' : $dash }}</dd></div>
                         <div>
                             <dt class="text-gray-500 dark:text-gray-400">Site Visit</dt>
@@ -319,6 +370,7 @@
                                 @endif
                             </dd>
                         </div>
+                        @if (filled($aksic->consent_entry) || $aksic->consent_date)
                         <div>
                             <dt class="text-gray-500 dark:text-gray-400">Consent</dt>
                             <dd class="text-gray-900 dark:text-gray-100">
@@ -328,11 +380,20 @@
                                 @endif
                             </dd>
                         </div>
+                        @endif
+                        @if (filled($aksic->liquid_security))
                         <div class="sm:col-span-2"><dt class="text-gray-500 dark:text-gray-400">Liquid Security</dt><dd class="whitespace-pre-line text-gray-900 dark:text-gray-100">{{ $val($aksic->liquid_security) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->personal_guarantees))
                         <div class="sm:col-span-2"><dt class="text-gray-500 dark:text-gray-400">Personal Guarantees</dt><dd class="whitespace-pre-line text-gray-900 dark:text-gray-100">{{ $val($aksic->personal_guarantees) }}</dd></div>
+                        @endif
+                        @if (filled($aksic->mortgage))
                         <div class="sm:col-span-2"><dt class="text-gray-500 dark:text-gray-400">Mortgage</dt><dd class="whitespace-pre-line text-gray-900 dark:text-gray-100">{{ $val($aksic->mortgage) }}</dd></div>
+                        @endif
                         <div><dt class="text-gray-500 dark:text-gray-400">Last Updated</dt><dd class="text-gray-900 dark:text-gray-100">{{ $aksic->updated_at?->format('d.m.Y H:i') ?? $dash }}</dd></div>
+                        @if (filled($aksic->updater?->name))
                         <div><dt class="text-gray-500 dark:text-gray-400">Updated By</dt><dd class="text-gray-900 dark:text-gray-100">{{ $val($aksic->updater?->name) }}</dd></div>
+                        @endif
                     </dl>
                 </div>
             </div>
@@ -357,7 +418,7 @@
                 </div>
 
                 @if ($schedule->isNotEmpty())
-                    <dl class="grid grid-cols-1 gap-px border-b border-gray-200 bg-gray-200 text-sm dark:border-gray-700 dark:bg-gray-700 sm:grid-cols-4">
+                    <dl class="grid grid-cols-1 gap-px border-b border-gray-200 bg-gray-200 text-sm dark:border-gray-700 dark:bg-gray-700 sm:grid-cols-3">
                         <div class="bg-white px-6 py-3 dark:bg-gray-800">
                             <dt class="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Broken-period markup (instalment 1)</dt>
                             <dd class="mt-1 font-semibold tabular-nums text-gray-900 dark:text-gray-100">{{ $isNewSchedule ? number_format($brokenPeriodMarkup, 2) : $dash }}</dd>
@@ -365,19 +426,6 @@
                         <div class="bg-white px-6 py-3 dark:bg-gray-800">
                             <dt class="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Regular markup ({{ $aksic->tenure }} instalments)</dt>
                             <dd class="mt-1 font-semibold tabular-nums text-gray-900 dark:text-gray-100">{{ $isNewSchedule ? number_format($regularMarkup, 2) : $dash }}</dd>
-                        </div>
-                        <div class="bg-white px-6 py-3 dark:bg-gray-800">
-                            <dt class="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Scheme guideline markup</dt>
-                            <dd class="mt-1 font-semibold tabular-nums text-gray-900 dark:text-gray-100">
-                                {{ $guidelineMarkup === null ? $dash : number_format($guidelineMarkup, 2) }}
-                                @if ($isNewSchedule && $guidelineMarkup !== null)
-                                    @if (abs($regularMarkup - $guidelineMarkup) < 0.01)
-                                        <span class="ml-1 rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-green-800 dark:bg-green-900/50 dark:text-green-200">Matches</span>
-                                    @else
-                                        <span class="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-red-800 dark:bg-red-900/50 dark:text-red-200">Differs</span>
-                                    @endif
-                                @endif
-                            </dd>
                         </div>
                         <div class="bg-white px-6 py-3 dark:bg-gray-800">
                             <dt class="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Total markup</dt>
@@ -409,6 +457,7 @@
                                     <th class="num">Markup per Year</th>
                                     <th class="num">Markup per Month</th>
                                     <th class="num">Markup</th>
+                                    <th class="num">Markup Received</th>
                                     <th class="ctr">Days</th>
                                     <th class="num">Total Instalment</th>
                                     <th class="num">Outstanding Balance</th>
@@ -429,6 +478,7 @@
                                         <td class="num">{{ number_format((float) $row->product, 2) }}</td>
                                         <td class="num">{{ number_format((float) $row->interest_rate_per_month, 2) }}</td>
                                         <td class="num">{{ number_format((float) $row->total_interest, 2) }}</td>
+                                        <td class="num">{{ $receivedByInstalment($row) > 0 ? number_format($receivedByInstalment($row), 2) : $dash }}</td>
                                         <td class="ctr">{{ $row->days }}</td>
                                         <td class="num"><b>{{ number_format((float) $row->total_installment, 2) }}</b></td>
                                         <td class="num">{{ number_format((float) $row->principal_balance_after_installment, 2) }}</td>
@@ -441,6 +491,7 @@
                                     <td class="num">{{ number_format($totalPrincipal, 2) }}</td>
                                     <td colspan="2"></td>
                                     <td class="num">{{ number_format($totalInterest, 2) }}</td>
+                                    <td class="num">{{ number_format($markupReceived, 2) }}</td>
                                     <td class="ctr">{{ $schedule->sum('days') }}</td>
                                     <td class="num">{{ number_format($totalPayable, 2) }}</td>
                                     <td class="num">0.00</td>

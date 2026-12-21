@@ -1,6 +1,6 @@
 <div class="pk-card">
     <div class="db-card-head">
-        <div><h3>Awaiting approval</h3><p class="pk-sub">Newest pending cases</p></div>
+        <div><h3>Yet to be disbursed</h3><p class="pk-sub">Newest pending cases</p></div>
         @if ($aksic['totals']['pending'])<a href="{{ route('aksic.index', ['filter' => ['schedule' => 'pending']]) }}">All {{ number_format($aksic['totals']['pending']) }} →</a>@endif
     </div>
     @if (empty($aksic['recent_pending']))
