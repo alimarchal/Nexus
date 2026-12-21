@@ -5,7 +5,6 @@ use App\Models\AccountProduct;
 use App\Models\Branch;
 use App\Models\Currency;
 use App\Models\CustomerCategory;
-use App\Models\Gender;
 use App\Models\IdentificationDocumentType;
 use App\Models\OperatingInstruction;
 use App\Models\User;
@@ -37,9 +36,7 @@ function startStrictAof(mixed $test): AccountOpeningRequest
 
 function fillCif(mixed $test, AccountOpeningRequest $request, array $extra = []): TestResponse
 {
-    return $test->actingAs($test->admin)->put(route('account-openings.steps.update', [$request, 'cif']), [
-        'full_name' => 'Ali Raza', 'date_of_birth' => '1990-05-04', 'gender_id' => Gender::code('MALE')->firstOrFail()->id, ...$extra,
-    ]);
+    return $test->actingAs($test->admin)->put(route('account-openings.steps.update', [$request, 'cif']), requiredCifFields($extra));
 }
 
 test('with strict steps on, a later step stays closed until the earlier ones are complete', function () {

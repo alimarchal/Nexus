@@ -119,6 +119,40 @@ final class AccountOpeningWorkflow
         }
     }
 
+    /** The events that change what a reviewer decides on: the form's data, its stage or its risk category. */
+    private const FORM_CHANGES = ['started', 'step_saved', 'transition', 'category_set', 'reopened', 'version_moved'];
+
+    /**
+     * Which version of the form a page shows: the number of the last event that changed it. Views, prints, comments and
+     * picking do not count, so they never make an open page out of date.
+     */
+    public function formVersion(WorkflowInstance $instance): int
+    {
+        return (int) WorkflowEvent::query()->where('instance_id', $instance->id)->whereIn('event', self::FORM_CHANGES)->max('id');
+    }
+
+    /**
+     * An action clicked on the request page (issue #336). It is refused when the form has changed since that page was
+     * opened, or when the button belongs to another stage, so nobody approves data they have not seen.
+     *
+     * @param  array{reason?: string|null, note?: string|null}  $input
+     */
+    public function performFromPage(AccountOpeningRequest $request, User $user, WorkflowTransition $transition, ?int $formVersion, array $input = []): WorkflowInstance
+    {
+        return DB::transaction(function () use ($request, $user, $transition, $formVersion, $input): WorkflowInstance {
+            $instance = $this->instance($request) ?? throw new AccountOpeningWorkflowException('This request is not in the workflow.');
+            $locked = WorkflowInstance::query()->lockForUpdate()->findOrFail($instance->id);
+
+            // Not theirs to act on any more (or never was): the usual message says where the form is now.
+            $canAct = $this->engine->availableActions($locked, $user)->contains('action', $transition->action);
+            if ($canAct && ((int) $transition->from_stage_id !== (int) $locked->current_stage_id || $formVersion !== $this->formVersion($locked))) {
+                throw new AccountOpeningWorkflowException('This form has changed since you opened it. Check it again below, then choose your action.');
+            }
+
+            return $this->perform($request, $user, $transition->action, $input);
+        });
+    }
+
     /**
      * The inputter's submit: "submit" at the start, "resubmit" after a data change asked for by observations.
      *

@@ -44,6 +44,7 @@ use App\Models\ZakatExemptionReason;
 use App\Services\AccountOpeningWorkflow;
 use App\Services\Workflow\ActorResolver;
 use App\Services\Workflow\ObservationService;
+use App\Support\AccountOpeningCompleteness;
 use App\Support\AccountOpeningFiles;
 use App\Support\AccountOpeningForms;
 use App\Support\AccountOpeningSteps;
@@ -53,6 +54,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -436,6 +438,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
         return view('account-openings.show', [
             'accountOpeningRequest' => $accountOpeningRequest,
             'progress' => $this->progress($accountOpeningRequest),
+            'missingItems' => $accountOpeningRequest->isEditable() ? AccountOpeningCompleteness::missing($accountOpeningRequest) : [],
             'workflow' => $this->workflow,
             'nextStep' => AccountOpeningSteps::next($this->progress($accountOpeningRequest)),
             ...$this->workflowView($accountOpeningRequest, $user),
@@ -606,6 +609,14 @@ class AccountOpeningController extends Controller implements HasMiddleware
                 ->with('error', 'Your changes are saved, but “'.self::STEPS[$step].'” is not complete yet. Fill in the required details to continue to the next step.');
         }
 
+        // Saved, but a field marked * (or the Terms, a signature) is still empty: stay here and name it (issue #332).
+        $missingHere = Arr::only(AccountOpeningCompleteness::missing($accountOpeningRequest->fresh()), [$step]);
+        if ($next !== null && ! $request->boolean('save_and_exit') && AccountOpeningSteps::strict() && $missingHere !== []) {
+            return redirect()
+                ->route('account-openings.steps.edit', [$accountOpeningRequest, $step])
+                ->with('error', 'Your changes are saved, but this step is not complete yet. Still missing: '.implode(', ', $missingHere[$step]).'.');
+        }
+
         if ($request->boolean('save_and_exit') || $next === null) {
             return redirect()
                 ->route('account-openings.show', $accountOpeningRequest)
@@ -675,6 +686,13 @@ class AccountOpeningController extends Controller implements HasMiddleware
 
         if ($missing->isNotEmpty()) {
             return back()->with('error', 'Complete every step before submitting: '.$missing->map(fn ($k) => self::STEPS[$k])->implode(', '));
+        }
+
+        // Every step was saved, but "Save & Exit" lets an unfinished step through, so check what is in them (issue #332).
+        $missingItems = AccountOpeningCompleteness::missing($accountOpeningRequest);
+
+        if ($missingItems !== []) {
+            return back()->with('error', 'Not submitted. Still missing: '.AccountOpeningCompleteness::describe($missingItems, self::STEPS));
         }
 
         return $this->runWorkflow($accountOpeningRequest, $this->submittedMessage($accountOpeningRequest), function () use ($accountOpeningRequest, $remarks): void {

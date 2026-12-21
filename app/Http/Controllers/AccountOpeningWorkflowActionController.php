@@ -49,9 +49,12 @@ class AccountOpeningWorkflowActionController extends Controller implements HasMi
         $input = $request->validate([
             'reason' => [$transition->requires_reason ? 'required' : 'nullable', 'string', 'max:2000'],
             'note' => ['nullable', 'string', 'max:2000'],
+            'form_version' => ['nullable', 'integer'],
         ], ['reason.required' => 'Please give a reason.']);
+        $formVersion = isset($input['form_version']) ? (int) $input['form_version'] : null;
+        unset($input['form_version']);
 
-        return $this->run($accountOpeningRequest, $transition->label.' done.', fn () => $this->workflow->perform($accountOpeningRequest, $request->user(), $transition->action, $input));
+        return $this->run($accountOpeningRequest, $transition->label.' done.', fn () => $this->workflow->performFromPage($accountOpeningRequest, $request->user(), $transition, $formVersion, $input));
     }
 
     public function pick(Request $request, AccountOpeningRequest $accountOpeningRequest): RedirectResponse

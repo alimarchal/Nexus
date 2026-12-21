@@ -105,6 +105,7 @@
                                 x-data="{ open: {{ $errors->has('reason') && old('transition') == $transition->id ? 'true' : 'false' }} }" @keydown.escape="open = false">
                                 @csrf
                                 <input type="hidden" name="transition" value="{{ $transition->id }}">
+                                <input type="hidden" name="form_version" value="{{ $workflow->formVersion($instance) }}">
                                 @if ($transition->requires_reason)
                                     <button type="button" @click="open = !open" :aria-expanded="open" data-action="{{ $transition->action }}"
                                         class="inline-flex items-center rounded-md border {{ $small ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm' }} font-semibold {{ $buttonTone[$transition->style] ?? $buttonTone['primary'] }}">{{ $transition->label }}…</button>

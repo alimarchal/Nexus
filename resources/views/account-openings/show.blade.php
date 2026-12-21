@@ -5,10 +5,17 @@
     $steps = \App\Http\Controllers\AccountOpeningController::STEPS;
     $allComplete = collect($progress)->every(fn (array $row): bool => $row['complete']);
     $stepsLeft = collect($progress)->reject(fn (array $row): bool => $row['complete'])->count();
-    $submitBlocked = $allComplete ? null : [
+    $stepsSaved = $allComplete;
+    $missingCount = collect($missingItems)->flatten()->count();
+    $allComplete = $allComplete && $missingItems === [];
+    $nextStep = $stepsSaved && $missingItems !== [] ? array_key_first($missingItems) : $nextStep;
+    $submitBlocked = $allComplete ? null : ($stepsSaved ? [
+        'text' => 'Add '.$missingCount.' missing '.\Illuminate\Support\Str::plural('item', $missingCount).' to submit',
+        'url' => '#missing-items',
+    ] : [
         'text' => 'Finish '.$stepsLeft.' more '.\Illuminate\Support\Str::plural('step', $stepsLeft).' to submit',
         'url' => route('account-openings.steps.edit', [$accountOpeningRequest, $nextStep]),
-    ];
+    ]);
 @endphp
 
 <x-app-layout>
@@ -64,7 +71,7 @@
         <x-status-message />
 
         @php
-            $stepsDone = collect($progress)->filter(fn (array $row): bool => $row['complete'])->count();
+            $stepsDone = collect($progress)->filter(fn (array $row, string $key): bool => $row['complete'] && ! isset($missingItems[$key]))->count();
             $lockedSteps = \App\Support\AccountOpeningSteps::locked($progress);
             $strictSteps = \App\Support\AccountOpeningSteps::strict();
             // An empty field is shown as a visible "Not given" badge, so a reviewer sees the gap instead of a dash.
@@ -97,6 +104,23 @@
                 @include('account-openings.partials.workflow')
                 @include('account-openings.partials.turnaround-stages')
 
+                {{-- What is still empty in the saved steps: Submit stays off until this list is gone (issue #332). --}}
+                @if ($missingItems !== [])
+                    <section class="uf-card" id="missing-items" aria-labelledby="missing-items-title" data-no-comment data-missing-items>
+                        <div class="uf-card-head"><h2 class="uf-card-title" id="missing-items-title">Still missing before you can submit</h2></div>
+                        <ul class="space-y-3 px-5 py-3 text-sm">
+                            @foreach ($missingItems as $key => $items)
+                                <li>
+                                    <a class="font-semibold text-blue-900 underline" href="{{ route('account-openings.steps.edit', [$accountOpeningRequest, $key]) }}">{{ $steps[$key] }}</a>
+                                    <ul class="pl-5 list-disc text-gray-800">
+                                        @foreach ($items as $item) <li>{{ $item }}</li> @endforeach
+                                    </ul>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </section>
+                @endif
+
                 {{-- Step-wise progress: open while the inputter fills the form, folded once it is submitted. --}}
                 <details class="uf-card" aria-label="Steps" id="steps" data-no-comment @if ($accountOpeningRequest->isEditable()) open @endif>
                     <summary class="uf-card-head cursor-pointer">
@@ -107,7 +131,8 @@
                         <ol class="aof-steps">
                             @foreach ($steps as $key => $label)
                                 @php
-                                    $done = $progress[$key]['complete'];
+                                    $hasGaps = isset($missingItems[$key]);
+                                    $done = $progress[$key]['complete'] && ! $hasGaps;
                                     $isLockedStep = isset($lockedSteps[$key]);
                                     $isNext = $key === $nextStep && ! $allComplete;
                                     $canOpen = $accountOpeningRequest->isEditable() && ! $isLockedStep;
@@ -123,6 +148,7 @@
                                         <small>
                                             @if ($done) Complete
                                             @elseif ($isLockedStep) Locked until “{{ $steps[$lockedSteps[$key]] }}” is complete
+                                            @elseif ($progress[$key]['complete']) Saved, {{ count($missingItems[$key]) }} missing
                                             @elseif ($isNext) Next step to fill in
                                             @else Not started @endif
                                         </small>

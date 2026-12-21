@@ -39,6 +39,12 @@ class UpdateAccountOpeningStepRequest extends FormRequest
     /** The image fields of each applicant row on the Applicants & Signatures step. */
     private const HOLDER_IMAGES = ['signature_image', 'thumb_image', 'stamp_image'];
 
+    /** The most an amount box takes (#340): inside the decimal(18,2) columns, and small enough to be kept exactly as typed. */
+    public const MAX_AMOUNT = '999999999999.99';
+
+    /** The most a "how many a month" or "how many employees" box takes. */
+    public const MAX_COUNT = 9999999;
+
     public function authorize(): bool
     {
         return $this->user()?->can('make account openings') ?? false;
@@ -213,6 +219,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'initial_deposit.min' => 'The initial deposit cannot be negative.',
             'initial_deposit.decimal' => 'The initial deposit can have at most 2 decimal places.',
             'initial_deposit.numeric' => 'Enter the initial deposit as an amount, for example '.number_format((float) config('account_opening.minimum_initial_deposit'), 2, '.', '').'.',
+            ...$this->amountMessages(),
             'terms_and_conditions_accepted.accepted' => 'Please review and accept the Terms and Conditions before continuing.',
             '*.before_or_equal' => 'The :attribute cannot be a future date.',
             'identifications.*.issue_date.before_or_equal' => 'The issued date cannot be a future date.',
@@ -225,6 +232,14 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'witness_signature.mimes' => 'The witness signature must be a JPG or PNG image.',
             'witness_signature.max' => 'The witness signature must be under 2 MB.',
         ];
+    }
+
+    /** @return array<string, string> */
+    private function amountMessages(): array
+    {
+        return collect(['initial_deposit', 'monthly_income', 'monthly_net_income', 'expected_monthly_credit_amount', 'expected_monthly_debit_amount', 'expected_iftt_amount', 'expected_oftt_amount'])
+            ->mapWithKeys(fn (string $field): array => ["{$field}.max" => 'The amount is too large. The most you can enter is '.number_format((float) self::MAX_AMOUNT, 2).'.'])
+            ->all();
     }
 
     /**
@@ -708,7 +723,13 @@ class UpdateAccountOpeningStepRequest extends FormRequest
      */
     private function initialDepositRules(): array
     {
-        return ['nullable', 'numeric', 'decimal:0,2', 'min:0'];
+        return $this->amountRules();
+    }
+
+    /** @return array<int, string> */
+    private function amountRules(): array
+    {
+        return ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:'.self::MAX_AMOUNT];
     }
 
     /**
@@ -780,7 +801,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'main_geographic_area' => ['nullable', 'string', 'max:200'],
             'outside_pakistan_country' => ['nullable', 'string', 'max:100'],
             'outside_pakistan_province' => ['nullable', 'string', 'max:100'],
-            'number_of_employees' => ['nullable', 'integer', 'min:0'],
+            'number_of_employees' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_COUNT],
             'is_dnfbp' => ['nullable', 'boolean'],
 
             'photograph' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:2048'],
@@ -1008,9 +1029,9 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'nature_of_work' => ['nullable', 'string', 'max:200'],
             'home_remittance_country_id' => ['nullable', 'uuid', 'exists:countries,id'],
             'home_remittance_relationship' => ['nullable', 'string', 'max:120'],
-            'monthly_income' => ['nullable', 'numeric', 'min:0'],
-            'monthly_net_income' => ['nullable', 'numeric', 'min:0'],
-            'number_of_employees' => ['nullable', 'integer', 'min:0'],
+            'monthly_income' => $this->amountRules(),
+            'monthly_net_income' => $this->amountRules(),
+            'number_of_employees' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_COUNT],
 
             'credit_modes' => ['nullable', 'array'],
             'credit_modes.*' => ['uuid', 'exists:transaction_modes,id'],
@@ -1027,12 +1048,12 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'counter_party_other' => ['nullable', 'string', 'max:120'],
 
             'initial_deposit' => $this->initialDepositRules(),
-            'expected_monthly_credit_amount' => ['nullable', 'numeric', 'min:0'],
-            'expected_monthly_credit_count' => ['nullable', 'integer', 'min:0'],
-            'expected_monthly_debit_amount' => ['nullable', 'numeric', 'min:0'],
-            'expected_monthly_debit_count' => ['nullable', 'integer', 'min:0'],
-            'expected_iftt_amount' => ['nullable', 'numeric', 'min:0'],
-            'expected_oftt_amount' => ['nullable', 'numeric', 'min:0'],
+            'expected_monthly_credit_amount' => $this->amountRules(),
+            'expected_monthly_credit_count' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_COUNT],
+            'expected_monthly_debit_amount' => $this->amountRules(),
+            'expected_monthly_debit_count' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_COUNT],
+            'expected_iftt_amount' => $this->amountRules(),
+            'expected_oftt_amount' => $this->amountRules(),
             'currency_symbol' => ['nullable', 'string', 'max:10'],
 
             'ubos' => ['nullable', 'array'],

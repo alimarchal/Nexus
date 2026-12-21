@@ -568,6 +568,7 @@
                     <x-label for="number_of_employees" value="Number of Employees" />
                     <x-input id="number_of_employees" name="number_of_employees" type="number" min="0"
                         class="mt-1 block w-full" :value="old('number_of_employees', $organization?->number_of_employees)" />
+                    <x-input-error for="number_of_employees" class="mt-1" />
                 </div>
 
                 <div class="md:col-span-2">

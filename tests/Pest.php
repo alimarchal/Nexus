@@ -3,13 +3,20 @@
 use App\Models\AccountOpeningRequest;
 use App\Models\AccountProduct;
 use App\Models\AccountPurpose;
+use App\Models\Country;
 use App\Models\Currency;
 use App\Models\CustomerCategory;
+use App\Models\DocumentRequirement;
 use App\Models\Gender;
 use App\Models\IdentificationDocumentType;
 use App\Models\IncomeSource;
+use App\Models\MaritalStatus;
 use App\Models\OperatingInstruction;
+use App\Models\Profession;
+use App\Models\Relationship;
 use App\Models\User;
+use App\Models\WorkflowTransition;
+use App\Services\AccountOpeningWorkflow;
 use App\Services\CoreBanking\CoreBankingSandbox;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -17,6 +24,7 @@ use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /*
@@ -108,7 +116,7 @@ function completeAof(mixed $test, User $user): AccountOpeningRequest
         ->put(route('account-openings.steps.update', [$request, $step]), $data)
         ->assertSessionHasNoErrors();
 
-    $put('cif', ['full_name' => 'Ali Raza', 'date_of_birth' => '1990-05-04', 'gender_id' => Gender::code('MALE')->firstOrFail()->id]);
+    $put('cif', requiredCifFields(['full_name' => 'Ali Raza', 'date_of_birth' => '1990-05-04']));
     $put('identification', [
         'identifications' => [['identification_document_type_id' => IdentificationDocumentType::code('CNIC')->firstOrFail()->id, 'document_number' => '81303-1234567-1']],
         'addresses' => ['permanent_residential' => ['city' => 'Muzaffarabad']],
@@ -129,9 +137,58 @@ function completeAof(mixed $test, User $user): AccountOpeningRequest
     $put('cdd', [
         'income_sources' => [IncomeSource::code('SALARIED')->firstOrFail()->id],
         'account_purposes' => [AccountPurpose::code('SAVING')->firstOrFail()->id],
+        'documents' => mandatoryDocuments($request),
     ]);
 
     return $request->fresh();
+}
+
+/** Clicks a workflow button on the request page as it looks now, with the page's form version. */
+function clickAction(mixed $test, User $user, AccountOpeningRequest $request, WorkflowTransition $transition, array $input = []): TestResponse
+{
+    $workflow = app(AccountOpeningWorkflow::class);
+
+    return actAs($test, $user)->post(route('account-openings.workflow.perform', [$request, $transition]), [
+        'form_version' => $workflow->formVersion($workflow->instance($request->fresh())), ...$input,
+    ]);
+}
+
+/**
+ * Every field marked * on step 1 for an individual.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function requiredCifFields(array $overrides = []): array
+{
+    $pakistan = Country::where('iso2', 'PK')->firstOrFail()->id;
+
+    return [
+        'full_name' => 'Ali Raza',
+        'date_of_birth' => '1990-05-04',
+        'gender_id' => Gender::code('MALE')->firstOrFail()->id,
+        'parentage_relationship_id' => Relationship::where('context_parentage', true)->firstOrFail()->id,
+        'mother_maiden_name' => 'Amina Bibi',
+        'marital_status_id' => MaritalStatus::firstOrFail()->id,
+        'residence_country_id' => $pakistan,
+        'profession_id' => Profession::where('code', 'PROF_OTHERS')->firstOrFail()->id,
+        'nationalities' => [$pakistan],
+        ...$overrides,
+    ];
+}
+
+/**
+ * A file for every mandatory document of the request's customer category, as the checklist on step 6 sends them.
+ *
+ * @return array<string, array<string, mixed>>
+ */
+function mandatoryDocuments(AccountOpeningRequest $request): array
+{
+    return DocumentRequirement::where('customer_category_id', $request->customer->customer_category_id)
+        ->where('is_mandatory', true)
+        ->pluck('document_type_id')
+        ->mapWithKeys(fn (string $id): array => [$id => ['status' => 'received', 'file' => UploadedFile::fake()->create('document.pdf', 5, 'application/pdf')]])
+        ->all();
 }
 
 function submitAs(mixed $test, User $user, AccountOpeningRequest $request, ?string $remarks = null): void

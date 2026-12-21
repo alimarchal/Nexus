@@ -56,7 +56,7 @@
                     <div class="md:col-span-2">
                         <p class="text-sm font-medium">
                             {{ $requirement->documentType->name }}
-                            @if ($requirement->is_mandatory)
+                            @if (\App\Support\AccountOpeningCompleteness::requiresDocument($requirement, $accountOpeningRequest))
                                 <span class="ml-1 rounded bg-red-100 px-1 text-[10px] font-bold text-red-700">MANDATORY</span>
                             @endif
                         </p>
@@ -282,11 +282,13 @@
                     <x-label for="monthly_income" value="Monthly Income" />
                     <x-input id="monthly_income" name="monthly_income" type="number" step="0.01" min="0" class="mt-1 block w-full"
                         :value="old('monthly_income', $dueDiligence?->monthly_income)" />
+                    <x-input-error for="monthly_income" class="mt-1" />
                 </div>
                 <div class="{{ $incomeSpan }}">
                     <x-label for="monthly_net_income" value="Monthly Net Income (business)" />
                     <x-input id="monthly_net_income" name="monthly_net_income" type="number" step="0.01" min="0" class="mt-1 block w-full"
                         :value="old('monthly_net_income', $dueDiligence?->monthly_net_income)" />
+                    <x-input-error for="monthly_net_income" class="mt-1" />
                 </div>
                 {{-- Business CDD only: "Number of employees" (AOF-Ind p.15 / AOF-Ent p.17) --}}
                 @if ($customer->needsOrganizationProfile())
@@ -294,6 +296,7 @@
                         <x-label for="cdd_number_of_employees" value="Number of Employees" />
                         <x-input id="cdd_number_of_employees" name="number_of_employees" type="number" min="0" class="mt-1 block w-full"
                             :value="old('number_of_employees', $dueDiligence?->number_of_employees)" />
+                        <x-input-error for="number_of_employees" class="mt-1" />
                     </div>
                 @endif
             </div>
@@ -376,11 +379,13 @@
                     <x-label for="expected_iftt_amount" value="Expected IFTT amount / month" />
                     <x-input id="expected_iftt_amount" name="expected_iftt_amount" type="number" step="0.01" min="0" class="mt-1 block w-full"
                         :value="old('expected_iftt_amount', $dueDiligence?->expected_iftt_amount)" />
+                    <x-input-error for="expected_iftt_amount" class="mt-1" />
                 </div>
                 <div>
                     <x-label for="expected_oftt_amount" value="Expected OFTT amount / month" />
                     <x-input id="expected_oftt_amount" name="expected_oftt_amount" type="number" step="0.01" min="0" class="mt-1 block w-full"
                         :value="old('expected_oftt_amount', $dueDiligence?->expected_oftt_amount)" />
+                    <x-input-error for="expected_oftt_amount" class="mt-1" />
                 </div>
 
                 <p class="aof-group md:col-span-4">Monthly turnover</p>
@@ -388,21 +393,25 @@
                     <x-label for="expected_monthly_credit_amount" value="Expected Credit / month (amount)" />
                     <x-input id="expected_monthly_credit_amount" name="expected_monthly_credit_amount" type="number" step="0.01" min="0"
                         class="mt-1 block w-full" :value="old('expected_monthly_credit_amount', $dueDiligence?->expected_monthly_credit_amount)" />
+                    <x-input-error for="expected_monthly_credit_amount" class="mt-1" />
                 </div>
                 <div>
                     <x-label for="expected_monthly_credit_count" value="No. of credit transactions" />
                     <x-input id="expected_monthly_credit_count" name="expected_monthly_credit_count" type="number" min="0" class="mt-1 block w-full"
                         :value="old('expected_monthly_credit_count', $dueDiligence?->expected_monthly_credit_count)" />
+                    <x-input-error for="expected_monthly_credit_count" class="mt-1" />
                 </div>
                 <div>
                     <x-label for="expected_monthly_debit_amount" value="Expected Debit / month (amount)" />
                     <x-input id="expected_monthly_debit_amount" name="expected_monthly_debit_amount" type="number" step="0.01" min="0"
                         class="mt-1 block w-full" :value="old('expected_monthly_debit_amount', $dueDiligence?->expected_monthly_debit_amount)" />
+                    <x-input-error for="expected_monthly_debit_amount" class="mt-1" />
                 </div>
                 <div>
                     <x-label for="expected_monthly_debit_count" value="No. of debit transactions" />
                     <x-input id="expected_monthly_debit_count" name="expected_monthly_debit_count" type="number" min="0" class="mt-1 block w-full"
                         :value="old('expected_monthly_debit_count', $dueDiligence?->expected_monthly_debit_count)" />
+                    <x-input-error for="expected_monthly_debit_count" class="mt-1" />
                 </div>
             </div>
 

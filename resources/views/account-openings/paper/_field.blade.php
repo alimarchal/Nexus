@@ -88,7 +88,7 @@
                 @break
 
             @case('number')
-                <input id="{{ $id }}" type="number" step="0.01" min="0" name="data[{{ $name }}]" value="{{ $current }}" class="{{ $control }}" x-model="d.{{ $name }}">
+                <input id="{{ $id }}" type="number" step="{{ ($field['integer'] ?? false) ? '1' : '0.01' }}" min="0" @isset($field['max']) max="{{ $field['max'] }}" @endisset name="data[{{ $name }}]" value="{{ $current }}" class="{{ $control }}" x-model="d.{{ $name }}">
                 @break
 
             @case('select')

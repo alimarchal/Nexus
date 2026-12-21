@@ -59,13 +59,13 @@ test('the maker cannot check their own request, not even a super admin', functio
     submitAs($this, $this->maker, $request);
 
     $approve = $request->fresh()->workflowInstance->version->transitions()->where('action', 'approve')->whereHas('from', fn ($stage) => $stage->where('key', 'branch_check'))->sole();
-    actAs($this, $this->maker)->post(route('account-openings.workflow.perform', [$request, $approve]))->assertSessionHas('error');
+    clickAction($this, $this->maker, $request, $approve)->assertSessionHas('error');
 
     $adminRequest = completeAof($this, $this->superAdmin);
     submitAs($this, $this->superAdmin, $adminRequest);
-    actAs($this, $this->superAdmin)->post(route('account-openings.workflow.perform', [$adminRequest, $approve]))->assertSessionHas('error');
+    clickAction($this, $this->superAdmin, $adminRequest, $approve)->assertSessionHas('error');
 
-    actAs($this, $this->checker)->post(route('account-openings.workflow.perform', [$request, $approve]))->assertSessionHas('success');
+    clickAction($this, $this->checker, $request, $approve)->assertSessionHas('success');
 
     expect($request->fresh()->status)->toBe('under_review')
         ->and($request->fresh()->verified_by)->toBe($this->checker->id)
