@@ -104,7 +104,7 @@ class ProcessAksicImport implements ShouldQueue
                     if ($service->isBlankRow($sheet, $row)) {
                         $counted = false;
                     } else {
-                        $reason = $service->importRow($sheet, $row, $import->allowed_branch_ids, $import->user_id);
+                        $reason = $service->importRow($sheet, $row, $import->allowed_branch_ids, $import->user_id, $import->id);
                     }
 
                     $import->last_row = $row;
@@ -133,6 +133,15 @@ class ProcessAksicImport implements ShouldQueue
                     throw $e;
                 }
             }
+        }
+
+        if ($import->approve_after) {
+            // The sheet is no longer needed: approval runs as small separate jobs, so it needs little memory.
+            unset($sheet);
+            $import->forceFill(['message' => 'Approving cases...'])->save();
+            ApproveImportedAksics::dispatch($import->id);
+
+            return;
         }
 
         $import->forceFill([

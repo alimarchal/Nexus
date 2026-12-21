@@ -31,6 +31,10 @@
                                         <input id="aksic_import_file" type="file" name="file" accept=".xlsx" required
                                             class="mt-1 block w-full rounded-md border border-gray-300 text-sm text-gray-700 file:mr-4 file:border-0 file:bg-gray-100 file:px-4 file:py-2 file:text-sm file:font-medium file:text-gray-700 hover:file:bg-gray-200 focus:border-indigo-500 focus:ring-indigo-500">
                                     </div>
+                                    <label class="mt-3 flex items-start gap-2 text-sm text-gray-700">
+                                        <input type="checkbox" name="approve_after" value="1" checked class="mt-0.5 rounded border-gray-300 text-blue-950 focus:ring-blue-950">
+                                        <span>Approve the cases that have a disbursement date once they are imported. The others stay Pending.</span>
+                                    </label>
                                     <p class="mt-3 text-sm text-gray-600">Pick the .xlsx file and click Upload once. The import runs in the background, so you can leave this page; progress is kept under Import history.</p>
                                 </div>
                             </div>

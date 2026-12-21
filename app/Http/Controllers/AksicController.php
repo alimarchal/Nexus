@@ -12,6 +12,7 @@ use App\Models\AksicRule;
 use App\Models\Branch;
 use App\Models\District;
 use App\Services\AksicAmortizationScheduleGenerator;
+use App\Services\AksicApprovalService;
 use App\Services\AksicBudgetService;
 use App\Services\AksicExcelService;
 use App\Support\AksicDate;
@@ -39,6 +40,7 @@ class AksicController extends Controller implements HasMiddleware
         private readonly AksicAmortizationScheduleGenerator $scheduleGenerator,
         private readonly AksicExcelService $excelService,
         private readonly AksicBudgetService $budgetService,
+        private readonly AksicApprovalService $approvals,
     ) {}
 
     /**
@@ -465,6 +467,7 @@ class AksicController extends Controller implements HasMiddleware
             'file_path' => $file->storeAs('aksic-imports', Str::uuid().'.xlsx', 'local'),
             'status' => AksicImport::QUEUED,
             'allowed_branch_ids' => OfficeAccess::branchIds($request->user()),
+            'approve_after' => $request->boolean('approve_after'),
         ]);
 
         ProcessAksicImport::dispatch($import->id);
@@ -514,21 +517,7 @@ class AksicController extends Controller implements HasMiddleware
      */
     private function bulkApprovalProblem(Aksic $aksic): ?string
     {
-        if (config('aksic.require_consent_and_sub_category')) {
-            $subCategory = $aksic->businessSubCategory;
-
-            if (! $subCategory || (int) $subCategory->parent_id === 0 || (int) $subCategory->parent_id !== (int) $aksic->business_category_id) {
-                return 'Business sub-category is not set -- approve it from the case page.';
-            }
-
-            if ($aksic->consent_entry !== 'Yes') {
-                return 'Consent is not recorded (consent must be Yes).';
-            }
-        }
-
-        $blockers = $aksic->approvalBlockers();
-
-        return $blockers ? implode(' ', $blockers) : null;
+        return $this->approvals->problem($aksic);
     }
 
     /**
@@ -537,62 +526,18 @@ class AksicController extends Controller implements HasMiddleware
      *
      * @return array{text: string, enforcement: string}
      */
+    /**
+     * @return array{text: string, enforcement: string}
+     */
     private function budgetBreach(Aksic $aksic): array
     {
-        $projectedMarkup = (float) collect($this->scheduleGenerator->generate(
-            (string) $aksic->principal_amount,
-            (int) $aksic->tenure,
-            $aksic->disbursement_date->toDateString(),
-            (string) $aksic->kibor_rate,
-            (string) $aksic->spread_rate,
-        ))->sum('total_interest');
-
-        $budgetCheck = $this->budgetService->check($aksic, $projectedMarkup);
-
-        return [
-            'text' => collect($budgetCheck['breaches'])
-                ->map(fn (array $b): string => $b['scope'].': limit '.number_format($b['limit'], 2)
-                    .', used '.number_format($b['used'], 2).', this case '.number_format($b['requested'], 2)
-                    .' (short by '.number_format($b['shortfall'], 2).')')
-                ->implode(' | '),
-            'enforcement' => config('aksic.allow_over_quota') && $budgetCheck['enforcement'] === 'block' ? 'warn' : (string) $budgetCheck['enforcement'],
-        ];
+        return $this->approvals->budgetBreach($aksic);
     }
 
     /** Save the sub-category, generate the schedule and mark the case Approved. */
     private function approveCase(Aksic $aksic, ?int $subCategoryId): void
     {
-        DB::transaction(function () use ($aksic, $subCategoryId): void {
-            if ($subCategoryId !== null) {
-                $aksic->update(['business_sub_category_id' => $subCategoryId]);
-            }
-
-            $totalInterest = $this->syncSchedule($aksic);
-
-            $aksic->update([
-                'status' => 'Approved',
-                'total_interest' => $totalInterest,
-            ]);
-        });
-    }
-
-    private function syncSchedule(Aksic $aksic): string
-    {
-        $rows = $this->scheduleGenerator->generate(
-            (string) $aksic->principal_amount,
-            (int) $aksic->tenure,
-            $aksic->disbursement_date->toDateString(),
-            (string) $aksic->kibor_rate,
-            (string) $aksic->spread_rate,
-        );
-
-        $aksic->amortizations()->forceDelete();
-        $aksic->amortizations()->createMany($rows);
-
-        return collect($rows)->reduce(
-            fn (string $carry, array $row): string => bcadd($carry, (string) $row['total_interest'], 6),
-            '0.000000',
-        );
+        $this->approvals->approve($aksic, $subCategoryId);
     }
 
     /**
