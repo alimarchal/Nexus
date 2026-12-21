@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\ProcessAksicImport;
+use App\Models\Aksic;
 use App\Models\AksicImport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -140,6 +141,11 @@ class AksicImportController extends Controller implements HasMiddleware
             'processed_rows' => $import->processed_rows,
             'imported' => $import->imported,
             'skipped' => $import->skipped,
+            'approve_after' => $import->approve_after,
+            'approved' => $import->approved,
+            'waiting_date' => $import->approve_after
+                ? Aksic::query()->where('aksic_import_id', $import->id)->where('status', 'Pending')->whereNull('disbursement_date')->count()
+                : 0,
             'percent' => $import->percent(),
             'message' => $import->message,
             'error_count' => count($errors),

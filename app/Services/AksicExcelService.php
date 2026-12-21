@@ -170,7 +170,7 @@ class AksicExcelService
      *
      * @param  array<int, int>|null  $allowedBranchIds  null = any branch; otherwise the row must belong to one of these (branch / region users)
      */
-    public function importRow(Worksheet $sheet, int $row, ?array $allowedBranchIds = null, ?int $userId = null): ?string
+    public function importRow(Worksheet $sheet, int $row, ?array $allowedBranchIds = null, ?int $userId = null, ?int $importId = null): ?string
     {
         $data = $this->rowData($sheet, $row);
         $applicationNo = trim((string) ($data['application_no'] ?? ''));
@@ -212,6 +212,10 @@ class AksicExcelService
         if ($userId !== null) {
             $payload['created_by'] = $userId;
             $payload['updated_by'] = $userId;
+        }
+
+        if ($importId !== null) {
+            $payload['aksic_import_id'] = $importId;
         }
 
         Aksic::create($payload);

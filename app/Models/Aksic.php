@@ -56,6 +56,7 @@ class Aksic extends Model
         'cnic_front_url',
         'cnic_back_url',
         'status',
+        'aksic_import_id',
         'rejection_reason',
         'rejected_at',
         'rejected_by',

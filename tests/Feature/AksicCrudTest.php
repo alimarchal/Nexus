@@ -293,6 +293,46 @@ test('user can download aksic import template', function (): void {
     @unlink($template['path']);
 });
 
+test('import with approve_after approves the cases that have a disbursement date and leaves the rest Pending', function (): void {
+    $category = AksicBusinessCategory::create(['name' => 'Retail', 'parent_id' => 0]);
+    $row = fn (string $no, string $cnic, string $date): array => [
+        $no, $cnic, 'Auto Applicant '.$no, 'Auto Father', '03004444444', 'Auto Business',
+        'New', 'Male', '', $category->name, $this->district->name, $this->branch->code,
+        1000000, 60, $date, 12, 2.04, 14.04, 'No', '', '', '', '', '', 'Yes', '2026-05-08',
+    ];
+
+    $this->actingAs($this->user)->post(route('aksic.import'), [
+        'file' => aksicImportFile([$row('AKSIC-AUTO-001', '55555-5555555-5', '2026-05-11'), $row('AKSIC-AUTO-002', '66666-6666666-6', '')]),
+        'approve_after' => '1',
+    ])->assertRedirect();
+
+    $import = AksicImport::query()->latest('id')->firstOrFail();
+    expect($import->status)->toBe(AksicImport::COMPLETED)
+        ->and($import->imported)->toBe(2)
+        ->and($import->approved)->toBe(1);
+
+    $approved = Aksic::where('application_no', 'AKSIC-AUTO-001')->firstOrFail();
+    expect($approved->status)->toBe('Approved')
+        ->and($approved->aksic_import_id)->toBe($import->id)
+        ->and($approved->amortizations()->count())->toBeGreaterThanOrEqual(60);
+    expect(Aksic::where('application_no', 'AKSIC-AUTO-002')->value('status'))->toBe('Pending');
+});
+
+test('import without approve_after leaves every case Pending', function (): void {
+    $category = AksicBusinessCategory::create(['name' => 'Retail', 'parent_id' => 0]);
+
+    $this->actingAs($this->user)->post(route('aksic.import'), [
+        'file' => aksicImportFile([[
+            'AKSIC-MAN-001', '77777-7777777-7', 'Manual Applicant', 'Manual Father', '03005555555', 'Manual Business',
+            'New', 'Male', '', $category->name, $this->district->name, $this->branch->code,
+            1000000, 60, '2026-05-11', 12, 2.04, 14.04, 'No', '', '', '',
+        ]]),
+    ])->assertRedirect();
+
+    expect(Aksic::where('application_no', 'AKSIC-MAN-001')->value('status'))->toBe('Pending')
+        ->and(AksicImport::query()->latest('id')->firstOrFail()->status)->toBe(AksicImport::COMPLETED);
+});
+
 test('user can import new aksic rows and duplicate rows are skipped', function (): void {
     $category = AksicBusinessCategory::create(['name' => 'Retail', 'parent_id' => 0]);
     Aksic::factory()->create([

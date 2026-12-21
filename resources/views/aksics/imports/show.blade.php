@@ -54,6 +54,8 @@
             <div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:16px">
                 <div class="ak-kpi" style="display:block"><div class="ak-sub">Imported</div><div class="ak-title" style="color:var(--ak-green)" x-text="state.imported"></div></div>
                 <div class="ak-kpi" style="display:block"><div class="ak-sub">Skipped</div><div class="ak-title" style="color:var(--ak-amber)" x-text="state.skipped"></div></div>
+                <div class="ak-kpi" style="display:block" x-show="state.approve_after" x-cloak><div class="ak-sub">Approved</div><div class="ak-title" style="color:var(--ak-green)" x-text="state.approved"></div></div>
+                <div class="ak-kpi" style="display:block" x-show="state.approve_after && state.waiting_date > 0" x-cloak><div class="ak-sub">Waiting for disbursement date</div><div class="ak-title" style="color:var(--ak-amber)" x-text="state.waiting_date"></div></div>
                 <div class="ak-kpi" style="display:block"><div class="ak-sub">Rows in file</div><div class="ak-title" x-text="state.total_rows ?? '…'"></div></div>
             </div>
 
@@ -95,7 +97,7 @@
                     } catch (e) { /* network blip: keep polling */ }
                 },
                 statusLabel() {
-                    return { queued: 'Waiting in the queue', processing: 'Importing…', completed: 'Completed', failed: 'Failed' }[this.state.status] ?? this.state.status;
+                    return { queued: 'Waiting in the queue', processing: (this.state.approve_after && this.state.message === 'Approving cases...') ? 'Approving…' : 'Importing…', completed: 'Completed', failed: 'Failed' }[this.state.status] ?? this.state.status;
                 },
                 statusStyle() {
                     const colours = { queued: '#fef3c7;color:#78350f', processing: '#dbeafe;color:#1e3a8a', completed: '#dcfce7;color:#14532d', failed: '#fee2e2;color:#7f1d1d' };
