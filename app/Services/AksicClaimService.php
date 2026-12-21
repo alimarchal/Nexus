@@ -131,12 +131,12 @@ class AksicClaimService
      * it as Markup Received.
      *
      * @param  array<string, float>  $amounts  received markup keyed by AKSIC case id
-     * @param  bool  $allowAdvance  when no instalment is due by the period end (the Bank record date is later than the department's), post the amount against the case's first unclaimed instalment
+     * @param  string|null  $advanceAfter  when no instalment is due by the period end (the Bank record date is later than the department's), post the amount against the case's first unclaimed instalment due after this date
      * @return array{claim: ?AksicClaim, recorded: int, skipped: array<string, string>}
      */
-    public function recordReceived(array $amounts, string $periodFrom, string $periodTo, string $remarks, bool $allowAdvance = false): array
+    public function recordReceived(array $amounts, string $periodFrom, string $periodTo, string $remarks, ?string $advanceAfter = null): array
     {
-        return DB::transaction(function () use ($amounts, $periodFrom, $periodTo, $remarks, $allowAdvance): array {
+        return DB::transaction(function () use ($amounts, $periodFrom, $periodTo, $remarks, $advanceAfter): array {
             $lines = [];
             $skipped = [];
 
@@ -144,11 +144,11 @@ class AksicClaimService
                 ->whereIn('id', array_keys($amounts))
                 ->with('branch:id,region_id')
                 ->get()
-                ->each(function (Aksic $aksic) use ($amounts, $periodTo, $allowAdvance, &$lines, &$skipped): void {
+                ->each(function (Aksic $aksic) use ($amounts, $periodTo, $advanceAfter, &$lines, &$skipped): void {
                     $rows = $aksic->amortizations()->unclaimed()->whereDate('due_date', '<=', $periodTo)->orderBy('installment_no')->get();
 
-                    if ($rows->isEmpty() && $allowAdvance) {
-                        $rows = $aksic->amortizations()->unclaimed()->orderBy('installment_no')->limit(1)->get();
+                    if ($rows->isEmpty() && $advanceAfter !== null) {
+                        $rows = $aksic->amortizations()->unclaimed()->whereDate('due_date', '>', $advanceAfter)->orderBy('installment_no')->limit(1)->get();
                     }
 
                     $scheduled = (float) $rows->sum('total_interest');
@@ -297,13 +297,37 @@ class AksicClaimService
      */
     public function loadReceivedFromDataFile(string $path): array
     {
-        if (! is_file($path) || ! Aksic::query()->exists()) {
+        return $this->loadReceivedFromDataFiles([$path]);
+    }
+
+    /**
+     * Loads the received claims of several data files in period order, so that each quarter takes its own instalments
+     * before a later quarter can use them.
+     *
+     * @param  list<string>  $paths
+     * @return list<array{period_to: string, in_file: int, found: int, recorded: int, skipped: int}>
+     */
+    public function loadReceivedFromDataFiles(array $paths): array
+    {
+        if (! Aksic::query()->exists()) {
             return [];
         }
 
+        $claims = [];
+
+        foreach ($paths as $path) {
+            if (is_file($path)) {
+                array_push($claims, ...json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR));
+            }
+        }
+
+        usort($claims, fn (array $a, array $b): int => $a['period_to'] <=> $b['period_to']);
+
+        $lastPeriodEnd = collect($claims)->max('period_to');
+
         $report = [];
 
-        foreach (json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR) as $claim) {
+        foreach ($claims as $claim) {
             if (AksicClaim::query()->where('remarks', $claim['remarks'])->exists()) {
                 continue;
             }
@@ -317,7 +341,7 @@ class AksicClaimService
                 }
             }
 
-            $result = $this->recordReceived($amounts, $claim['period_from'], $claim['period_to'], $claim['remarks'], (bool) ($claim['allow_advance'] ?? false));
+            $result = $this->recordReceived($amounts, $claim['period_from'], $claim['period_to'], $claim['remarks'], ($claim['allow_advance'] ?? false) ? $lastPeriodEnd : null);
 
             $report[] = [
                 'period_to' => $claim['period_to'],
