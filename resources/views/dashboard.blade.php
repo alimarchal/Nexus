@@ -1,13 +1,12 @@
 @php
     $user = auth()->user();
     $n = fn ($v) => number_format((float) $v);
-    // Short money for KPI tiles: 1.25 Cr / 45.2 Lac / 12,500 (full figure is in the title attribute).
+    // Short money for KPI tiles, in millions like the reference workbook: 1,635.76 M / 0.45 M / 12,500 (full figure is in the title attribute).
     $rs = function ($v): string {
         $v = (float) $v;
 
         return match (true) {
-            $v >= 10000000 => number_format($v / 10000000, 2).' Cr',
-            $v >= 100000 => number_format($v / 100000, 1).' Lac',
+            $v >= 100000 => number_format($v / 1000000, 2).' M',
             default => number_format($v),
         };
     };
