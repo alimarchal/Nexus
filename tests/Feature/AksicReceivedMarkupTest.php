@@ -110,12 +110,12 @@ test('the received-claims data file is posted once, by application number, and u
     unlink($path);
 });
 
-test('a case whose Bank date is after the quarter end is posted against its first instalment only when advance is allowed', function (): void {
+test('a case whose Bank date is after the quarter end is posted against its first instalment after the given date only when advance is allowed', function (): void {
     $aksic = receivedMarkupCase();
     $service = app(AksicClaimService::class);
 
     $refused = $service->recordReceived([$aksic->getKey() => 20.0], '2026-03-01', '2026-04-30', 'No advance');
-    $advance = $service->recordReceived([$aksic->getKey() => 20.0], '2026-03-01', '2026-04-30', 'With advance', true);
+    $advance = $service->recordReceived([$aksic->getKey() => 20.0], '2026-03-01', '2026-04-30', 'With advance', '2026-04-30');
 
     expect($refused['recorded'])->toBe(0)
         ->and($refused['skipped'])->toHaveCount(1)
