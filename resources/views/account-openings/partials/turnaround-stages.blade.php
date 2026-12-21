@@ -78,8 +78,8 @@
             </table>
 
             <p class="tat-note">
-                Clock started {{ $breakdown['started_at']->format('d-m-Y H:i') }} when the branch submitted it, and
-                {{ $breakdown['running'] ? 'is still running' : 'stopped '.$breakdown['ended_at']->format('d-m-Y H:i').' at the decision' }}.
+                Clock started {{ $breakdown['started_at']->bank()->format('d-m-Y H:i') }} when the branch submitted it, and
+                {{ $breakdown['running'] ? 'is still running' : 'stopped '.$breakdown['ended_at']->bank()->format('d-m-Y H:i').' at the decision' }}.
                 Allowance: {{ $limit }} working {{ \Illuminate\Support\Str::plural('day', $limit) }}, to the end of {{ $accountOpeningRequest->due_on->format('d-m-Y') }}.
                 Only time on working days counts (Monday to Friday, less Settings &rsaquo; Holidays).
             </p>

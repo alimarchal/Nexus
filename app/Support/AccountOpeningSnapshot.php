@@ -7,6 +7,7 @@ namespace App\Support;
 use App\Models\AccountOpeningRequest;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -219,7 +220,7 @@ final class AccountOpeningSnapshot
         return match (true) {
             $value === null => '',
             is_bool($value) => $value ? 'Yes' : 'No',
-            $value instanceof \DateTimeInterface => $value->format('d.m.Y'),
+            $value instanceof \DateTimeInterface => BankTime::local(Carbon::instance($value))->format('d.m.Y'),
             is_array($value) => Str::limit(json_encode($value) ?: '', self::MAX),
             default => Str::limit((string) $value, self::MAX),
         };

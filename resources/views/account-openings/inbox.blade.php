@@ -99,11 +99,11 @@
                             <td class="py-2 px-3">{{ $row->riskCategory?->name ?? '—' }}</td>
                             <td class="py-2 px-3 whitespace-nowrap" data-waiting>
                                 @if ($case?->isActive() && $case->stage_entered_at)
-                                    @php($waitingDays = (int) $case->stage_entered_at->startOfDay()->diffInDays(now()->startOfDay()))
+                                    @php($waitingDays = (int) \App\Support\BankTime::date($case->stage_entered_at)->diffInDays(\App\Support\BankTime::date(now())))
                                     <span class="font-semibold {{ $waitingDays >= 3 ? 'text-red-700' : ($waitingDays >= 1 ? 'text-amber-700' : 'text-gray-800') }}">{{ $waitingDays === 0 ? 'Today' : $waitingDays.' '.\Illuminate\Support\Str::plural('day', $waitingDays) }}</span>
-                                    <div class="text-xs text-gray-500">since {{ $case->stage_entered_at->format('d-m-Y') }}</div>
+                                    <div class="text-xs text-gray-500">since {{ $case->stage_entered_at->bank()->format('d-m-Y') }}</div>
                                 @else
-                                    <span class="text-xs text-gray-500">{{ $case?->updated_at?->format('d-m-Y') }}</span>
+                                    <span class="text-xs text-gray-500">{{ $case?->updated_at?->bank()->format('d-m-Y') }}</span>
                                 @endif
                             </td>
                             <td class="py-2 px-3 text-right"><a class="ak-btn ak-btn-sm ak-btn-outline" href="{{ route('account-openings.show', $row) }}">Open</a></td>

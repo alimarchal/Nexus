@@ -7,6 +7,7 @@ namespace App\Http\Requests;
 use App\Models\AccountOpeningRequest;
 use App\Models\CustomerCategory;
 use App\Support\AccountOpeningForms;
+use App\Support\BankTime;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
@@ -34,7 +35,7 @@ class StoreAccountOpeningRequest extends FormRequest
             return [
                 'form_edition' => ['required', Rule::in([AccountOpeningRequest::EDITION_OLD])],
                 'branch_id' => $this->branchRules(),
-                'request_date' => ['required', 'date', 'before_or_equal:today'],
+                'request_date' => ['required', 'date', 'before_or_equal:'.BankTime::today()],
             ];
         }
 
@@ -51,7 +52,7 @@ class StoreAccountOpeningRequest extends FormRequest
                 Rule::requiredIf(fn (): bool => $this->input('aof_form_type') === AccountOpeningRequest::FORM_ENTITY),
                 'nullable', 'string', 'max:10', 'regex:/^[A-Za-z0-9.\-]+$/',
             ],
-            'request_date' => ['required', 'date', 'before_or_equal:today'],
+            'request_date' => ['required', 'date', 'before_or_equal:'.BankTime::today()],
         ];
     }
 

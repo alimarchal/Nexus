@@ -54,7 +54,7 @@
                                 <tr class="border-b border-gray-100 align-top">
                                     <td class="py-2 px-3 font-semibold">Version {{ $version->number }}</td>
                                     <td class="py-2 px-3"><span class="ak-status {{ ['published' => 'ak-status-green', 'draft' => 'ak-status-amber'][$version->status] ?? 'ak-status-slate' }}">{{ ucfirst($version->status) }}</span></td>
-                                    <td class="py-2 px-3 whitespace-nowrap">{{ $version->published_at?->format('d.m.Y H:i') ?? '—' }}<div class="text-xs text-gray-500">{{ $version->publisher?->name }}</div></td>
+                                    <td class="py-2 px-3 whitespace-nowrap">{{ $version->published_at?->bank()->format('d.m.Y H:i') ?? '—' }}<div class="text-xs text-gray-500">{{ $version->publisher?->name }}</div></td>
                                     <td class="py-2 px-3">{{ $version->change_note ?? '—' }}</td>
                                     <td class="py-2 px-3 text-right"><a href="{{ route('settings.workflows.show', $version) }}" class="ak-btn ak-btn-sm ak-btn-outline">Open</a></td>
                                 </tr>

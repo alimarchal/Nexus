@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\PaperForm;
 
+use App\Support\BankTime;
 use Illuminate\Validation\Rule;
 
 /**
@@ -248,7 +249,7 @@ final class PaperFormSchema
             'secret' => ['nullable', 'string', 'min:'.($field['min'] ?? 6), 'max:'.$max],
             'textarea' => ['nullable', 'string', 'max:'.($field['max'] ?? 2000)],
             // Every date on the paper form is one that has already happened (issue #292): "past" means before today.
-            'date' => ['nullable', 'date', ($field['past'] ?? false) ? 'before:today' : 'before_or_equal:today'],
+            'date' => ['nullable', 'date', ($field['past'] ?? false) ? 'before:'.BankTime::today() : 'before_or_equal:'.BankTime::today()],
             'number' => ['nullable', ($field['integer'] ?? false) ? 'integer' : 'numeric', 'min:0', ...(isset($field['max']) ? ['max:'.$field['max']] : [])],
             'select', 'radio' => ['nullable', Rule::in(array_keys($field['options']))],
             'checkbox' => ['nullable', 'boolean'],
@@ -263,7 +264,7 @@ final class PaperFormSchema
      */
     public static function latestDate(array $field): string
     {
-        return (($field['past'] ?? false) ? now()->subDay() : now())->toDateString();
+        return (($field['past'] ?? false) ? BankTime::now()->subDay() : BankTime::now())->toDateString();
     }
 
     /**

@@ -17,6 +17,7 @@ use App\Models\SpecialCategory;
 use App\Services\AccountOpeningWorkflow;
 use App\Support\AccountOpeningCompleteness;
 use App\Support\AccountOpeningFiles;
+use App\Support\BankTime;
 use App\Support\MobileNumber;
 use App\Support\PaperForm\PaperFieldFormats;
 use Carbon\Carbon;
@@ -222,6 +223,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'initial_deposit.numeric' => 'Enter the initial deposit as an amount, for example '.number_format((float) config('account_opening.minimum_initial_deposit'), 2, '.', '').'.',
             ...$this->amountMessages(),
             'terms_and_conditions_accepted.accepted' => 'Please review and accept the Terms and Conditions before continuing.',
+            'date_of_birth.before' => 'The date of birth must be a date before today.',
             '*.before_or_equal' => 'The :attribute cannot be a future date.',
             'identifications.*.issue_date.before_or_equal' => 'The issued date cannot be a future date.',
             'identifications.*.identification_document_type_id.required_with' => 'Please select the document type for the identification number you entered.',
@@ -509,7 +511,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             return;
         }
 
-        $isUnderEighteen = $dateOfBirth->diffInYears(now()->startOfDay(), true) < 18;
+        $isUnderEighteen = $dateOfBirth->diffInYears(BankTime::date(now()), true) < 18;
 
         if ($this->boolean('is_minor') && ! $isUnderEighteen) {
             $validator->errors()->add('is_minor', 'The date of birth shows the customer is 18 or older, so "Minor" cannot be ticked.');
@@ -796,7 +798,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'marital_status_other' => ['nullable', 'string', 'max:80'],
             'education_level_id' => ['nullable', 'uuid', 'exists:education_levels,id'],
             'education_other' => ['nullable', 'string', 'max:80'],
-            'date_of_birth' => ['nullable', 'required_with:full_name', 'date', 'before:today'],
+            'date_of_birth' => ['nullable', 'required_with:full_name', 'date', 'before:'.BankTime::today()],
             'birth_country_id' => ['nullable', 'uuid', 'exists:countries,id'],
             'birth_city' => ['nullable', 'string', 'max:100'],
             'residence_country_id' => ['nullable', 'uuid', 'exists:countries,id'],
@@ -823,10 +825,10 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'business_nature_id' => ['nullable', 'uuid', 'exists:business_natures,id'],
             'business_nature_other' => ['nullable', 'string', 'max:150'],
             'business_registration_number' => ['nullable', 'string', 'max:60'],
-            'issued_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'issued_date' => ['nullable', 'date', 'before_or_equal:'.BankTime::today()],
             'expiry_date' => ['nullable', 'date', 'after_or_equal:issued_date'],
-            'business_commencement_date' => ['nullable', 'date', 'before_or_equal:today'],
-            'business_incorporation_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'business_commencement_date' => ['nullable', 'date', 'before_or_equal:'.BankTime::today()],
+            'business_incorporation_date' => ['nullable', 'date', 'before_or_equal:'.BankTime::today()],
             'years_in_business' => ['nullable', 'integer', 'min:0', 'max:200'],
             'incorporation_country_id' => ['nullable', 'uuid', 'exists:countries,id'],
             'business_ntn' => ['nullable', 'string', 'max:30'],
@@ -871,7 +873,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'identifications' => ['nullable', 'array'],
             'identifications.*.identification_document_type_id' => ['required_with:identifications.*.document_number', 'nullable', 'uuid', 'exists:identification_document_types,id'],
             'identifications.*.document_number' => ['nullable', 'string', 'max:50'],
-            'identifications.*.issue_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'identifications.*.issue_date' => ['nullable', 'date', 'before_or_equal:'.BankTime::today()],
             'identifications.*.expiry_date' => ['nullable', 'date'],
             'identifications.*.place_of_issuance' => ['nullable', 'string', 'max:120'],
             'identifications.*.nadra_token_number' => ['nullable', 'string', 'max:60'],
@@ -898,7 +900,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'is_zakat_exempt' => ['nullable', 'boolean'],
             'zakat_exemption_reason_id' => ['nullable', 'required_if:is_zakat_exempt,1', 'uuid', 'exists:zakat_exemption_reasons,id'],
             'zakat_exemption_other' => ['nullable', 'string', 'max:150'],
-            'cz50_submitted_on' => ['nullable', 'date', 'before_or_equal:today'],
+            'cz50_submitted_on' => ['nullable', 'date', 'before_or_equal:'.BankTime::today()],
 
             'next_of_kin' => ['nullable', 'array'],
             'next_of_kin.*.name' => ['nullable', 'string', 'max:150'],
@@ -941,7 +943,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
             'listed_stock_exchange' => ['nullable', 'string', 'max:150'],
 
             'is_tax_resident_other_country' => ['nullable', 'boolean'],
-            'self_certification_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'self_certification_date' => ['nullable', 'date', 'before_or_equal:'.BankTime::today()],
 
             'tax_residencies' => ['nullable', 'array'],
             'tax_residencies.*.country_id' => ['nullable', 'uuid', 'exists:countries,id'],
@@ -970,7 +972,7 @@ class UpdateAccountOpeningStepRequest extends FormRequest
     {
         return [
             'title_of_account' => ['required', 'string', 'max:200'],
-            'opening_date' => ['required', 'date', 'before_or_equal:today'],
+            'opening_date' => ['required', 'date', 'before_or_equal:'.BankTime::today()],
             'profit_center' => ['nullable', 'string', 'max:20'],
             'account_product_id' => ['required', 'uuid', 'exists:account_products,id'],
             'product_other' => ['nullable', 'string', 'max:150'],

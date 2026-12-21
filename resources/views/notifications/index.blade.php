@@ -51,7 +51,7 @@
                                 @endif
                             </div>
                             <time class="shrink-0 text-xs text-gray-400" datetime="{{ $notification->created_at?->toIso8601String() }}"
-                                title="{{ $notification->created_at?->format('d-m-Y H:i') }}">{{ $notification->created_at?->diffForHumans() }}</time>
+                                title="{{ $notification->created_at?->bank()->format('d-m-Y H:i') }}">{{ $notification->created_at?->diffForHumans() }}</time>
                         </a>
                     </li>
                 @empty

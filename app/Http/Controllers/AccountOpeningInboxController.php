@@ -11,6 +11,7 @@ use App\Models\RiskCategory;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowStage;
 use App\Services\Workflow\WorkflowInbox;
+use App\Support\BankTime;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -86,8 +87,8 @@ class AccountOpeningInboxController extends Controller implements HasMiddleware
             ->when($filters['resubmitted'] ?? false, fn ($q) => $q->resubmitted())
             ->when($filters['stage'] ?? null, fn ($q, $v) => $q->whereIn('workflow_instance_id', WorkflowInstance::query()
                 ->whereIn('current_stage_id', WorkflowStage::query()->where('key', $v)->select('id'))->select('id')))
-            ->when($filters['from'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '>=', $v))
-            ->when($filters['to'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '<=', $v))
+            ->when($filters['from'] ?? null, fn ($q, $v) => $q->where('created_at', '>=', BankTime::startOfDay($v)))
+            ->when($filters['to'] ?? null, fn ($q, $v) => $q->where('created_at', '<', BankTime::startOfDay($v)->addDay()))
             ->when(trim((string) ($filters['search'] ?? '')), function ($q, $term): void {
                 $q->where(fn ($inner) => $inner->whereLike('request_number', "%{$term}%")
                     ->orWhereHas('account', fn ($a) => $a->whereLike('account_number', "%{$term}%")->orWhereLike('title_of_account', "%{$term}%"))

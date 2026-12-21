@@ -135,7 +135,7 @@
                     @if ($instance && $instance->isActive() && $stage?->needsPick())
                         <span data-assignee>
                             @if ($instance->assignee)
-                                Held by <b>{{ $instance->assignee->name }}</b> since {{ $instance->assigned_at?->format('d-m-Y H:i') }}
+                                Held by <b>{{ $instance->assignee->name }}</b> since {{ $instance->assigned_at?->bank()->format('d-m-Y H:i') }}
                             @else
                                 In the queue, not picked yet
                             @endif
@@ -148,7 +148,7 @@
                         <x-aof-resubmitted-tag :request="$accountOpeningRequest" class="w-full" />
                         @if ($resubmissionRemarks)
                             <span class="w-full max-w-3xl break-words border-l-2 border-green-600 ps-2 text-sm text-gray-800" data-resubmission-remarks>
-                                <b>Inputter's remarks</b> <span class="text-xs text-gray-500">({{ $resubmissionRemarks->actor_name }}, {{ $resubmissionRemarks->created_at?->format('d-m-Y H:i') }})</span>:
+                                <b>Inputter's remarks</b> <span class="text-xs text-gray-500">({{ $resubmissionRemarks->actor_name }}, {{ $resubmissionRemarks->created_at?->bank()->format('d-m-Y H:i') }})</span>:
                                 <span class="whitespace-pre-line">{{ $resubmissionRemarks->reason }}</span>
                             </span>
                         @endif
@@ -180,7 +180,7 @@
                         $waitingSince = $events->last()?->created_at ?? $instance->created_at;
                         $waitingFor = $waitingSince?->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE, false, 1);
                         // Same limits as the inbox's Waiting column: amber from one day, red from three.
-                        $waitingDays = $waitingSince ? (int) $waitingSince->copy()->startOfDay()->diffInDays(now()->startOfDay()) : 0;
+                        $waitingDays = $waitingSince ? (int) \App\Support\BankTime::date($waitingSince)->diffInDays(\App\Support\BankTime::date(now())) : 0;
                         $waitingTone = $waitingDays >= 3 ? 'text-red-700' : ($waitingDays >= 1 ? 'text-amber-700' : 'text-blue-800');
                     @endphp
                     <ol class="mb-5 flex items-stretch gap-2 overflow-x-auto p-1" aria-label="Workflow stages">
@@ -192,15 +192,15 @@
                                 $tone = $done ? 'border-green-300 bg-green-50' : ($current ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-200' : 'border-gray-200 bg-white');
                             @endphp
                             <li class="min-w-[7.5rem] flex-1 rounded-lg border px-2.5 py-2 {{ $tone }}" data-level="{{ $trackStage->key }}" @if ($current) aria-current="step" @endif
-                                @if ($last) title="{{ $last->actor_name ?? 'System' }}{{ $last->actor_designation ? ', '.$last->actor_designation : '' }} · {{ \App\Models\WorkflowTransition::ACTIONS[$last->action] ?? $last->action }} · {{ $last->created_at?->format('d-m-Y H:i') }}" @endif>
+                                @if ($last) title="{{ $last->actor_name ?? 'System' }}{{ $last->actor_designation ? ', '.$last->actor_designation : '' }} · {{ \App\Models\WorkflowTransition::ACTIONS[$last->action] ?? $last->action }} · {{ $last->created_at?->bank()->format('d-m-Y H:i') }}" @endif>
                                 <div class="flex items-center gap-1.5">
                                     <span class="inline-grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold {{ $done ? 'bg-green-700 text-white' : ($current ? 'bg-blue-700 text-white' : 'bg-gray-200 text-gray-700') }}">@if ($done)&#10003;@else{{ $index + 1 }}@endif</span>
                                     <span class="text-xs font-bold leading-tight text-gray-900">{{ $trackStage->name }}</span>
                                 </div>
                                 @if ($last)
-                                    <p class="mt-0.5 truncate text-[11px] text-gray-600">{{ $last->actor_name ?? 'System' }} · {{ $last->created_at?->format('d-m-Y') }}</p>
+                                    <p class="mt-0.5 truncate text-[11px] text-gray-600">{{ $last->actor_name ?? 'System' }} · {{ $last->created_at?->bank()->format('d-m-Y') }}</p>
                                 @elseif ($current)
-                                    <p class="mt-0.5 text-[11px] font-semibold {{ $waitingTone }}" data-waiting-for @if ($waitingSince) title="Since {{ $waitingSince->format('d-m-Y H:i') }}" @endif>
+                                    <p class="mt-0.5 text-[11px] font-semibold {{ $waitingTone }}" data-waiting-for @if ($waitingSince) title="Since {{ $waitingSince->bank()->format('d-m-Y H:i') }}" @endif>
                                         Waiting here{{ $waitingFor ? ' · '.$waitingFor : '' }}
                                     </p>
                                 @elseif ($currentPosition !== false && $index === $currentPosition + 1)
@@ -218,7 +218,7 @@
                                 </span>
                                 <span class="text-xs font-bold leading-tight text-gray-900">{{ $outcome === 'declined' ? 'Declined' : 'Completed' }}</span>
                             </div>
-                            <p class="mt-0.5 text-[11px] text-gray-500">{{ $outcome ? $instance->ended_at?->format('d-m-Y H:i') : 'Account opened' }}</p>
+                            <p class="mt-0.5 text-[11px] text-gray-500">{{ $outcome ? $instance->ended_at?->bank()->format('d-m-Y H:i') : 'Account opened' }}</p>
                         </li>
                     </ol>
                 @endif
@@ -226,7 +226,7 @@
                 @if (! empty($flags['decline_recommended']) && $stageKey === 'manager_confirm')
                     @php $recommendation = $events->where('action', 'recommend_decline')->last(); @endphp
                     <div class="mb-4 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900" data-decline-recommended>
-                        <b>Compliance recommends declining this request.</b> {{ $recommendation?->reason }} <span class="text-xs">({{ $recommendation?->actor_name }}, {{ $recommendation?->created_at?->format('d-m-Y H:i') }})</span>
+                        <b>Compliance recommends declining this request.</b> {{ $recommendation?->reason }} <span class="text-xs">({{ $recommendation?->actor_name }}, {{ $recommendation?->created_at?->bank()->format('d-m-Y H:i') }})</span>
                     </div>
                 @elseif (! empty($flags['compliance_reviewed']) && in_array($stageKey, ['desk_review', 'manager_confirm'], true))
                     @php $cleared = $events->whereIn('action', ['clear', 'observe'])->where('from_stage_key', 'compliance_review')->last(); @endphp
@@ -312,8 +312,8 @@
                     $submitter = $accountOpeningRequest->submitter?->loadMissing('designation', 'branch');
                 @endphp
                 <dl class="grid grid-cols-1 gap-3 border-t border-gray-100 pt-4 text-sm md:grid-cols-3 dark:border-gray-700 [&_dt]:text-[11px] [&_dt]:font-semibold [&_dt]:uppercase [&_dt]:tracking-wide">
-                    <div data-started-by><dt class="text-gray-500">Started by</dt><dd class="font-semibold">{{ $creator?->actorName() ?? '—' }}</dd>@if ($creator?->actorDetails())<dd class="text-xs text-gray-600">{{ $creator->actorDetails() }}</dd>@endif<dd class="text-xs text-gray-500">{{ $accountOpeningRequest->created_at?->format('d-m-Y H:i') }}</dd></div>
-                    <div><dt class="text-gray-500">Submitted by</dt><dd class="font-semibold">{{ $submitter?->actorName() ?? '—' }}</dd>@if ($submitter?->actorDetails())<dd class="text-xs text-gray-600">{{ $submitter->actorDetails() }}</dd>@endif<dd class="text-xs text-gray-500">{{ $accountOpeningRequest->submitted_at?->format('d-m-Y H:i') ?? 'Not submitted yet' }}</dd></div>
-                    <div><dt class="text-gray-500">Printed</dt><dd class="font-semibold" data-print-count>{{ $accountOpeningRequest->print_count }} {{ \Illuminate\Support\Str::plural('time', $accountOpeningRequest->print_count) }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->last_printed_at ? 'Last: '.($accountOpeningRequest->lastPrinter?->actorName() ?? '—').', '.$accountOpeningRequest->last_printed_at->format('d-m-Y H:i') : 'Never printed' }}</dd></div>
+                    <div data-started-by><dt class="text-gray-500">Started by</dt><dd class="font-semibold">{{ $creator?->actorName() ?? '—' }}</dd>@if ($creator?->actorDetails())<dd class="text-xs text-gray-600">{{ $creator->actorDetails() }}</dd>@endif<dd class="text-xs text-gray-500">{{ $accountOpeningRequest->created_at?->bank()->format('d-m-Y H:i') }}</dd></div>
+                    <div><dt class="text-gray-500">Submitted by</dt><dd class="font-semibold">{{ $submitter?->actorName() ?? '—' }}</dd>@if ($submitter?->actorDetails())<dd class="text-xs text-gray-600">{{ $submitter->actorDetails() }}</dd>@endif<dd class="text-xs text-gray-500">{{ $accountOpeningRequest->submitted_at?->bank()->format('d-m-Y H:i') ?? 'Not submitted yet' }}</dd></div>
+                    <div><dt class="text-gray-500">Printed</dt><dd class="font-semibold" data-print-count>{{ $accountOpeningRequest->print_count }} {{ \Illuminate\Support\Str::plural('time', $accountOpeningRequest->print_count) }}</dd><dd class="text-xs text-gray-500">{{ $accountOpeningRequest->last_printed_at ? 'Last: '.($accountOpeningRequest->lastPrinter?->actorName() ?? '—').', '.$accountOpeningRequest->last_printed_at->bank()->format('d-m-Y H:i') : 'Never printed' }}</dd></div>
                 </dl>
             </div>

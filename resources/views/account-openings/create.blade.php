@@ -64,7 +64,7 @@
                     categoryId: @js((string) old('customer_category_id', '')),
                     branchId: @js((string) old('branch_id', $defaultBranchId ?? '')),
                     sectorCode: @js((string) old('economic_sector_code', '')),
-                    requestDate: @js(old('request_date', now()->toDateString())),
+                    requestDate: @js(old('request_date', \App\Support\BankTime::today())),
                     formNames: @js($formTypes),
                     branchNames: @js($branchLabels),
                     categoryNames: @js($categoryNames),
@@ -116,7 +116,7 @@
 
                             <div>
                                 <label for="request_date" class="{{ $ui::LABEL }}">Date <span class="text-red-600">*</span></label>
-                                <input id="request_date" name="request_date" type="date" required max="{{ now()->toDateString() }}" x-model="requestDate" class="{{ $ui::CONTROL }}">
+                                <input id="request_date" name="request_date" type="date" required max="{{ \App\Support\BankTime::today() }}" x-model="requestDate" class="{{ $ui::CONTROL }}">
                                 <x-input-error for="request_date" class="mt-1" />
                             </div>
 

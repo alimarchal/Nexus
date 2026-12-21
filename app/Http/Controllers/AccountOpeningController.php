@@ -48,6 +48,7 @@ use App\Support\AccountOpeningCompleteness;
 use App\Support\AccountOpeningFiles;
 use App\Support\AccountOpeningForms;
 use App\Support\AccountOpeningSteps;
+use App\Support\BankTime;
 use App\Support\PaperForm\PaperFormSchema;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -1397,7 +1398,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
                     'thumb_left_image_path' => $thumb ?? $previous?->thumb_left_image_path,
                     'organization_stamp_path' => $stamp ?? $previous?->organization_stamp_path,
                     'is_active' => true,
-                    'effective_from' => now()->toDateString(),
+                    'effective_from' => BankTime::today(),
                 ]);
             }
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Support\AccountOpeningTurnaround;
+use App\Support\BankTime;
 use App\Support\PaperForm\PaperUploads;
 use App\Traits\UserTracking;
 use Carbon\CarbonInterface;
@@ -238,7 +239,7 @@ class AccountOpeningRequest extends Model implements HasMedia
         return $event === null ? null : implode(' · ', array_filter([
             $event->actor_name ?? 'System',
             $event->from_stage_key ? self::stageName($event->from_stage_key) : null,
-            $event->created_at?->format('d-m-Y H:i'),
+            $event->created_at?->bank()->format('d-m-Y H:i'),
         ]));
     }
 
@@ -284,7 +285,7 @@ class AccountOpeningRequest extends Model implements HasMedia
         return trim('Returned'
             .($stage ? ' by '.$stage : '')
             .($who ? ' ('.$who.')' : '')
-            .($when ? ' on '.$when->format('d-m-Y') : '')
+            .($when ? ' on '.$when->bank()->format('d-m-Y') : '')
             .($reason ? ': '.$reason : ''));
     }
 
@@ -487,13 +488,13 @@ class AccountOpeningRequest extends Model implements HasMedia
     /** Running requests past their due date. */
     public function scopeOverdue(Builder $query, ?CarbonInterface $today = null): Builder
     {
-        return $query->turnaroundRunning()->whereDate($query->qualifyColumn('due_on'), '<', ($today ?? now())->toDateString());
+        return $query->turnaroundRunning()->whereDate($query->qualifyColumn('due_on'), '<', BankTime::date($today ?? now())->toDateString());
     }
 
     /** Running requests due today. */
     public function scopeDueToday(Builder $query, ?CarbonInterface $today = null): Builder
     {
-        return $query->turnaroundRunning()->whereDate($query->qualifyColumn('due_on'), ($today ?? now())->toDateString());
+        return $query->turnaroundRunning()->whereDate($query->qualifyColumn('due_on'), BankTime::date($today ?? now())->toDateString());
     }
 
     /**

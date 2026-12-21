@@ -9,9 +9,9 @@ use App\Models\User;
 use App\Notifications\TurnaroundDue;
 use App\Services\Workflow\ActorResolver;
 use App\Support\AccountOpeningTurnaround;
+use App\Support\BankTime;
 use Carbon\CarbonInterface;
 use Illuminate\Notifications\DatabaseNotification;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Notification;
 
@@ -29,7 +29,7 @@ final class TurnaroundReminders
      */
     public function sendDueToday(?CarbonInterface $today = null): int
     {
-        $today = Carbon::parse($today ?? now())->startOfDay();
+        $today = BankTime::date($today ?? now());
 
         if (! AccountOpeningTurnaround::shared()->workingDays()->isWorkingDay($today)) {
             return 0;

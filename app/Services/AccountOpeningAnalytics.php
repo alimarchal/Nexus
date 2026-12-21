@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Region;
 use App\Models\User;
 use App\Support\AccountOpeningTurnaround;
+use App\Support\BankTime;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -96,14 +97,15 @@ class AccountOpeningAnalytics
             ->get();
 
         $now = now();
+        $today = BankTime::date($now);
         $approved = $rows->where('status', 'approved');
         $turnaround = $approved->map(fn (AccountOpeningRequest $r) => $this->days($r->submitted_at ?? $r->created_at, $r->approved_at))->filter(fn ($d) => $d !== null)->values();
         $checkerHours = $rows->map(fn (AccountOpeningRequest $r) => $this->hours($r->submitted_at, $r->verified_at))->filter(fn ($h) => $h !== null);
         $regionHours = $rows->map(fn (AccountOpeningRequest $r) => $this->hours($r->verified_at, $r->approved_at))->filter(fn ($h) => $h !== null);
         $makerHours = $rows->map(fn (AccountOpeningRequest $r) => $this->hours($r->created_at, $r->submitted_at))->filter(fn ($h) => $h !== null);
         $decided = $approved->count() + $rows->where('return_count', '>', 0)->count();
-        $thisMonth = $rows->filter(fn ($r) => $r->request_date?->isSameMonth($now))->count();
-        $lastMonth = $rows->filter(fn ($r) => $r->request_date?->isSameMonth($now->copy()->subMonthNoOverflow()))->count();
+        $thisMonth = $rows->filter(fn ($r) => $r->request_date?->isSameMonth($today))->count();
+        $lastMonth = $rows->filter(fn ($r) => $r->request_date?->isSameMonth($today->copy()->subMonthNoOverflow()))->count();
         $waiting = $rows->whereIn('status', ['submitted', 'under_review']);
 
         $tat = $this->turnaround($rows);
@@ -147,7 +149,7 @@ class AccountOpeningAnalytics
                 ['label' => 'Verified by checker', 'value' => $rows->filter(fn ($r) => $r->verified_at !== null || $r->status === 'approved')->count()],
                 ['label' => 'Approved by Operations Manager', 'value' => $approved->count()],
             ],
-            'monthly' => $this->monthly($rows, $now),
+            'monthly' => $this->monthly($rows, $today),
             'weekday' => $this->weekdayHeatmap($rows),
             'turnaround' => $this->buckets($turnaround, self::TURNAROUND_BUCKETS),
             'tat_decided' => $tat['decided_buckets'],
@@ -234,8 +236,9 @@ class AccountOpeningAnalytics
             if (! $row->created_at) {
                 continue;
             }
-            $hour = min(max((int) $row->created_at->format('G'), 8), 18);
-            $grid[$row->created_at->dayOfWeekIso - 1][$hour] = ($grid[$row->created_at->dayOfWeekIso - 1][$hour] ?? 0) + 1;
+            $startedAt = BankTime::local($row->created_at);
+            $hour = min(max($startedAt->hour, 8), 18);
+            $grid[$startedAt->dayOfWeekIso - 1][$hour] = ($grid[$startedAt->dayOfWeekIso - 1][$hour] ?? 0) + 1;
         }
 
         return collect(self::WEEKDAYS)->map(fn (string $day, int $i) => [

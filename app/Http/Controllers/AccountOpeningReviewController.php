@@ -7,6 +7,7 @@ use App\Models\AccountOpeningComment;
 use App\Models\AccountOpeningReferral;
 use App\Models\AccountOpeningRequest;
 use App\Services\AccountOpeningReview;
+use App\Support\BankTime;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -176,7 +177,7 @@ class AccountOpeningReviewController extends Controller implements HasMiddleware
             'to_division_id' => ['nullable', 'integer', 'exists:divisions,id', 'required_without:to_user_id'],
             'purpose' => ['required', 'string', 'min:5', 'max:2000'],
             'priority' => ['nullable', Rule::in(AccountOpeningReferral::PRIORITIES)],
-            'due_at' => ['nullable', 'date', 'after_or_equal:today'],
+            'due_at' => ['nullable', 'date', 'after_or_equal:'.BankTime::today()],
         ], [
             'to_user_id.required_without' => 'Choose a division or a person.',
             'to_division_id.required_without' => 'Choose a division or a person.',
@@ -199,11 +200,11 @@ class AccountOpeningReviewController extends Controller implements HasMiddleware
             'author' => $comment->user?->name,
             'mine' => (int) $comment->user_id === (int) auth()->id(),
             'division' => $comment->referral?->toDivision?->short_name ?: $comment->referral?->toDivision?->name,
-            'created_at' => $comment->created_at?->format('d M Y H:i'),
-            'submitted_at' => $comment->submitted_at?->format('d M Y H:i'),
+            'created_at' => $comment->created_at?->bank()->format('d M Y H:i'),
+            'submitted_at' => $comment->submitted_at?->bank()->format('d M Y H:i'),
             'resolution' => $comment->resolution,
             'resolved_by' => $comment->resolver?->name,
-            'resolved_at' => $comment->resolved_at?->format('d M Y H:i'),
+            'resolved_at' => $comment->resolved_at?->bank()->format('d M Y H:i'),
         ];
     }
 

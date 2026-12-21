@@ -105,13 +105,13 @@ test('a request already started on a switched-off form can still be worked on', 
 });
 
 test('a new request cannot be started with a future date', function () {
-    startFormOfEdition($this, 'new', now()->addDay()->toDateString())->assertSessionHasErrors('request_date');
+    startFormOfEdition($this, 'new', now()->bank()->addDay()->toDateString())->assertSessionHasErrors('request_date');
 });
 
 test('dates that have already happened cannot be in the future on the new form', function () {
     startFormOfEdition($this, 'new')->assertRedirect();
     $request = AccountOpeningRequest::firstOrFail();
-    $tomorrow = now()->addDay()->toDateString();
+    $tomorrow = now()->bank()->addDay()->toDateString();
 
     $this->actingAs($this->admin)->put(route('account-openings.steps.update', [$request, 'identification']), [
         'identifications' => [['identification_document_type_id' => IdentificationDocumentType::code('CNIC')->firstOrFail()->id, 'document_number' => '81303-1234567-1', 'issue_date' => $tomorrow, 'expiry_date' => now()->addYears(5)->toDateString()]],

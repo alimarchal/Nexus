@@ -902,12 +902,12 @@ test('each box only takes its own kind of data: CNIC, phone, NTN, post code and 
 
 test('no date on the old form may be in the future, today is accepted (issue #292)', function () {
     $request = startOldForm($this);
-    $tomorrow = now()->addDay()->toDateString();
+    $tomorrow = now()->bank()->addDay()->toDateString();
 
     saveOldForm($this, $request, ['account_nature' => 'business', 'business_kind' => 'partnership', 'form_date' => $tomorrow, 'commencement_date' => $tomorrow])
         ->assertSessionHasErrors(['data.form_date', 'data.commencement_date']);
 
-    saveOldForm($this, $request, ['account_nature' => 'business', 'business_kind' => 'partnership', 'form_date' => now()->toDateString(), 'commencement_date' => now()->toDateString()])
+    saveOldForm($this, $request, ['account_nature' => 'business', 'business_kind' => 'partnership', 'form_date' => now()->bank()->toDateString(), 'commencement_date' => now()->bank()->toDateString()])
         ->assertSessionHasNoErrors();
 });
 
@@ -915,7 +915,7 @@ test('an old request cannot be started with a future date (issue #292)', functio
     $this->actingAs($this->admin)->post(route('account-openings.store'), [
         'form_edition' => 'old',
         'branch_id' => $this->branch->id,
-        'request_date' => now()->addDay()->toDateString(),
+        'request_date' => now()->bank()->addDay()->toDateString(),
     ])->assertSessionHasErrors('request_date');
 
     expect(AccountOpeningRequest::count())->toBe(0);
@@ -925,8 +925,8 @@ test('the date boxes of the old form do not offer a future date', function () {
     $request = startOldForm($this);
 
     $this->actingAs($this->admin)->get(route('account-openings.paper.edit', $request))
-        ->assertSee('id="paper_form_date" type="date" name="data[form_date]" max="'.now()->toDateString().'"', false)
-        ->assertSee('id="paper_commencement_date" type="date" name="data[commencement_date]" max="'.now()->toDateString().'"', false);
+        ->assertSee('id="paper_form_date" type="date" name="data[form_date]" max="'.now()->bank()->toDateString().'"', false)
+        ->assertSee('id="paper_commencement_date" type="date" name="data[commencement_date]" max="'.now()->bank()->toDateString().'"', false);
 });
 
 test('the branch code and name come from the branch of the request and cannot be changed (issue #293)', function () {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Services\TurnaroundReminders;
+use App\Support\BankTime;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -29,9 +30,9 @@ class SendTurnaroundReminders
             return;
         }
 
-        $today = now()->toDateString();
+        $today = BankTime::today();
 
-        if (! Cache::add('aof:turnaround-reminders:'.$today, true, now()->endOfDay())) {
+        if (! Cache::add('aof:turnaround-reminders:'.$today, true, BankTime::now()->endOfDay())) {
             return;
         }
 

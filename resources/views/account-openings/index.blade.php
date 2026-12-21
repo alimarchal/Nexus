@@ -31,15 +31,15 @@
     $sortMark = fn (string $field) => $sort === $field ? "\u{25B2}" : ($sort === '-'.$field ? "\u{25BC}" : '');
 
     // One Request date control: a preset fills the from/to dates, "Custom range" shows them to be typed.
-    $today = now()->toDateString();
+    $today = \App\Support\BankTime::today();
     $dateFrom = $filters['request_date_from'] ?? '';
     $dateTo = $filters['request_date_to'] ?? '';
     $ranges = [
         'today' => ['Today', $today, $today],
-        'yesterday' => ['Yesterday', now()->subDay()->toDateString(), now()->subDay()->toDateString()],
-        'week' => ['This week', now()->startOfWeek()->toDateString(), $today],
-        'month' => ['This month', now()->startOfMonth()->toDateString(), $today],
-        'last30' => ['Last 30 days', now()->subDays(29)->toDateString(), $today],
+        'yesterday' => ['Yesterday', \App\Support\BankTime::now()->subDay()->toDateString(), \App\Support\BankTime::now()->subDay()->toDateString()],
+        'week' => ['This week', \App\Support\BankTime::now()->startOfWeek()->toDateString(), $today],
+        'month' => ['This month', \App\Support\BankTime::now()->startOfMonth()->toDateString(), $today],
+        'last30' => ['Last 30 days', \App\Support\BankTime::now()->subDays(29)->toDateString(), $today],
     ];
     $currentRange = collect($ranges)->search(fn ($range) => $range[1] === $dateFrom && $range[2] === $dateTo)
         ?: ($dateFrom !== '' || $dateTo !== '' ? 'custom' : '');
@@ -225,7 +225,7 @@
             <div class="ak-print-title">Account Opening Requests</div>
             <table class="ak-print-meta">
                 <tr><th>Filters</th><td>{{ $filters ? collect($filters)->map(fn ($v, $k) => $k === 'status' ? 'Status: '.($statusNames[$v] ?? $v) : ($chipLabels[$k] ?? \Illuminate\Support\Str::headline($k)).': '.$chipValue($k, $v))->values()->implode(' · ') : 'None (all requests)' }}</td>
-                    <th>Printed</th><td>{{ now()->format('d-m-Y H:i') }} by {{ $user?->name }}</td></tr>
+                    <th>Printed</th><td>{{ now()->bank()->format('d-m-Y H:i') }} by {{ $user?->name }}</td></tr>
             </table>
         </div>
 
@@ -449,7 +449,7 @@
                                             @php $openInstance = $accountOpeningRequest->workflowInstance; @endphp
                                             @if ($openInstance?->status === 'active' && $openInstance->stage_entered_at)
                                                 {{-- Where the case sits now and for how long, from the eager-loaded instance (no extra query). --}}
-                                                <div class="ak-muted ak-hide-compact" data-waiting title="Waiting at this stage since {{ $openInstance->stage_entered_at->format('d-m-Y H:i') }}">{{ $openInstance->stage?->name }} · waiting {{ $openInstance->stage_entered_at->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE, true, 1) }}</div>
+                                                <div class="ak-muted ak-hide-compact" data-waiting title="Waiting at this stage since {{ $openInstance->stage_entered_at->bank()->format('d-m-Y H:i') }}">{{ $openInstance->stage?->name }} · waiting {{ $openInstance->stage_entered_at->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE, true, 1) }}</div>
                                             @endif
                                         </td>
                                         @if ($tab === 'declined')

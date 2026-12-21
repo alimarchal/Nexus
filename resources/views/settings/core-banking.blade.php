@@ -270,8 +270,8 @@
                                 <td class="py-2 pr-3 font-semibold">{{ $token->name }}</td>
                                 <td class="py-2 pr-3">{{ $token->tokenable?->name ?? '–' }}</td>
                                 <td class="py-2 pr-3">{{ collect($token->abilities)->map(fn ($a) => ['cbs:new' => 'New', 'cbs:old' => 'Old', 'cbs:all' => 'Both'][$a] ?? $a)->implode(', ') }}</td>
-                                <td class="py-2 pr-3">{{ $token->last_used_at?->format('d.m.Y H:i') ?? 'never' }}</td>
-                                <td class="py-2 pr-3">{{ $token->expires_at?->format('d.m.Y') ?? 'never' }}</td>
+                                <td class="py-2 pr-3">{{ $token->last_used_at?->bank()->format('d.m.Y H:i') ?? 'never' }}</td>
+                                <td class="py-2 pr-3">{{ $token->expires_at?->bank()->format('d.m.Y') ?? 'never' }}</td>
                                 <td class="py-2 text-right">
                                     <form method="POST" action="{{ route('settings.core-banking.tokens.destroy', $token->id) }}" x-data @submit="if (! confirm('Revoke this token? The core banking side can no longer use it.')) $event.preventDefault()">
                                         @csrf @method('DELETE')
@@ -296,7 +296,7 @@
                     <tbody>
                         @forelse ($transmissions as $transmission)
                             <tr class="border-b border-gray-100 align-top">
-                                <td class="py-2 pr-3 whitespace-nowrap">{{ $transmission->created_at?->format('d.m.Y H:i:s') }}</td>
+                                <td class="py-2 pr-3 whitespace-nowrap">{{ $transmission->created_at?->bank()->format('d.m.Y H:i:s') }}</td>
                                 <td class="py-2 pr-3">@if ($transmission->accountOpeningRequest)<a class="ak-primary-link" href="{{ route('account-openings.show', $transmission->accountOpeningRequest) }}">{{ $transmission->accountOpeningRequest->request_number }}</a>@else – @endif</td>
                                 <td class="py-2 pr-3">{{ $transmission->edition ? ucfirst($transmission->edition).' CBS' : '–' }}</td>
                                 <td class="py-2 pr-3"><span class="cb-tag {{ $cbsTone[$transmission->status] ?? 'bg-gray-100' }}">{{ ucfirst($transmission->status) }}</span>

@@ -115,7 +115,7 @@ test('a replaced document keeps the earlier file, with who uploaded each and whe
     }
 
     actAs($this, $this->checker)->get(route('account-openings.show', $request))
-        ->assertSee('Latest')->assertSee('2 earlier files')->assertSee('first-copy.pdf')->assertSee('Uploaded by Branch Maker on '.now()->format('d-m-Y'));
+        ->assertSee('Latest')->assertSee('2 earlier files')->assertSee('first-copy.pdf')->assertSee('Uploaded by Branch Maker on '.now()->bank()->format('d-m-Y'));
 });
 
 test('an earlier file does not open for someone who cannot see the form', function (): void {
@@ -152,7 +152,7 @@ test('the declined tab shows the reason, the stage, who and when; other tabs do 
     $declined->assertSee('Why and by whom')
         ->assertSee(Str::limit($reason, 80))->assertSee('Final words')
         ->assertSee($request->fresh()->declinedLine());
-    expect($request->fresh()->declinedLine())->toBe('Branch Manager · Branch checker · '.$request->fresh()->lastDeclineEvent->created_at->format('d-m-Y H:i'));
+    expect($request->fresh()->declinedLine())->toBe('Branch Manager · Branch checker · '.$request->fresh()->lastDeclineEvent->created_at->bank()->format('d-m-Y H:i'));
 
     actAs($this, $this->checker)->get(route('account-openings.index'))->assertOk()->assertDontSee('Why and by whom');
 });

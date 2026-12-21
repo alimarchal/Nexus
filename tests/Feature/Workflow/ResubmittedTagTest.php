@@ -43,7 +43,7 @@ test('a form returned by the branch checker and submitted again is tagged in the
     $request = resubmittedAfterReturn($this, $edition === 'old' ? completeOldAof($this, $this->maker) : completeAof($this, $this->maker));
 
     expect($request->isResubmitted())->toBeTrue()
-        ->and($request->lastReturnSummary())->toBe('Returned by Branch checker ('.$this->checker->name.') on '.now()->format('d-m-Y').': CNIC copy missing');
+        ->and($request->lastReturnSummary())->toBe('Returned by Branch checker ('.$this->checker->name.') on '.now()->bank()->format('d-m-Y').': CNIC copy missing');
 
     foreach ([route('account-openings.inbox'), route('account-openings.index'), route('account-openings.show', $request)] as $url) {
         actAs($this, $this->checker)->get($url)->assertOk()

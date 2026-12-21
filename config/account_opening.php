@@ -24,6 +24,8 @@
 |                                      and documents of a new form. Keep it private: they open only through a route
 |                                      behind login. `php artisan aof:move-files-to-private` moves older ones there.
 |
+|   AOF_TIMEZONE=Asia/Karachi         The clock for times on screen and print, "today" and due dates. Times are stored
+|                                      in UTC whatever this says, so leave APP_TIMEZONE=UTC as it is.
 |   AOF_TAT_INDIVIDUAL_WORKING_DAYS=2 SBP turnaround in working days, from the branch's submission to the decision:
 |   AOF_TAT_ENTITY_WORKING_DAYS=5     individual / joint / sole and Government / company / NGO forms. Values above
 |                                      the SBP limit are capped to it. Holidays are kept in Settings > Holidays.
@@ -31,6 +33,9 @@
 */
 
 return [
+    // The clock staff see and working days follow (#341). Times are stored in the app time zone (UTC).
+    'timezone' => env('AOF_TIMEZONE', 'Asia/Karachi'),
+
     'minimum_initial_deposit' => (float) env('AOF_MINIMUM_INITIAL_DEPOSIT', 500),
 
     'paper_uploads_disk' => env('AOF_PAPER_UPLOADS_DISK', 'local'),

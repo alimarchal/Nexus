@@ -95,7 +95,7 @@ test('active filters appear as removable chips', function () {
 });
 
 test('the request date control names the preset whose dates are in use, and calls any other range custom', function (array $dates, string $preset) {
-    $this->travelTo(now()->setDate(2026, 12, 16));
+    $this->travelTo(now()->setDate(2026, 12, 16)->setTime(9, 0));
 
     $page = $this->actingAs($this->admin)
         ->get(route('account-openings.index', ['filter' => $dates]))

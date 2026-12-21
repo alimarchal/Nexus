@@ -6,7 +6,7 @@
     $cssText = fn (?string $text): string => json_encode((string) $text, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
     $runningTitle = 'BAJK · Account Opening Form · '.$request->request_number;
     $runningBranch = trim(($request->branch?->code ?? '').' '.($request->branch?->name ?? ''));
-    $runningPrinted = 'Printed '.now()->format('d-m-Y H:i').(auth()->user() ? ' by '.auth()->user()->name : '');
+    $runningPrinted = 'Printed '.now()->bank()->format('d-m-Y H:i').(auth()->user() ? ' by '.auth()->user()->name : '');
 @endphp
 @include('account-openings.partials.sheet-styles')
 <style>

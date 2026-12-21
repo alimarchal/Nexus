@@ -38,6 +38,6 @@ class CustomerDocumentVersion extends Model
             return 'Upload date and user not recorded';
         }
 
-        return 'Uploaded by '.($this->uploader?->name ?? 'a deleted user').' on '.$this->uploaded_at->format('d-m-Y H:i');
+        return 'Uploaded by '.($this->uploader?->name ?? 'a deleted user').' on '.$this->uploaded_at->bank()->format('d-m-Y H:i');
     }
 }

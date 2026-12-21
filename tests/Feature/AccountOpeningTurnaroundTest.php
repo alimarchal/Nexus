@@ -61,14 +61,14 @@ test('working days skip weekends and the holidays in Settings', function () {
 });
 
 test('the request page splits the turnaround by stage, in working time only', function () {
-    $this->travelTo(Carbon::parse('2026-12-17 10:00')); // Thursday: due end of Monday 21st
+    $this->travelTo(Carbon::parse('2026-12-17 10:00', 'Asia/Karachi')->utc()); // Thursday: due end of Monday 21st
     $request = completeAof($this, $this->maker);
     submitAs($this, $this->maker, $request);
 
-    $this->travelTo(Carbon::parse('2026-12-18 10:00'));
+    $this->travelTo(Carbon::parse('2026-12-18 10:00', 'Asia/Karachi')->utc());
     AofActors::act($request, $this->checker, 'approve');  // a day with the branch checker
 
-    $this->travelTo(Carbon::parse('2026-12-21 10:00'));  // the weekend does not count against the desk
+    $this->travelTo(Carbon::parse('2026-12-21 10:00', 'Asia/Karachi')->utc());  // the weekend does not count against the desk
     $page = actAs($this, $this->checker)->get(route('account-openings.show', $request))->assertSee('data-tat-stages', false);
     $breakdown = (new AccountOpeningTurnaround)->stageBreakdown($request->fresh());
 
@@ -80,9 +80,9 @@ test('the request page splits the turnaround by stage, in working time only', fu
 
     $declined = completeAof($this, $this->maker);
     submitAs($this, $this->maker, $declined);
-    $this->travelTo(Carbon::parse('2026-12-22 10:00'));
+    $this->travelTo(Carbon::parse('2026-12-22 10:00', 'Asia/Karachi')->utc());
     $declined = AofActors::act($declined, $this->checker, 'decline', ['reason' => 'Customer withdrew']);
-    $this->travelTo(Carbon::parse('2026-12-28 10:00')); // the clock stopped at the decision; "Declined" is not a stage of it
+    $this->travelTo(Carbon::parse('2026-12-28 10:00', 'Asia/Karachi')->utc()); // the clock stopped at the decision; "Declined" is not a stage of it
 
     expect(array_column((new AccountOpeningTurnaround)->stageBreakdown($declined)['stages'], 'seconds', 'key'))
         ->toBe(['branch_check' => 86400]);

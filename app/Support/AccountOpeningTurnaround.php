@@ -48,7 +48,7 @@ final class AccountOpeningTurnaround
 
     public function dueOn(?string $formType, CarbonInterface $submittedAt): Carbon
     {
-        return $this->workingDays->add($submittedAt, self::limitFor($formType));
+        return $this->workingDays->add(BankTime::date($submittedAt), self::limitFor($formType));
     }
 
     public static function isRunning(AccountOpeningRequest $request): bool
@@ -85,7 +85,7 @@ final class AccountOpeningTurnaround
         $decidedAt = self::decidedAt($request);
 
         if ($decidedAt !== null) {
-            $decided = Carbon::parse($decidedAt)->startOfDay();
+            $decided = BankTime::date($decidedAt);
 
             return $decided->lte($due)
                 ? ['state' => 'within', 'days' => 0, 'due_on' => $due]
@@ -96,7 +96,7 @@ final class AccountOpeningTurnaround
             return null;
         }
 
-        $today = Carbon::parse($today ?? now())->startOfDay();
+        $today = BankTime::date($today ?? now());
 
         return match (true) {
             $today->lt($due) => ['state' => 'due', 'days' => $this->workingDays->between($today, $due), 'due_on' => $due],
@@ -166,15 +166,15 @@ final class AccountOpeningTurnaround
             return null;
         }
 
-        $startedAt = Carbon::parse($submission->created_at);
-        $endedAt = Carbon::parse($decidedAt ?? $now ?? now());
+        $startedAt = BankTime::local($submission->created_at);
+        $endedAt = BankTime::local($decidedAt ?? $now ?? now());
         $cycle = $entries->filter(fn (WorkflowEvent $entry): bool => $entry->id >= $submission->id)->values();
 
         $stages = [];
         foreach ($cycle as $index => $entry) {
-            $from = Carbon::parse($entry->created_at);
+            $from = BankTime::local($entry->created_at);
             $next = $cycle->get($index + 1);
-            $to = $next !== null ? Carbon::parse($next->created_at)->min($endedAt) : $endedAt;
+            $to = $next !== null ? BankTime::local($next->created_at)->min($endedAt) : $endedAt;
 
             // The stage the decision moves it into (core banking, declined) starts as the clock stops: not part of it.
             if ($index > 0 && $from->gte($decidedAt !== null ? $endedAt->copy()->subSeconds(5) : $endedAt)) {
@@ -192,7 +192,7 @@ final class AccountOpeningTurnaround
         return [
             'stages' => $stages,
             'used' => array_sum(array_column($stages, 'seconds')),
-            'allowance' => $this->workingDays->secondsBetween($startedAt, Carbon::parse($request->due_on)->addDay()->startOfDay()),
+            'allowance' => $this->workingDays->secondsBetween($startedAt, BankTime::startOfDay($request->due_on->toDateString())->addDay()),
             'started_at' => $startedAt,
             'ended_at' => $endedAt,
             'running' => $running,

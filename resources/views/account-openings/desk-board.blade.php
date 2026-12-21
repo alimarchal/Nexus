@@ -81,7 +81,7 @@
                             <td class="py-2 px-3 font-semibold">{{ $row['user']->name }}</td>
                             <td class="py-2 px-3">{{ implode(', ', $row['queues']) }}</td>
                             <td class="py-2 px-3 text-center font-bold">{{ $row['held'] }}</td>
-                            <td class="py-2 px-3">{{ $row['oldest'] ? \Illuminate\Support\Carbon::parse($row['oldest'])->format('d-m-Y H:i') : '—' }}</td>
+                            <td class="py-2 px-3">{{ $row['oldest'] ? \Illuminate\Support\Carbon::parse($row['oldest'])->bank()->format('d-m-Y H:i') : '—' }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="4" class="py-6 px-3 text-center text-gray-500">No desk members yet. Add them under Desk members.</td></tr>
@@ -120,7 +120,7 @@
                                     <td class="py-2 px-3">{{ $case?->stage?->name }}<x-aof-resubmitted-tag :request="$row" /><x-aof-tat-badge :request="$row" />@if ($hold = $row->referrals->first())<div class="mt-1"><span class="ak-status ak-status-amber" data-on-hold>On hold: with {{ $hold->recipientName() }}</span></div>@endif</td>
                                     <td class="py-2 px-3">{{ $case?->assignee?->name ?? 'Open queue' }}</td>
                                     <td class="py-2 px-3">{{ $row->riskCategory?->name ?? '—' }}</td>
-                                    <td class="py-2 px-3 whitespace-nowrap">{{ $case?->updated_at?->format('d-m-Y H:i') }}</td>
+                                    <td class="py-2 px-3 whitespace-nowrap">{{ $case?->updated_at?->bank()->format('d-m-Y H:i') }}</td>
                                 </tr>
                             @empty
                                 <tr><td colspan="7" class="py-6 px-3 text-center text-gray-500">No case is waiting at a desk.</td></tr>
@@ -170,7 +170,7 @@
                                     <td class="py-2 px-3 whitespace-nowrap"><a class="ak-primary-link font-semibold" href="{{ route('account-openings.show', $row) }}">{{ $row->request_number }}</a><div class="text-xs text-gray-500">{{ $row->account?->title_of_account ?? $row->paperForm?->display_name }}</div></td>
                                     <td class="py-2 px-3">{{ $row->branch?->code }} {{ $row->branch?->name }}<div class="text-xs text-gray-500">{{ $row->branch?->region?->name }}</div></td>
                                     <td class="py-2 px-3 whitespace-nowrap">{{ $systems[$row->isOldEdition() ? 'old' : 'new']['label'] }}</td>
-                                    <td class="py-2 px-3 whitespace-nowrap">{{ $row->locked_at?->format('d-m-Y H:i') }}</td>
+                                    <td class="py-2 px-3 whitespace-nowrap">{{ $row->locked_at?->bank()->format('d-m-Y H:i') }}</td>
                                     <td class="py-2 px-3">
                                         <span class="ak-status {{ ['failed' => 'ak-status-red', 'sent' => 'ak-status-blue'][$row->cbs_status] ?? 'ak-status-slate' }}">{{ ['failed' => 'Failed', 'sent' => 'Awaiting confirmation'][$row->cbs_status] ?? 'Not sent' }}</span>
                                         @if ($row->cbs_status === 'failed' && $row->cbs_last_error)<div class="text-xs text-red-700 mt-1">{{ \Illuminate\Support\Str::limit($row->cbs_last_error, 90) }}</div>@endif

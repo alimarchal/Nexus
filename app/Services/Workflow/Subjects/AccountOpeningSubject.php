@@ -18,6 +18,7 @@ use App\Services\OldFormRegistrar;
 use App\Services\Workflow\Contracts\WorkflowSubjectAdapter;
 use App\Services\Workflow\WorkflowEngine;
 use App\Support\AccountOpeningTurnaround;
+use App\Support\BankTime;
 use App\Support\Workflow\AofStandardRoute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -112,14 +113,14 @@ class AccountOpeningSubject implements WorkflowSubjectAdapter
                 break;
             case 'desk_review':
                 if ($from === 'branch_check' && $user !== null) {
-                    $attributes += ['verified_by' => $user->id, 'verified_at' => now(), 'checker_name' => $user->name, 'checked_on' => now()->toDateString()];
+                    $attributes += ['verified_by' => $user->id, 'verified_at' => now(), 'checker_name' => $user->name, 'checked_on' => BankTime::today()];
                 }
                 break;
             case 'core_banking':
                 if ($subject->status !== 'approved') {
                     $attributes += [
                         'approved_by' => $user?->id, 'approved_at' => now(),
-                        'authorized_by_name' => $user?->name, 'authorized_on' => now()->toDateString(),
+                        'authorized_by_name' => $user?->name, 'authorized_on' => BankTime::today(),
                         'rejection_reason' => null, 'returned_stage' => null,
                         'locked_at' => now(), 'cbs_status' => $subject->cbs_status ?? 'pending',
                     ];

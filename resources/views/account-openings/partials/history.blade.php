@@ -89,7 +89,7 @@
                                         style="flex: {{ max($visit['seconds'], 1) }} 1 0%"
                                         :class="stage === null || stage === @js($visit['key']) ? '{{ $visit['current'] ? 'bg-green-50 text-green-900 ring-1 ring-inset ring-green-200' : ($visit['closed'] ? 'bg-green-700 text-white' : 'bg-slate-100 text-slate-800 hover:bg-slate-200') }}' : 'bg-white text-gray-400'"
                                         @click="stage = stage === @js($visit['key']) ? null : @js($visit['key'])"
-                                        title="{{ $stageName($visit['key']) }}: {{ $visit['from']->format('d-m-Y H:i') }} to {{ $visit['current'] ? 'now' : $visit['to']?->format('d-m-Y H:i') }}"
+                                        title="{{ $stageName($visit['key']) }}: {{ $visit['from']->bank()->format('d-m-Y H:i') }} to {{ $visit['current'] ? 'now' : $visit['to']?->bank()->format('d-m-Y H:i') }}"
                                         data-stage-visit="{{ $visit['key'] }}">
                                     <span class="truncate text-xs font-semibold">{{ $stageName($visit['key']) }}</span>
                                     <span class="truncate text-[11px] tabular-nums opacity-80">
@@ -105,8 +105,8 @@
                             @endforeach
                         </div>
                         <div class="mt-1 flex justify-between text-[11px] tabular-nums text-gray-500">
-                            <span>{{ $visits[0]['from']->format('d-m-Y H:i') }}</span>
-                            <span>{{ $isOpen ? 'Open '.$duration((int) $visits[0]['from']->diffInSeconds(now(), true)) : 'Closed '.$visits[array_key_last($visits)]['from']->format('d-m-Y H:i') }}</span>
+                            <span>{{ $visits[0]['from']->bank()->format('d-m-Y H:i') }}</span>
+                            <span>{{ $isOpen ? 'Open '.$duration((int) $visits[0]['from']->diffInSeconds(now(), true)) : 'Closed '.$visits[array_key_last($visits)]['from']->bank()->format('d-m-Y H:i') }}</span>
                         </div>
                     </div>
                 @endif
@@ -138,8 +138,8 @@
                                     <tr class="border-b border-gray-100 align-top text-gray-600" x-show="earlier" x-cloak data-history="{{ $entry->event }}">
                                         <td class="px-3 py-2 font-mono text-xs text-gray-300">&mdash;</td>
                                         <td class="px-3 py-2 text-xs tabular-nums">
-                                            <div>{{ $entry->created_at?->format('d-m-Y') }}</div>
-                                            <div class="text-gray-500">{{ $entry->created_at?->format('H:i') }}</div>
+                                            <div>{{ $entry->created_at?->bank()->format('d-m-Y') }}</div>
+                                            <div class="text-gray-500">{{ $entry->created_at?->bank()->format('H:i') }}</div>
                                         </td>
                                         <td class="px-3 py-2 font-semibold text-gray-800">{{ $entry->user?->name ?? 'System' }}</td>
                                         <td class="px-3 py-2">
@@ -213,8 +213,8 @@
                                     <tr class="cursor-pointer align-top text-gray-600 hover:bg-gray-50" @click="groups.{{ $group }} = ! groups.{{ $group }}">
                                         <td class="px-3 py-2.5 font-mono text-xs text-gray-400">{{ $seqLabel($loop->iteration) }}&ndash;{{ substr($seqLabel($groupStarts[$loop->index] + 1), 1) }}</td>
                                         <td class="px-3 py-2.5 text-xs tabular-nums text-gray-700">
-                                            <div>{{ $entry->created_at?->format('d-m-Y') }}</div>
-                                            <div class="text-gray-500">{{ $entry->created_at?->format('H:i') }} to {{ $groupLast->created_at?->format($groupLast->created_at?->isSameDay($entry->created_at) ? 'H:i' : 'd-m-Y H:i') }}</div>
+                                            <div>{{ $entry->created_at?->bank()->format('d-m-Y') }}</div>
+                                            <div class="text-gray-500">{{ $entry->created_at?->bank()->format('H:i') }} to {{ $groupLast->created_at?->bank()->format($groupLast->created_at?->bank()->isSameDay($entry->created_at?->bank()) ? 'H:i' : 'd-m-Y H:i') }}</div>
                                         </td>
                                         <td class="px-3 py-2.5"><div class="font-semibold break-words text-gray-900">{{ $entry->actor_name ?? 'System' }}</div></td>
                                         <td class="px-3 py-2.5">
@@ -239,8 +239,8 @@
                                 <tr class="align-top {{ $isWorkflow ? '' : 'text-gray-600' }}">
                                     <td class="px-3 py-2.5 font-mono text-xs text-gray-400">{{ $seqLabel($seq) }}</td>
                                     <td class="px-3 py-2.5 text-xs tabular-nums text-gray-700">
-                                        <div>{{ $entry->created_at?->format('d-m-Y') }}</div>
-                                        <div class="text-gray-500">{{ $entry->created_at?->format('H:i') }}</div>
+                                        <div>{{ $entry->created_at?->bank()->format('d-m-Y') }}</div>
+                                        <div class="text-gray-500">{{ $entry->created_at?->bank()->format('H:i') }}</div>
                                     </td>
                                     <td class="px-3 py-2.5">
                                         <div class="font-semibold break-words text-gray-900" data-actor title="{{ $entry->actorLine() }}">{{ $entry->actor_name ?? 'System' }}</div>
@@ -286,7 +286,7 @@
                                     <td colspan="5" class="px-3 pb-3 pt-1">
                                         <dl class="grid gap-x-6 gap-y-1 text-xs sm:grid-cols-[auto_1fr]">
                                             <dt class="font-semibold text-gray-500">Recorded</dt>
-                                            <dd class="font-mono text-gray-800">{{ $entry->created_at?->format('d-m-Y H:i:s') }}</dd>
+                                            <dd class="font-mono text-gray-800">{{ $entry->created_at?->bank()->format('d-m-Y H:i:s') }}</dd>
                                             <dt class="font-semibold text-gray-500">Actor at the time</dt>
                                             <dd class="text-gray-800">{{ $entry->actorLine() }}</dd>
                                             @if ($entry->ip_address)
