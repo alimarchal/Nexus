@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Database\UuidKey;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -24,13 +25,19 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('account_opening_cbs_transmissions', function (Blueprint $table): void {
-            $table->string('edition', 10)->nullable()->after('user_id')->comment('new or old core banking system');
-        });
+        if (! Schema::hasColumn('account_opening_cbs_transmissions', 'edition')) {
+            Schema::table('account_opening_cbs_transmissions', function (Blueprint $table): void {
+                $table->string('edition', 10)->nullable()->after('user_id')->comment('new or old core banking system');
+            });
+        }
+
+        // A run that stopped half way leaves its tables behind; they are empty (created by this migration), so start clean.
+        Schema::dropIfExists('account_opening_comments');
+        Schema::dropIfExists('account_opening_referrals');
 
         Schema::create('account_opening_referrals', function (Blueprint $table): void {
             $table->id();
-            $table->foreignUuid('account_opening_request_id')->constrained(indexName: 'aof_ref_request_fk')->cascadeOnDelete();
+            UuidKey::foreignTo($table, 'account_opening_request_id', 'account_opening_requests', 'aof_ref_request_fk');
             $table->foreignId('parent_id')->nullable()->constrained('account_opening_referrals', indexName: 'aof_ref_parent_fk')->nullOnDelete()->comment('The referral this one was forwarded from');
             $table->foreignId('from_user_id')->nullable()->constrained('users', indexName: 'aof_ref_from_user_fk')->nullOnDelete();
             $table->foreignId('from_division_id')->nullable()->constrained('divisions', indexName: 'aof_ref_from_division_fk')->nullOnDelete();
@@ -54,7 +61,7 @@ return new class extends Migration
 
         Schema::create('account_opening_comments', function (Blueprint $table): void {
             $table->id();
-            $table->foreignUuid('account_opening_request_id')->constrained(indexName: 'aof_cmt_request_fk')->cascadeOnDelete();
+            UuidKey::foreignTo($table, 'account_opening_request_id', 'account_opening_requests', 'aof_cmt_request_fk');
             $table->foreignId('referral_id')->nullable()->constrained('account_opening_referrals', indexName: 'aof_cmt_referral_fk')->nullOnDelete();
             $table->foreignId('user_id')->nullable()->constrained('users', indexName: 'aof_cmt_user_fk')->nullOnDelete();
             $table->string('field_key', 150)->comment('Field the comment is on, e.g. title_of_account, or "general"');
