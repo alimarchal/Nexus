@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\AksicImport;
 use App\Services\AksicExcelService;
+use Illuminate\Cache\Lock;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
@@ -25,7 +26,10 @@ class ProcessAksicImport implements ShouldQueue
     /** Stop the run when this many rows in a row fail unexpectedly (database down, etc.). */
     private const MAX_CONSECUTIVE_FAILURES = 25;
 
-    public int $tries = 3;
+    /** How long a dead worker keeps the run locked; a live one refreshes it every few rows. */
+    private const LOCK_SECONDS = 120;
+
+    public int $tries = 5;
 
     public int $timeout = 3600;
 
@@ -36,21 +40,25 @@ class ProcessAksicImport implements ShouldQueue
 
     public function handle(AksicExcelService $service): void
     {
-        // Never two workers on the same run (double dispatch, retry while still running).
-        $lock = Cache::lock('aksic-import-run-'.$this->importId, $this->timeout + 60);
+        // Never two workers on the same run (double dispatch, retry while still running). The lock is short and
+        // refreshed while rows are saved, so a worker that dies leaves it for minutes, not an hour.
+        $lock = Cache::lock('aksic-import-run-'.$this->importId, self::LOCK_SECONDS);
 
         if (! $lock->get()) {
+            // Another worker may still be running, or one died a moment ago: look again soon, do not drop the job.
+            $this->release(self::LOCK_SECONDS);
+
             return;
         }
 
         try {
-            $this->process($service);
+            $this->process($service, $lock);
         } finally {
             $lock->release();
         }
     }
 
-    private function process(AksicExcelService $service): void
+    private function process(AksicExcelService $service, Lock $lock): void
     {
         $import = AksicImport::query()->find($this->importId);
 
@@ -84,6 +92,10 @@ class ProcessAksicImport implements ShouldQueue
         $failures = 0;
 
         for ($row = $import->last_row + 1; $row <= $highestRow; $row++) {
+            if ($row % 25 === 0) {
+                $lock->refresh(self::LOCK_SECONDS);
+            }
+
             $reason = null;
             $counted = true;
 
