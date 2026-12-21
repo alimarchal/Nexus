@@ -25,17 +25,6 @@
                 <h1 class="ak-title">{{ $pageTitle }}</h1>
                 <p class="ak-sub">{{ $greeting }}, {{ $user->name }} &middot; {{ now()->format('l, d F Y') }}</p>
             </div>
-            <div class="ak-head-actions db-scopes" aria-label="What you are viewing">
-                @if ($aksic)
-                    <span class="ak-scope" title="AKSIC cases you can see">AKSIC: {{ $aksic['office']['label'] }}</span>
-                @endif
-                @if ($files)
-                    <span class="ak-scope" title="Files you can see">Files: {{ $files['unit_label'] }}</span>
-                @endif
-                @if ($accountOpenings)
-                    <span class="ak-scope" title="Account opening requests you can see">Accounts: {{ $accountOpenings['label'] }}</span>
-                @endif
-            </div>
         </div>
     </x-slot>
 
@@ -43,7 +32,6 @@
 
     <style>
         .db-page { --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #6a4ce2; --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --idle: #94a3b8; }
-        .db-scopes { flex-wrap: wrap; gap: 6px; }
         .db-section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
         .db-section-head h2 { font-size: 18px; font-weight: 700; color: var(--ak-text); }
         .db-section-head p { font-size: 13px; color: var(--ak-muted); margin-top: 2px; }
@@ -87,9 +75,60 @@
         .db-kpi-unit { font-size: 14px; font-weight: 600; color: var(--ak-muted); margin-left: 2px; }
         .db-note { font-size: 11px; color: var(--ak-muted); margin-top: 6px; }
         .db-card-empty { display: flex; align-items: center; justify-content: center; min-height: 240px; text-align: center; color: var(--ak-muted); font-size: 13px; }
+
+        [x-cloak] { display: none !important; }
+        .db-page > * + * { margin-top: 28px; }
+        .db-page section { animation: db-rise .45s ease both; }
+        @keyframes db-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        @keyframes db-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+        .db-card, .pk-card, .pk-kpi, .ak-kpi { border-radius: 14px; transition: box-shadow .2s ease, transform .2s ease, border-color .2s ease; }
+        .db-card, .pk-card { padding: 14px 16px; }
+        .db-card:hover, .pk-card:hover { box-shadow: 0 8px 24px -12px rgba(15, 23, 42, .25); }
+        .pk-kpi { background: linear-gradient(135deg, #fff 55%, color-mix(in srgb, var(--pk-c, #2a78d6) 9%, #fff)); padding: 12px 14px 12px 16px; }
+        .ak-kpi { background: linear-gradient(135deg, #fff 60%, #f1f5fb); padding: 14px 16px; }
+        a.pk-kpi { color: inherit; cursor: pointer; }
+        a.pk-kpi:hover, a.ak-kpi:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -12px rgba(15, 23, 42, .3); }
+        .pk-kpis { gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+        .ak-kpis { gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+        .pk-kpis > *, .ak-kpis > * { min-width: 0; }
+        .pk-meter > span, .db-meter > span { transform-origin: left; animation: db-grow .9s cubic-bezier(.2, .8, .2, 1) both; }
+        .db-grid, .pk-grid, .db-grid-3 { gap: 12px; align-items: stretch; }
+        .db-grid-3 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+        .db-grid > .db-card, .pk-grid > .pk-card, .db-grid-3 > .db-card { display: flex; flex-direction: column; }
+        .db-chart, .pk-chart { min-height: 250px; flex: 1; }
+        .db-chart-sm { min-height: 220px; flex: 1; }
+        .db-card-empty { min-height: 160px; }
+        .db-stack { display: flex; flex-direction: column; gap: 12px; }
+        .db-stack > * + * { margin-top: 0; }
+        .db-stack > .db-card { flex: 1; }
+        .mt-4 { margin-top: 12px !important; }
+        .db-section-head { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--ak-line); }
+        .db-section-head h2 { background: linear-gradient(90deg, var(--ak-navy), #2a78d6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .db-list a { border-radius: 8px; padding: 8px 8px; transition: background .15s ease; }
+        .db-budget { display: flex; flex-direction: column; }
+        .db-budget-pct { margin-top: 18px; font-size: 40px; line-height: 1; font-weight: 700; color: var(--ak-text); }
+        .db-budget-pct small { font-size: 14px; font-weight: 600; color: var(--ak-muted); margin-left: 4px; }
+        .db-budget .db-meter { height: 14px; margin-top: 14px; }
+        .db-budget .db-figs { grid-template-columns: 1fr; flex: 1; margin-top: 16px; grid-auto-rows: 1fr; }
+        .db-budget .db-figs div { display: flex; align-items: center; justify-content: space-between; padding: 6px 14px; }
+        .db-budget .db-figs b { font-size: 16px; }
+        .db-budget .db-figs span { font-size: 13px; }
+        .db-meter { height: 12px; }
+        .db-meter > span { background: linear-gradient(90deg, #2a78d6, #1baf7a); }
+        .db-filter { position: relative; margin-bottom: 12px; }
+        .db-filter-bar { display: flex; align-items: center; gap: 12px; }
+        .db-filter-btn { display: inline-flex; align-items: center; gap: 6px; }
+        .db-filter-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--ak-navy); color: #fff; font-size: 11px; font-weight: 700; }
+        .db-filter-clear { font-size: 12px; font-weight: 600; color: var(--ak-navy); }
+        .db-filter-clear:hover { text-decoration: underline; }
+        .db-filter-panel { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; display: flex; flex-wrap: wrap; gap: 12px; padding: 14px; width: max-content; max-width: min(92vw, 520px); background: #fff; border: 1px solid var(--ak-border); border-radius: 14px; box-shadow: 0 16px 40px -12px rgba(15, 23, 42, .3); }
+        .db-filter-panel label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--ak-muted); }
+        .db-filter-panel select { height: 36px; min-width: 190px; max-width: 100%; padding: 0 28px 0 10px; border: 1px solid var(--ak-border); border-radius: 8px; background: #fff; color: var(--ak-text); font-size: 13px; }
+        @media (max-width: 640px) { .db-filter-panel { width: 100%; } .db-filter-panel > div, .db-filter-panel select { width: 100%; } }
+        @media (prefers-reduced-motion: reduce) { .db-page section, .pk-meter > span, .db-meter > span { animation: none; } }
     </style>
 
-    <div class="db-page mx-auto max-w-7xl space-y-10 px-4 py-6 sm:px-6 lg:px-8">
+    <div class="db-page mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         @if (count($tabs) > 0)
             <nav class="ak-tabs" aria-label="Dashboards" role="tablist">
                 <a href="{{ route('dashboard') }}" role="tab" aria-selected="{{ $only === null ? 'true' : 'false' }}" class="ak-tab {{ $only === null ? 'is-active' : '' }}">Overview</a>
@@ -124,134 +163,188 @@
         @if ($aksic)
             @php
                 $t = $aksic['totals'];
+                $p = $aksic['programme'];
+                $k = $p['kpis'];
+                $f = $p['filters'];
+                $opt = $aksic['filter_options'];
                 $pendingUrl = route('aksic.index', ['filter' => ['schedule' => 'pending']]);
+                $meterTone = fn ($v) => $v >= 90 ? 'pk-good' : ($v >= 60 ? 'pk-mid' : 'pk-low');
+                $filtered = $f['region_id'] || $f['district_id'];
             @endphp
+            @include('aksics._programme-style')
             <section aria-labelledby="db-aksic">
                 <div class="db-section-head">
                     <div>
                         <h2 id="db-aksic">AKSIC &mdash; PM Youth Loan Scheme</h2>
-                        <p>{{ $aksic['office']['label'] }} &middot; applications, approvals and markup</p>
+                        <p title="{{ $aksic['office']['label'] }}">Cases, disbursement and mark-up claim &middot; claim quarter {{ $p['quarter']['label'] }}</p>
                     </div>
                     <div class="db-links">
+                        @can('view aksic programme status report')
+                            <a href="{{ route('reports.aksic.programme-status') }}" class="ak-btn ak-btn-primary">Programme status</a>
+                        @endcan
                         <a href="{{ route('aksic.index') }}" class="ak-btn ak-btn-outline">Open cases</a>
                         @can('view aksic budget')
                             <a href="{{ route('aksic-budgets.index') }}" class="ak-btn ak-btn-outline">Markup budget</a>
                         @endcan
                         @can('create aksics')
-                            <a href="{{ route('aksic.create') }}" class="ak-btn ak-btn-primary">＋ New case</a>
+                            <a href="{{ route('aksic.create') }}" class="ak-btn ak-btn-outline">＋ New case</a>
                         @endcan
                     </div>
                 </div>
 
-                <div class="ak-kpis">
-                    <div class="ak-kpi">
-                        <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" /></svg></span>
-                        <span class="ak-kpi-body">
-                            <span class="ak-kpi-label">Applications</span>
-                            <span class="ak-kpi-value">{{ $n($t['cases']) }}</span>
-                            <span class="ak-kpi-hint">{{ $t['female_share'] }}% women applicants</span>
-                        </span>
-                    </div>
-                    <a href="{{ $pendingUrl }}" class="ak-kpi{{ $t['pending'] ? ' ak-kpi-action' : '' }}">
-                        <span class="ak-kpi-icon ak-tone-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m5-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg></span>
-                        <span class="ak-kpi-body">
-                            <span class="ak-kpi-label">Pending approval</span>
-                            <span class="ak-kpi-value">{{ $n($t['pending']) }}</span>
-                            <span class="ak-kpi-hint">{{ $t['pending'] ? 'Review and approve →' : 'Nothing waiting' }}</span>
-                        </span>
-                    </a>
-                    <div class="ak-kpi" title="Rs {{ number_format($t['principal'], 2) }}">
-                        <span class="ak-kpi-icon ak-tone-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg></span>
-                        <span class="ak-kpi-body">
-                            <span class="ak-kpi-label">Approved loans</span>
-                            <span class="ak-kpi-value">{{ $n($t['approved']) }}</span>
-                            <span class="ak-kpi-hint">Rs {{ $rs($t['principal']) }} disbursed</span>
-                        </span>
-                    </div>
-                    <div class="ak-kpi" title="Rs {{ number_format($t['markup'], 2) }}">
-                        <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18 9 11.25l4.3 4.3a11.95 11.95 0 0 1 5.8-5.8l2.65-1.2m0 0-5.94-2.28m5.94 2.28-2.28 5.94" /></svg></span>
-                        <span class="ak-kpi-body">
-                            <span class="ak-kpi-label">Scheduled markup</span>
-                            <span class="ak-kpi-value">Rs {{ $rs($t['markup']) }}</span>
-                            <span class="ak-kpi-hint">on approved loans</span>
-                        </span>
-                    </div>
-                </div>
-
-                @if ($t['cases'] === 0)
-                    <div class="db-card mt-4"><div class="db-empty"><b>No AKSIC cases yet</b><span>Cases booked at {{ $aksic['office']['label'] }} will show here.</span></div></div>
-                @else
-                    <div class="db-grid mt-4">
-                        <div class="db-card">
-                            <div class="db-card-head">
-                                <div><h3>Applications and approvals</h3><p class="db-card-sub">Cases entered per month, last 12 months</p></div>
-                            </div>
-                            <div id="db-aksic-monthly" class="db-chart" role="img" aria-label="Monthly applications and approvals"></div>
+                @if (count($opt['regions']) > 1 || count($opt['districts']) > 1)
+                    @php $activeFilters = ($f['region_id'] ? 1 : 0) + ($f['district_id'] ? 1 : 0); @endphp
+                    <div class="db-filter" x-data="{ open: false }" @keydown.escape.window="open = false" @click.outside="open = false">
+                        <div class="db-filter-bar">
+                            <button type="button" class="ak-btn ak-btn-outline db-filter-btn" @click="open = ! open" :aria-expanded="open">
+                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4.5h18M6 12h12m-8 7.5h4" /></svg>
+                                Filters
+                                @if ($activeFilters)<span class="db-filter-count">{{ $activeFilters }}</span>@endif
+                            </button>
+                            @if ($activeFilters)
+                                <a href="{{ url()->current() }}" class="db-filter-clear">Clear filters</a>
+                            @endif
                         </div>
-                        <div class="db-card">
-                            <div class="db-card-head">
-                                <div><h3>Quota mix</h3><p class="db-card-sub">Applications by quota</p></div>
-                            </div>
-                            <div id="db-aksic-quota" class="db-chart" role="img" aria-label="Applications by quota"></div>
-                        </div>
-                    </div>
-
-                    <div class="db-grid mt-4">
-                        <div class="db-card">
-                            <div class="db-card-head">
-                                <div><h3>{{ $breakdownTitle[$aksic['breakdown_by']] }}</h3><p class="db-card-sub">Top {{ count($aksic['breakdown']) }}, approved and pending</p></div>
-                                @if ($aksic['breakdown_by'] === 'district')
-                                    @can('view aksic rules report')<a href="{{ route('reports.aksic.rules-loans') }}">Rules report →</a>@endcan
-                                @endif
-                            </div>
-                            <div id="db-aksic-breakdown" class="db-chart" role="img" aria-label="{{ $breakdownTitle[$aksic['breakdown_by']] }}"></div>
-                        </div>
-
-                        <div class="db-stack">
-                            @if ($aksic['budget'])
-                                @php $b = $aksic['budget']; @endphp
-                                <div class="db-card">
-                                    <div class="db-card-head">
-                                        <div><h3>Markup budget</h3><p class="db-card-sub">{{ $b['title'] }}</p></div>
-                                        <a href="{{ $b['url'] }}">Open →</a>
-                                    </div>
-                                    <p class="ak-kpi-value ak-kpi-value-sm">{{ $b['percent'] }}% used</p>
-                                    <div class="db-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $b['percent'] }}" aria-label="Markup budget used">
-                                        <span class="{{ $b['percent'] > 100 ? 'over' : ($b['percent'] >= 85 ? 'warn' : '') }}" style="width: {{ min(100, $b['percent']) }}%"></span>
-                                    </div>
-                                    <div class="db-figs">
-                                        <div><span>Allocated</span><b>{{ $rs($b['budget']) }}</b></div>
-                                        <div><span>Used</span><b>{{ $rs($b['used']) }}</b></div>
-                                        <div><span>Remaining</span><b @if ($b['remaining'] < 0) style="color:#b91c1c" @endif>{{ $rs($b['remaining']) }}</b></div>
-                                    </div>
+                        <form method="GET" action="{{ url()->current() }}" class="db-filter-panel" x-show="open" x-cloak x-transition.opacity.duration.150ms>
+                            @if (count($opt['regions']) > 1)
+                                <div>
+                                    <label for="pk-region-filter">Region</label>
+                                    <select id="pk-region-filter" name="region_id" onchange="this.form.submit()">
+                                        <option value="">All regions</option>
+                                        @foreach ($opt['regions'] as $r)
+                                            <option value="{{ $r['id'] }}" @selected($f['region_id'] === $r['id'])>{{ $r['name'] }}</option>
+                                        @endforeach
+                                    </select>
                                 </div>
                             @endif
-
-                            <div class="db-card">
-                                <div class="db-card-head">
-                                    <div><h3>Awaiting approval</h3><p class="db-card-sub">Newest pending cases</p></div>
-                                    @if ($t['pending'])<a href="{{ $pendingUrl }}">All {{ $n($t['pending']) }} →</a>@endif
-                                </div>
-                                @if (empty($aksic['recent_pending']))
-                                    <div class="db-empty" style="min-height:120px"><span>No pending cases.</span></div>
-                                @else
-                                    <ul class="db-list">
-                                        @foreach ($aksic['recent_pending'] as $case)
-                                            <li>
-                                                <a href="{{ $case['url'] }}">
-                                                    <span style="min-width:0">
-                                                        <span class="db-l1" style="display:block">{{ $case['name'] }}</span>
-                                                        <span class="db-l2" style="display:block">{{ $case['application_no'] }} &middot; {{ $case['branch'] }} &middot; {{ $case['quota'] }}</span>
-                                                    </span>
-                                                    <span class="db-r"><b>{{ $rs($case['amount']) }}</b>{{ $case['date'] }}</span>
-                                                </a>
-                                            </li>
-                                        @endforeach
-                                    </ul>
-                                @endif
+                            <div>
+                                <label for="pk-district-filter">District</label>
+                                <select id="pk-district-filter" name="district_id" onchange="this.form.submit()">
+                                    <option value="">All districts</option>
+                                    @foreach ($opt['districts'] as $d)
+                                        @if (! $f['region_id'] || $d['region_id'] === $f['region_id'])
+                                            <option value="{{ $d['id'] }}" @selected($f['district_id'] === $d['id'])>{{ $d['name'] }}</option>
+                                        @endif
+                                    @endforeach
+                                </select>
                             </div>
+                            <noscript><button class="ak-btn ak-btn-primary" type="submit">Apply</button></noscript>
+                        </form>
+                    </div>
+                @endif
+
+                @if ($t['pending'])
+                    <a href="{{ $pendingUrl }}" class="ak-alert ak-alert-warn" style="display:block;margin-bottom:14px;text-decoration:none">
+                        <b>{{ $n($t['pending']) }} {{ \Illuminate\Support\Str::plural('case', $t['pending']) }} awaiting approval.</b> Review and approve &rarr;
+                    </a>
+                @endif
+
+                @if ($k['cases'] === 0 && ! $filtered)
+                    <div class="db-card"><div class="db-empty"><b>No AKSIC cases yet</b><span>Cases booked in your area will show here.</span></div></div>
+                @else
+                    <div class="pk-kpis">
+                        <a href="{{ route('aksic.index') }}" class="pk-kpi" style="--pk-c:#2a78d6;text-decoration:none">
+                            <span class="pk-kpi-label">Total cases</span>
+                            <span class="pk-kpi-value">{{ $n($k['cases']) }}</span>
+                            @if ($k['target_percent'] !== null)
+                                <span class="pk-kpi-hint">{{ $k['target_percent'] }}% of {{ $n($k['target']) }} target</span>
+                                <div class="pk-meter"><span style="width: {{ min(100, $k['target_percent']) }}%"></span></div>
+                            @else
+                                <span class="pk-kpi-hint">in selected area &middot; Rs {{ $rs($k['sanctioned_amount']) }} sanctioned</span>
+                            @endif
+                        </a>
+                        <div class="pk-kpi {{ $meterTone($k['disbursed_percent']) }}" style="--pk-c:#15803d">
+                            <span class="pk-kpi-label">Disbursed</span>
+                            <span class="pk-kpi-value">{{ $n($k['disbursed_cases']) }}</span>
+                            <span class="pk-kpi-hint">{{ $k['disbursed_percent'] }}% of cases</span>
+                            <div class="pk-meter"><span style="width: {{ min(100, $k['disbursed_percent']) }}%"></span></div>
+                        </div>
+                        <a href="{{ $pendingUrl }}" class="pk-kpi" style="--pk-c:#d97706;text-decoration:none">
+                            <span class="pk-kpi-label">Yet to be disbursed</span>
+                            <span class="pk-kpi-value">{{ $n($k['pending_cases']) }}</span>
+                            <span class="pk-kpi-hint" title="Rs {{ number_format($k['pending_amount']) }}">Rs {{ $rs($k['pending_amount']) }} &middot; {{ $n($k['awaiting_consent']) }} awaiting consent</span>
+                        </a>
+                        <div class="pk-kpi" style="--pk-c:#15803d" title="Rs {{ number_format($k['disbursed_amount']) }}">
+                            <span class="pk-kpi-label">Disbursed amount</span>
+                            <span class="pk-kpi-value">{{ $rs($k['disbursed_amount']) }}</span>
+                            <span class="pk-kpi-hint">{{ $k['amount_percent'] }}% of amount &middot; outstanding Rs {{ $rs($k['outstanding']) }}</span>
+                        </div>
+                        <div class="pk-kpi" style="--pk-c:#6a4ce2" title="Rs {{ number_format($k['quarter_claim']) }}">
+                            <span class="pk-kpi-label">Current quarter claim</span>
+                            <span class="pk-kpi-value">{{ $rs($k['quarter_claim']) }}</span>
+                            <span class="pk-kpi-hint">Mark-up due {{ $p['quarter']['label'] }}</span>
+                        </div>
+                        <div class="pk-kpi" style="--pk-c:#0e7490" title="Rs {{ number_format($k['claimed_to_date']) }}">
+                            <span class="pk-kpi-label">Claimed to date</span>
+                            <span class="pk-kpi-value">{{ $rs($k['claimed_to_date']) }}</span>
+                            <span class="pk-kpi-hint">Lodged in claims, not rejected</span>
                         </div>
                     </div>
+
+                    <div class="pk-grid pk-grid-21 mt-4">
+                        <div class="pk-card">
+                            <h3>Monthly disbursements</h3><p class="pk-sub">Cases disbursed per month, last 12 months</p>
+                            <div id="db-aksic-monthly" class="pk-chart" role="img" aria-label="Monthly disbursements"></div>
+                        </div>
+                        <div class="pk-card">
+                            <h3>Cases by status</h3><p class="pk-sub">Disbursed against not yet disbursed</p>
+                            <div id="db-aksic-status" class="pk-chart" role="img" aria-label="Cases by status"></div>
+                        </div>
+                    </div>
+
+                    <div class="pk-grid pk-grid-21 mt-4">
+                        <div class="pk-card">
+                            <h3>District-wise cases</h3><p class="pk-sub">Disbursed and not yet disbursed</p>
+                            <div id="db-aksic-districts" class="pk-chart" role="img" aria-label="District-wise cases"></div>
+                        </div>
+                        <div class="pk-card">
+                            <h3>Disbursed by gender</h3><p class="pk-sub">Cases with a disbursement date</p>
+                            <div id="db-aksic-gender" class="pk-chart" role="img" aria-label="Disbursed by gender"></div>
+                        </div>
+                    </div>
+
+                    <div class="pk-grid pk-grid-2 mt-4">
+                        <div class="pk-card">
+                            <h3>Quarter claim by region</h3><p class="pk-sub">Mark-up due {{ $p['quarter']['label'] }}, Rs million</p>
+                            <div id="db-aksic-qregion" class="pk-chart" role="img" aria-label="Quarter claim by region"></div>
+                        </div>
+                        <div class="pk-card">
+                            <h3>Top 10 branches by quarter claim</h3><p class="pk-sub">Rs thousand</p>
+                            <div id="db-aksic-qbranch" class="pk-chart" role="img" aria-label="Top branches by quarter claim"></div>
+                        </div>
+                    </div>
+
+                    <div class="pk-card mt-4">
+                        <div class="pk-head" style="margin-bottom:6px">
+                            <div><h3>Disbursed vs yet to be disbursed, region-wise</h3><p class="pk-sub">Amounts in Rupees</p></div>
+                            @can('view aksic programme status report')<a href="{{ route('reports.aksic.programme-status') }}" class="text-sm font-semibold" style="color:var(--ak-navy)">Full programme status &rarr;</a>@endcan
+                        </div>
+                        @include('reports.aksic._programme-table', ['rows' => $p['regions'], 'label' => 'Region'])
+                    </div>
+
+                    @if ($aksic['budget'])
+                        @php $b = $aksic['budget']; @endphp
+                        <div class="pk-grid pk-grid-2 mt-4">
+                            <div class="pk-card db-budget">
+                                <div class="db-card-head">
+                                    <div><h3>Markup budget</h3><p class="pk-sub">{{ $b['title'] }}</p></div>
+                                    <a href="{{ $b['url'] }}">Open →</a>
+                                </div>
+                                <p class="db-budget-pct">{{ $b['percent'] }}<small>% used</small></p>
+                                <div class="db-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $b['percent'] }}" aria-label="Markup budget used">
+                                    <span class="{{ $b['percent'] > 100 ? 'over' : ($b['percent'] >= 85 ? 'warn' : '') }}" style="width: {{ min(100, $b['percent']) }}%"></span>
+                                </div>
+                                <div class="db-figs">
+                                    <div><span>Allocated</span><b>{{ $rs($b['budget']) }}</b></div>
+                                    <div><span>Used</span><b>{{ $rs($b['used']) }}</b></div>
+                                    <div><span>Remaining</span><b @if ($b['remaining'] < 0) style="color:#b91c1c" @endif>{{ $rs($b['remaining']) }}</b></div>
+                                </div>
+                            </div>
+                            @include('dashboard._aksic-pending')
+                        </div>
+                    @elseif (! empty($aksic['recent_pending']))
+                        <div class="mt-4">@include('dashboard._aksic-pending')</div>
+                    @endif
                 @endif
             </section>
         @endif
@@ -266,7 +359,7 @@
                 <div class="db-section-head">
                     <div>
                         <h2 id="db-aof">Account opening</h2>
-                        <p>{{ $accountOpenings['label'] }} &middot; account opening forms (AOF), approvals and products</p>
+                        <p title="{{ $accountOpenings['label'] }}">Account opening forms (AOF), approvals and products</p>
                     </div>
                     <div class="db-links">
                         {{-- "New request" lives on the Open requests page only, so it is not duplicated here. --}}
@@ -278,14 +371,14 @@
                 </div>
 
                 <div class="ak-kpis">
-                    <div class="ak-kpi">
+                    <a href="{{ route('account-openings.index') }}" class="ak-kpi">
                         <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M15 9h3.75M15 12h3.75M15 15h3.75M4.5 19.5h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Zm6-10.125a1.875 1.875 0 1 1-3.75 0 1.875 1.875 0 0 1 3.75 0Zm1.294 6.336a6.721 6.721 0 0 1-3.17.789 6.721 6.721 0 0 1-3.168-.789 3.376 3.376 0 0 1 6.338 0Z" /></svg></span>
                         <span class="ak-kpi-body">
                             <span class="ak-kpi-label">Requests</span>
                             <span class="ak-kpi-value">{{ $n($a['requests']) }}</span>
                             <span class="ak-kpi-hint">{{ $n($a['this_month']) }} this month &middot; {{ $n($a['individual']) }} individual, {{ $n($a['entity']) }} entity</span>
                         </span>
-                    </div>
+                    </a>
                     <a href="{{ route('account-openings.index', ['filter' => ['status' => 'submitted']]) }}" class="ak-kpi{{ $a['awaiting'] ? ' ak-kpi-action' : '' }}">
                         <span class="ak-kpi-icon ak-tone-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m5-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg></span>
                         <span class="ak-kpi-body">
@@ -316,7 +409,7 @@
                     <div class="db-card mt-4">
                         <div class="db-empty">
                             <b>No account opening requests yet</b>
-                            <span>Requests for {{ $accountOpenings['label'] }} will show here with monthly, status and product charts.</span>
+                            <span>Requests will show here with monthly, status and product charts.</span>
                             @can('make account openings')
                                 @if (\App\Support\AccountOpeningForms::enabled() !== [])
                                     <a href="{{ route('account-openings.create', \App\Support\AccountOpeningForms::isEnabled('new') ? [] : ['edition' => 'old']) }}" class="ak-btn ak-btn-primary mt-2">＋ Start the first request</a>
@@ -508,7 +601,7 @@
                 <div class="db-section-head">
                     <div>
                         <h2 id="db-files">File management</h2>
-                        <p>{{ $files['unit_label'] }} &middot; digitised records, archive boxes and transfers</p>
+                        <p title="{{ $files['unit_label'] }}">Digitised records, archive boxes and transfers</p>
                     </div>
                     <div class="db-links">
                         <a href="{{ route('file-management-systems.index') }}" class="ak-btn ak-btn-outline">Open files</a>
@@ -522,14 +615,14 @@
                 </div>
 
                 <div class="ak-kpis">
-                    <div class="ak-kpi">
+                    <a href="{{ route('file-management-systems.index') }}" class="ak-kpi">
                         <span class="ak-kpi-icon ak-tone-navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z" /></svg></span>
                         <span class="ak-kpi-body">
                             <span class="ak-kpi-label">Files</span>
                             <span class="ak-kpi-value">{{ $n($f['files']) }}</span>
                             <span class="ak-kpi-hint">{{ $n($f['this_month']) }} added this month</span>
                         </span>
-                    </div>
+                    </a>
                     <div class="ak-kpi">
                         <span class="ak-kpi-icon ak-tone-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5m6 4.125 2.25 2.25m0 0 2.25 2.25M12 13.875l2.25-2.25M12 13.875l-2.25 2.25M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" /></svg></span>
                         <span class="ak-kpi-body">
@@ -560,7 +653,7 @@
                     <div class="db-card mt-4">
                         <div class="db-empty">
                             <b>No files yet</b>
-                            <span>Files recorded for {{ $files['unit_label'] }} will show here with monthly and category charts.</span>
+                            <span>Files will show here with monthly and category charts.</span>
                             @can('create file management systems')
                                 <a href="{{ route('file-management-systems.create') }}" class="ak-btn ak-btn-primary mt-2">＋ Add the first file</a>
                             @endcan
@@ -612,14 +705,17 @@
 
     @php
         $chartData = [
-            'aksic' => $aksic && $aksic['totals']['cases'] > 0 ? [
-                'monthly' => $aksic['monthly'],
-                'quota' => ['labels' => array_keys($aksic['quota']), 'values' => array_values($aksic['quota'])],
-                'breakdown' => [
-                    'labels' => array_column($aksic['breakdown'], 'label'),
-                    'approved' => array_column($aksic['breakdown'], 'approved'),
-                    'pending' => array_column($aksic['breakdown'], 'pending'),
+            'aksic' => $aksic && $aksic['programme']['kpis']['cases'] > 0 ? [
+                'monthly' => $aksic['programme']['monthly'],
+                'status' => ['labels' => array_keys($aksic['programme']['status']), 'values' => array_values($aksic['programme']['status'])],
+                'districts' => [
+                    'labels' => array_column($aksic['programme']['districts'], 'name'),
+                    'disbursed' => array_column($aksic['programme']['districts'], 'disbursed'),
+                    'pending' => array_column($aksic['programme']['districts'], 'pending'),
                 ],
+                'gender' => ['labels' => array_keys($aksic['programme']['gender']), 'values' => array_values($aksic['programme']['gender'])],
+                'qregion' => ['labels' => array_column($aksic['programme']['quarter_regions'], 'name'), 'values' => array_map(fn ($r) => round($r['amount'] / 1000000, 2), $aksic['programme']['quarter_regions'])],
+                'qbranch' => ['labels' => array_column($aksic['programme']['top_branches'], 'name'), 'values' => array_map(fn ($r) => round($r['amount'] / 1000), $aksic['programme']['top_branches'])],
             ] : null,
             'aof' => $accountOpenings && $accountOpenings['totals']['requests'] > 0 ? [
                 'monthly' => $accountOpenings['monthly'],
@@ -653,6 +749,22 @@
     @push('modals')
         <script>
             document.addEventListener('DOMContentLoaded', function () {
+                if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
+                document.querySelectorAll('.db-page .pk-kpi-value, .db-page .ak-kpi-value').forEach(function (el) {
+                    const node = el.firstChild;
+                    if (! node || node.nodeType !== 3 || ! /^\d[\d,]*$/.test(node.textContent.trim())) { return; }
+                    const target = parseInt(node.textContent.replace(/,/g, ''), 10);
+                    if (! target || target > 1e9) { return; }
+                    const t0 = performance.now();
+                    const tick = function (t) {
+                        const p = Math.min(1, (t - t0) / 900);
+                        node.textContent = Math.round(target * (1 - Math.pow(1 - p, 3))).toLocaleString('en-US');
+                        if (p < 1) { requestAnimationFrame(tick); }
+                    };
+                    requestAnimationFrame(tick);
+                });
+            });
+            document.addEventListener('DOMContentLoaded', function () {
                 if (typeof ApexCharts === 'undefined') { return; }
                 const data = {{ Illuminate\Support\Js::from($chartData) }};
                 const css = getComputedStyle(document.querySelector('.db-page'));
@@ -679,41 +791,74 @@
                 };
 
                 if (data.aksic) {
+                    const empty = (id, text) => { const el = document.getElementById(id); if (el) { el.innerHTML = '<div class="db-empty" style="min-height:200px"><span>' + text + '</span></div>'; } };
                     draw('db-aksic-monthly', {
                         chart: { type: 'bar', height: 290 },
-                        series: [
-                            { name: 'Applications', data: data.aksic.monthly.total },
-                            { name: 'Approved', data: data.aksic.monthly.approved },
-                        ],
-                        colors: [c[0], c[1]],
+                        series: [{ name: 'Cases disbursed', data: data.aksic.monthly.cases }],
+                        colors: [c[0]],
                         plotOptions: { bar: { columnWidth: '58%', borderRadius: 4, borderRadiusApplication: 'end' } },
-                        stroke: { show: true, width: 2, colors: ['#fff'] },
+                        dataLabels: { enabled: true, style: { fontSize: '10px', colors: [ink] }, offsetY: -18, formatter: v => v > 0 ? whole(v) : '' },
+                        tooltip: { y: { formatter: (v, o) => whole(v) + ' cases, Rs ' + (data.aksic.monthly.amount[o.dataPointIndex] / 1000000).toFixed(1) + ' M' } },
                         xaxis: Object.assign({}, base.xaxis, { categories: data.aksic.monthly.labels }),
-                        yaxis: Object.assign({}, base.yaxis, { tickAmount: ticks(data.aksic.monthly.total) }),
+                        yaxis: Object.assign({}, base.yaxis, { tickAmount: ticks(data.aksic.monthly.cases) }),
                     });
-                    draw('db-aksic-quota', {
+                    draw('db-aksic-status', {
                         chart: { type: 'donut', height: 290 },
-                        series: data.aksic.quota.values,
-                        labels: data.aksic.quota.labels,
+                        series: data.aksic.status.values,
+                        labels: data.aksic.status.labels,
+                        colors: [c[2], c[3]],
                         tooltip: { y: { formatter: v => whole(v) + ' cases' } },
-                        colors: c,
                         stroke: { width: 2, colors: ['#fff'] },
                         legend: Object.assign({}, base.legend, { position: 'bottom', horizontalAlign: 'center' }),
                         dataLabels: { enabled: true, formatter: v => v >= 5 ? Math.round(v) + '%' : '', dropShadow: { enabled: false } },
                         plotOptions: { pie: { donut: { size: '64%', labels: { show: true, total: { show: true, label: 'Cases', color: ink, formatter: w => whole(w.globals.seriesTotals.reduce((a, b) => a + b, 0)) } } } } },
                     });
-                    draw('db-aksic-breakdown', {
-                        chart: { type: 'bar', height: Math.max(190, data.aksic.breakdown.labels.length * 34 + 90), stacked: true },
-                        series: [
-                            { name: 'Approved', data: data.aksic.breakdown.approved },
-                            { name: 'Pending', data: data.aksic.breakdown.pending },
-                        ],
-                        colors: [c[0], c[1]],
-                        plotOptions: { bar: { horizontal: true, barHeight: '62%', borderRadius: 4, borderRadiusApplication: 'end', borderRadiusWhenStacked: 'last' } },
+                    draw('db-aksic-districts', {
+                        chart: { type: 'bar', height: 290, stacked: true },
+                        series: [{ name: 'Disbursed', data: data.aksic.districts.disbursed }, { name: 'Not disbursed', data: data.aksic.districts.pending }],
+                        colors: [c[2], c[3]],
+                        plotOptions: { bar: { columnWidth: '60%', borderRadius: 4, borderRadiusApplication: 'end', borderRadiusWhenStacked: 'last' } },
                         stroke: { show: true, width: 2, colors: ['#fff'] },
-                        xaxis: Object.assign({}, base.xaxis, { categories: data.aksic.breakdown.labels, tickAmount: ticks(data.aksic.breakdown.approved.map((a, i) => a + data.aksic.breakdown.pending[i])), labels: { style: { colors: ink, fontSize: '11px' }, formatter: intOnly } }),
-                        yaxis: { labels: { style: { colors: ink, fontSize: '12px' }, maxWidth: 160 } },
+                        xaxis: Object.assign({}, base.xaxis, { categories: data.aksic.districts.labels, labels: { rotate: -35, rotateAlways: data.aksic.districts.labels.length > 6, style: { colors: ink, fontSize: '11px' } } }),
+                        yaxis: Object.assign({}, base.yaxis, { tickAmount: ticks(data.aksic.districts.disbursed.map((a, i) => a + data.aksic.districts.pending[i])) }),
                     });
+                    if (data.aksic.gender.values.length) {
+                        draw('db-aksic-gender', {
+                            chart: { type: 'donut', height: 290 },
+                            series: data.aksic.gender.values,
+                            labels: data.aksic.gender.labels,
+                            colors: [c[0], c[4], c[5], c[3]],
+                            tooltip: { y: { formatter: v => whole(v) + ' cases' } },
+                            stroke: { width: 2, colors: ['#fff'] },
+                            legend: Object.assign({}, base.legend, { position: 'bottom', horizontalAlign: 'center' }),
+                            dataLabels: { enabled: true, formatter: v => v >= 5 ? Math.round(v) + '%' : '', dropShadow: { enabled: false } },
+                            plotOptions: { pie: { donut: { size: '64%', labels: { show: true, total: { show: true, label: 'Disbursed', color: ink, formatter: w => whole(w.globals.seriesTotals.reduce((a, b) => a + b, 0)) } } } } },
+                        });
+                    } else { empty('db-aksic-gender', 'No disbursed cases yet.'); }
+                    if (data.aksic.qregion.values.some(v => v > 0)) {
+                        draw('db-aksic-qregion', {
+                            chart: { type: 'bar', height: 290 },
+                            series: [{ name: 'Quarter claim (Rs M)', data: data.aksic.qregion.values }],
+                            colors: [c[5]],
+                            plotOptions: { bar: { columnWidth: '50%', borderRadius: 4, borderRadiusApplication: 'end' } },
+                            dataLabels: { enabled: true, offsetY: -18, style: { fontSize: '10px', colors: [ink] }, formatter: v => v.toFixed(2) },
+                            tooltip: { y: { formatter: v => 'Rs ' + v.toFixed(2) + ' M' } },
+                            xaxis: Object.assign({}, base.xaxis, { categories: data.aksic.qregion.labels }),
+                            yaxis: Object.assign({}, base.yaxis, { labels: { style: { colors: ink, fontSize: '11px' }, formatter: v => (+v).toFixed(0) } }),
+                        });
+                    } else { empty('db-aksic-qregion', 'No mark-up falls due this quarter (repayment schedules not generated yet).'); }
+                    if (data.aksic.qbranch.values.length) {
+                        draw('db-aksic-qbranch', {
+                            chart: { type: 'bar', height: Math.max(220, data.aksic.qbranch.labels.length * 32 + 80) },
+                            series: [{ name: 'Quarter claim (Rs 000)', data: data.aksic.qbranch.values }],
+                            colors: [c[1]],
+                            plotOptions: { bar: { horizontal: true, barHeight: '62%', borderRadius: 4, borderRadiusApplication: 'end' } },
+                            dataLabels: { enabled: true, style: { fontSize: '10px' }, formatter: whole },
+                            tooltip: { y: { formatter: v => 'Rs ' + whole(v) + ' thousand' } },
+                            xaxis: Object.assign({}, base.xaxis, { categories: data.aksic.qbranch.labels, labels: { style: { colors: ink, fontSize: '11px' }, formatter: intOnly } }),
+                            yaxis: { labels: { style: { colors: ink, fontSize: '12px' }, maxWidth: 170 } },
+                        });
+                    } else { empty('db-aksic-qbranch', 'No branch claim for this quarter yet.'); }
                 }
 
                 if (data.aof) {

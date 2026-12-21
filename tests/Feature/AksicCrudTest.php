@@ -2,6 +2,7 @@
 
 use App\Models\Aksic;
 use App\Models\AksicBusinessCategory;
+use App\Models\AksicImport;
 use App\Models\AksicRule;
 use App\Models\Branch;
 use App\Models\District;
@@ -357,7 +358,7 @@ test('user can import new aksic rows and duplicate rows are skipped', function (
         'file' => $file,
     ]);
 
-    $response->assertRedirect(route('aksic.index'));
+    $response->assertRedirect(route('aksic-imports.show', AksicImport::query()->latest('id')->firstOrFail()));
     $this->assertDatabaseHas('aksics', [
         'application_no' => 'AKSIC-IMPORT-001',
         'cnic' => '33333-3333333-3',
@@ -373,7 +374,7 @@ test('user can import new aksic rows and duplicate rows are skipped', function (
         'cnic' => '22222-2222222-2',
     ]);
     $this->assertDatabaseCount('aksic_amortizations', 0);
-    expect(session('import_errors')[0])->toContain('skipped');
+    expect(AksicImport::query()->latest('id')->firstOrFail()->errors[0])->toContain('skipped');
 });
 
 /**
@@ -521,7 +522,7 @@ test('import reads the site visit columns and stops at the district beneficiary 
     expect($imported->site_visit_completed)->toBeTrue();
     expect($imported->site_visit_date->toDateString())->toBe('2026-05-08');
     expect(Aksic::where('application_no', 'AKSIC-CAP-002')->exists())->toBeFalse();
-    expect(collect(session('import_errors'))->implode(' '))->toContain('quota is full');
+    expect(collect(AksicImport::query()->latest('id')->firstOrFail()->errors)->implode(' '))->toContain('quota is full');
 });
 
 test('import keeps rows without a disbursement date as not disbursed but still requires father name', function (): void {
@@ -536,7 +537,8 @@ test('import keeps rows without a disbursement date as not disbursed but still r
             $row('AKSIC-ND-001', '66666-6666666-6', 'Imported Father', ''),
             $row('AKSIC-ND-002', '77777-7777777-7', '', ''),
         ]),
-    ])->assertSessionHas('success', '2 AKSIC rows imported. 0 rows skipped.');
+    ])->assertSessionHas('success');
+    expect(AksicImport::query()->latest('id')->firstOrFail())->imported->toBe(2)->skipped->toBe(0);
 
     $notDisbursed = Aksic::where('application_no', 'AKSIC-ND-001')->firstOrFail();
     expect($notDisbursed->disbursement_date)->toBeNull();
@@ -560,7 +562,8 @@ test('import takes blank site visit columns as a visit on the consent date', fun
             $row('AKSIC-SV-002', '22222-2222222-2', '', '', ''),
             $row('AKSIC-SV-003', '33333-3333333-3', '20.05.2026', 'No', ''),
         ]),
-    ])->assertSessionHas('success', '3 AKSIC rows imported. 0 rows skipped.');
+    ])->assertSessionHas('success');
+    expect(AksicImport::query()->latest('id')->firstOrFail())->imported->toBe(3)->skipped->toBe(0);
 
     $fromConsent = Aksic::where('application_no', 'AKSIC-SV-001')->firstOrFail();
     expect($fromConsent->site_visit_completed)->toBeTrue();
@@ -586,7 +589,7 @@ test('a case without a disbursement date still counts toward the district quota'
     ]);
 
     expect(Aksic::where('application_no', 'AKSIC-Q-001')->exists())->toBeFalse();
-    expect(collect(session('import_errors'))->implode(' '))->toContain('quota is full');
+    expect(collect(AksicImport::query()->latest('id')->firstOrFail()->errors)->implode(' '))->toContain('quota is full');
 });
 
 test('the disbursement date cannot be cleared once the schedule exists', function (): void {

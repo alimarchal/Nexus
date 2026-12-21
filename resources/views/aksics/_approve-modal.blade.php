@@ -47,11 +47,11 @@
         x-show="show" x-cloak class="fixed inset-0 z-50" style="display: none;">
         <div x-show="show" x-transition:enter="ease-out duration-300"
             x-transition:enter-start="opacity-0 backdrop-blur-none"
-            x-transition:enter-end="opacity-100 backdrop-blur-sm"
+            x-transition:enter-end="opacity-100 backdrop-blur-md"
             x-transition:leave="ease-in duration-200"
-            x-transition:leave-start="opacity-100 backdrop-blur-sm"
+            x-transition:leave-start="opacity-100 backdrop-blur-md"
             x-transition:leave-end="opacity-0 backdrop-blur-none"
-            class="fixed inset-0 bg-gray-900/40 backdrop-blur-sm transition-all" @click="show = false">
+            class="fixed inset-0 bg-slate-900/40 backdrop-blur-md transition-all" @click="show = false">
         </div>
 
         <div class="fixed inset-0 z-10 flex items-center justify-center overflow-y-auto p-4">
@@ -61,7 +61,7 @@
                 x-transition:leave="ease-in duration-200"
                 x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
                 x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                class="relative transform overflow-hidden rounded-lg bg-white text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-lg"
+                class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl ring-1 ring-black/5 transition-all sm:my-8 sm:w-full sm:max-w-lg"
                 @click.outside="show = false">
                 <form :action="actionUrl" method="POST"
                     @submit="if (isSubmitting) { $event.preventDefault(); return; } isSubmitting = true;">
@@ -82,7 +82,7 @@
                                     <p class="text-sm text-gray-600">
                                         Select Business Sub Category before approving. This will generate the amortization schedule and save the total interest.
                                     </p>
-                                    <div class="rounded-md border border-gray-200 bg-gray-50 p-3">
+                                    <div class="rounded-xl border border-gray-200 bg-gray-50 p-3">
                                         <div class="text-xs font-semibold uppercase tracking-wide text-gray-500">Loan Information</div>
                                         <dl class="mt-2 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
                                             <div>
@@ -111,7 +111,7 @@
                                         <x-label for="approve_business_sub_category_id" value="Business Sub Category" :required="config('aksic.require_consent_and_sub_category')" />
                                         <select id="approve_business_sub_category_id" name="business_sub_category_id"
                                             x-model="selectedSubCategoryId" @required(config('aksic.require_consent_and_sub_category'))
-                                            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                                            class="mt-1 block w-full rounded-xl border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                                             <option value="">Select Business Sub Category</option>
                                             <template x-for="category in subCategories" :key="category.id">
                                                 <option :value="category.id" x-text="category.name" :selected="String(category.id) === selectedSubCategoryId"></option>
@@ -126,13 +126,13 @@
                         </div>
                     </div>
 
-                    <div class="flex flex-row justify-end gap-3 bg-gray-100 px-6 py-4">
+                    <div class="flex flex-row justify-end gap-3 border-t border-gray-100 bg-gray-50 px-6 py-4">
                         <button type="button" @click="show = false"
-                            class="inline-flex items-center rounded-md border border-gray-300 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-widest text-gray-700 shadow-sm transition hover:bg-gray-50">
+                            class="inline-flex items-center rounded-full border border-gray-300 bg-white px-5 py-2 text-sm font-semibold text-gray-700 shadow-sm transition hover:bg-gray-50">
                             Cancel
                         </button>
                         <button type="submit" :disabled="isSubmitting @if (config('aksic.require_consent_and_sub_category')) || !selectedSubCategoryId @endif"
-                            class="inline-flex items-center rounded-md border border-transparent bg-emerald-600 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60">
+                            class="inline-flex items-center rounded-full border border-transparent bg-emerald-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60">
                             <span x-show="!isSubmitting">Approve</span>
                             <span x-show="isSubmitting">Processing...</span>
                         </button>

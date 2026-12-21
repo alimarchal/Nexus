@@ -118,6 +118,7 @@
                             @if ($canImport)
                                 <button type="button" @click="open = false; $dispatch('open-import-aksic-modal')">Import from Excel…</button>
                                 <a href="{{ route('aksic.template') }}">Download Excel template</a>
+                                <a href="{{ route('aksic-imports.index') }}">Import history</a>
                             @endif
                             @if ($canDemo)
                                 <form method="POST" action="{{ route('aksic.demo-data') }}" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Creating demo cases…';">
@@ -399,7 +400,7 @@
                 }"
             @endif
         >
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-4 print:hidden">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 print:hidden">
                 <div class="ak-tabs !m-0 !max-w-full" role="group" aria-label="Case status">
                     @foreach (['' => ['All', $stats['cases']], 'pending' => ['Pending approval', $stats['pending']], 'generated' => ['Approved', $stats['generated']], 'rejected' => ['Rejected', $stats['rejected']]] as $key => [$label, $count])
                         <a href="{{ $tabUrl($key) }}" @if ($tab === $key) aria-current="page" @endif class="ak-tab {{ $tab === $key ? 'is-active' : '' }}">
@@ -412,7 +413,7 @@
                     <label for="f_search" class="sr-only">Search loan cases</label>
                     <input id="f_search" type="search" name="filter[search]" form="aksic-list-filters"
                         value="{{ $filters['search'] ?? '' }}" autocomplete="off" placeholder="CNIC, application, account or name"
-                        class="min-h-[42px] min-w-0 flex-1 rounded-xl border-gray-300 bg-gray-50 px-3 text-base focus:border-blue-600 focus:ring-blue-600">
+                        class="min-h-[40px] min-w-0 flex-1 rounded-full border-gray-200 bg-gray-100 px-4 text-sm focus:border-blue-600 focus:bg-white focus:ring-blue-600">
                     <button type="submit" form="aksic-list-filters" class="nexus-toolbar-action" aria-label="Search loan cases" title="Search loan cases">
                         <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                             <path stroke-linecap="round" d="m21 21-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" />
@@ -421,10 +422,12 @@
                 </div>
             </div>
 
-            {{-- Bulk actions: shown once a Pending case is ticked --}}
+            {{-- Bulk actions: a bar slides up once a Pending case is ticked --}}
             @if ($canBulk)
                 <form method="POST" action="{{ route('aksic.bulk') }}" x-show="count > 0" x-cloak
-                    class="flex flex-wrap items-center gap-3 border-b border-gray-100 bg-blue-50 p-4 print:hidden"
+                    x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-6" x-transition:enter-end="opacity-100 translate-y-0"
+                    x-transition:leave="transition ease-in duration-200" x-transition:leave-start="opacity-100 translate-y-0" x-transition:leave-end="opacity-0 translate-y-6"
+                    class="ak-bulk print:hidden"
                     x-data="{ busy: false }" @submit="busy = true">
                     @csrf
                     <input type="hidden" name="action" :value="confirming">
@@ -440,36 +443,42 @@
                         </div>
                     </template>
 
-                    <p class="text-sm" role="status">
-                        <b x-text="count.toLocaleString()"></b> pending <span x-text="count === 1 ? 'case' : 'cases'"></span> selected.
-                        @if ($matchingPending > $pagePendingIds->count())
-                            <button type="button" class="ak-primary-link underline" x-show="allOnPage && !matching" @click="matching = true">
-                                Select all {{ number_format($matchingPending) }} pending cases matching the filters
-                            </button>
-                            <button type="button" class="ak-primary-link underline" x-show="matching" @click="togglePage(false)">Clear selection</button>
-                        @endif
-                    </p>
+                    <div class="ak-bulk-row">
+                        <span class="ak-bulk-count" x-text="count.toLocaleString()"></span>
+                        <p class="ak-bulk-text" role="status">
+                            pending <span x-text="count === 1 ? 'case' : 'cases'"></span> selected
+                            @if ($matchingPending > $pagePendingIds->count())
+                                <button type="button" class="ak-bulk-link" x-show="allOnPage && !matching" @click="matching = true">
+                                    Select all {{ number_format($matchingPending) }} pending cases matching the filters
+                                </button>
+                            @endif
+                            <button type="button" class="ak-bulk-link" x-show="matching" @click="togglePage(false)">Clear selection</button>
+                        </p>
 
-                    <div class="flex flex-wrap gap-2" x-show="!confirming">
-                        <button type="button" class="ak-btn ak-btn-sm ak-btn-primary" @click="confirming = 'approve'">Approve selected</button>
-                        <button type="button" class="ak-btn ak-btn-sm ak-btn-danger-outline" @click="confirming = 'reject'">Reject selected</button>
+                        <div class="ak-bulk-actions" x-show="!confirming">
+                            <button type="button" class="ak-pill ak-pill-primary" @click="confirming = 'approve'">Approve selected</button>
+                            <button type="button" class="ak-pill ak-pill-danger" @click="confirming = 'reject'">Reject selected</button>
+                            <button type="button" class="ak-pill ak-pill-ghost" x-show="!matching" @click="togglePage(false)" aria-label="Clear selection">Clear</button>
+                        </div>
                     </div>
 
-                    <div class="flex w-full flex-wrap items-end gap-2" x-show="confirming" x-cloak>
+                    <div class="ak-bulk-confirm" x-show="confirming" x-cloak x-transition.opacity>
                         <p class="w-full text-sm font-semibold">
                             <span x-text="confirming === 'approve' ? 'Approve' : 'Reject'"></span>
                             <span x-text="count.toLocaleString()"></span> <span x-text="count === 1 ? 'case' : 'cases'"></span>?
-                            <span class="font-normal" x-show="confirming === 'approve'">Cases that fail the approval rules (sub-category, site visit, loan fields, markup budget) are skipped and listed.</span>
+                            <span class="font-normal text-gray-500" x-show="confirming === 'approve'">Cases that fail the approval rules (sub-category, site visit, loan fields, markup budget) are skipped and listed.</span>
                         </p>
-                        <div class="ak-field min-w-0 grow" x-show="confirming === 'reject'">
+                        <div class="ak-field min-w-0 w-full" x-show="confirming === 'reject'">
                             <label for="bulk_reason">Reason for rejection</label>
                             <textarea id="bulk_reason" name="reason" rows="2" maxlength="1000" :required="confirming === 'reject'" :disabled="confirming !== 'reject'"
-                                class="w-full rounded-lg border-gray-300 text-sm"></textarea>
+                                class="w-full rounded-xl border-gray-300 text-sm"></textarea>
                         </div>
-                        <button type="submit" class="ak-btn ak-btn-sm" :class="confirming === 'reject' ? 'ak-btn-danger-outline' : 'ak-btn-primary'" :disabled="busy">
-                            <span x-show="!busy">Confirm</span><span x-show="busy" x-cloak>Working…</span>
-                        </button>
-                        <button type="button" class="ak-btn ak-btn-sm ak-btn-outline" @click="confirming = null" :disabled="busy">Cancel</button>
+                        <div class="ak-bulk-actions">
+                            <button type="submit" class="ak-pill" :class="confirming === 'reject' ? 'ak-pill-danger-solid' : 'ak-pill-primary'" :disabled="busy">
+                                <span x-show="!busy">Confirm</span><span x-show="busy" x-cloak>Working…</span>
+                            </button>
+                            <button type="button" class="ak-pill ak-pill-ghost" @click="confirming = null" :disabled="busy">Cancel</button>
+                        </div>
                     </div>
                 </form>
             @endif
@@ -484,18 +493,18 @@
                                 <tr>
                                     @if ($canBulk)
                                         <th scope="col" class="ak-c print:hidden">
-                                            <input type="checkbox" aria-label="Select every pending case on this page" :checked="allOnPage" :disabled="pageIds.length === 0" @change="togglePage($event.target.checked)">
+                                            <input type="checkbox" class="ak-check" title="Select all pending cases on this page" aria-label="Select every pending case on this page" :checked="allOnPage" :disabled="pageIds.length === 0" @change="togglePage($event.target.checked)">
                                         </th>
                                     @endif
                                     <th scope="col" class="ak-c ak-sticky-1">#</th>
                                     <th scope="col" class="ak-sticky-2" aria-sort="{{ $ariaSort('name') }}"><a href="{{ $sortUrl('name') }}">Applicant <span aria-hidden="true">{{ $sortMark('name') }}</span></a></th>
+                                    <th scope="col">Status</th>
                                     <th scope="col" aria-sort="{{ $ariaSort('application_no') }}"><a href="{{ $sortUrl('application_no') }}">Application / A/c <span aria-hidden="true">{{ $sortMark('application_no') }}</span></a></th>
                                     <th scope="col">Branch / District</th>
-                                    <th scope="col" class="ak-c">Quota</th>
                                     <th scope="col" class="ak-num" aria-sort="{{ $ariaSort('principal_amount') }}"><a href="{{ $sortUrl('principal_amount') }}">Loan (Rs) <span aria-hidden="true">{{ $sortMark('principal_amount') }}</span></a></th>
-                                    <th scope="col" class="ak-num" aria-sort="{{ $ariaSort('total_interest') }}"><a href="{{ $sortUrl('total_interest') }}">Markup (Rs) <span aria-hidden="true">{{ $sortMark('total_interest') }}</span></a></th>
                                     <th scope="col" class="ak-c" aria-sort="{{ $ariaSort('disbursement_date') }}"><a href="{{ $sortUrl('disbursement_date') }}">Disbursed <span aria-hidden="true">{{ $sortMark('disbursement_date') }}</span></a></th>
-                                    <th scope="col">Status</th>
+                                    <th scope="col" class="ak-num ak-secondary" aria-sort="{{ $ariaSort('total_interest') }}"><a href="{{ $sortUrl('total_interest') }}">Markup (Rs) <span aria-hidden="true">{{ $sortMark('total_interest') }}</span></a></th>
+                                    <th scope="col" class="ak-c ak-secondary">Quota</th>
                                     <th scope="col" class="ak-c ak-sticky-end print:hidden"><span class="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
@@ -510,7 +519,7 @@
                                         @if ($canBulk)
                                             <td class="ak-c print:hidden" data-label="Select">
                                                 @if ($aksic->status === 'Pending')
-                                                    <input type="checkbox" value="{{ $aksic->id }}" x-model="selected" @change="matching = false" aria-label="Select case of {{ $aksic->name }}">
+                                                    <input type="checkbox" value="{{ $aksic->id }}" x-model="selected" @change="matching = false" class="ak-check" aria-label="Select case of {{ $aksic->name }}">
                                                 @endif
                                             </td>
                                         @endif
@@ -520,24 +529,6 @@
                                             @if ($aksic->father_name) <div class="ak-muted ak-hide-compact">S/o, D/o {{ $aksic->father_name }}</div> @endif
                                             <div class="ak-muted ak-mono">{{ $aksic->cnic }}</div>
                                         </td>
-                                        <td data-label="Application / A/c">
-                                            <div class="ak-mono">{{ $aksic->application_no ?: '—' }}</div>
-                                            <div class="ak-muted ak-mono">A/c {{ $aksic->account_no ?: '—' }}</div>
-                                        </td>
-                                        <td data-label="Branch / District">
-                                            <div>{{ $aksic->branch ? $aksic->branch->code.' · '.$aksic->branch->name : '—' }}</div>
-                                            <div class="ak-muted">{{ $aksic->district_name ?? $aksic->district?->name ?? '—' }}</div>
-                                        </td>
-                                        <td class="ak-c" data-label="Quota">
-                                            {{ $aksic->quota ?? '—' }}
-                                            @if ($aksic->gender && $aksic->gender !== $aksic->quota) <div class="ak-muted">{{ $aksic->gender }}</div> @endif
-                                        </td>
-                                        <td class="ak-num" data-label="Loan (Rs)">
-                                            <div class="ak-strong">{{ number_format((float) $aksic->principal_amount, 0) }}</div>
-                                            <div class="ak-muted">{{ $aksic->total_rate === null ? '—' : number_format((float) $aksic->total_rate, 2).'%' }} · {{ $aksic->tenure ? $aksic->tenure.' mo' : '—' }}</div>
-                                        </td>
-                                        <td class="ak-num" data-label="Markup (Rs)">{{ $aksic->total_interest === null ? '—' : number_format((float) $aksic->total_interest, 0) }}</td>
-                                        <td class="ak-c ak-mono" data-label="Disbursed">{{ \App\Support\AksicDate::display($aksic->disbursement_date, 'Not disbursed') }}</td>
                                         <td data-label="Status">
                                             @if ($approved)
                                                 <span class="ak-status ak-status-green"><i aria-hidden="true"></i>Approved</span>
@@ -549,6 +540,24 @@
                                                 <span class="ak-status ak-status-amber"><i aria-hidden="true"></i>Pending</span>
                                                 <div class="ak-muted ak-hide-compact">awaiting approval</div>
                                             @endif
+                                        </td>
+                                        <td data-label="Application / A/c">
+                                            <div class="ak-mono">{{ $aksic->application_no ?: '—' }}</div>
+                                            <div class="ak-muted ak-mono">A/c {{ $aksic->account_no ?: '—' }}</div>
+                                        </td>
+                                        <td data-label="Branch / District">
+                                            <div>{{ $aksic->branch ? $aksic->branch->code.' · '.$aksic->branch->name : '—' }}</div>
+                                            <div class="ak-muted">{{ $aksic->district_name ?? $aksic->district?->name ?? '—' }}</div>
+                                        </td>
+                                        <td class="ak-num" data-label="Loan (Rs)">
+                                            <div class="ak-strong">{{ number_format((float) $aksic->principal_amount, 0) }}</div>
+                                            <div class="ak-muted">{{ $aksic->total_rate === null ? '—' : number_format((float) $aksic->total_rate, 2).'%' }} · {{ $aksic->tenure ? $aksic->tenure.' mo' : '—' }}</div>
+                                        </td>
+                                        <td class="ak-c ak-mono" data-label="Disbursed">{{ \App\Support\AksicDate::display($aksic->disbursement_date, 'Not disbursed') }}</td>
+                                        <td class="ak-num ak-secondary" data-label="Markup (Rs)">{{ $aksic->total_interest === null ? '—' : number_format((float) $aksic->total_interest, 0) }}</td>
+                                        <td class="ak-c ak-secondary" data-label="Quota">
+                                            {{ $aksic->quota ?? '—' }}
+                                            @if ($aksic->gender && $aksic->gender !== $aksic->quota) <div class="ak-muted">{{ $aksic->gender }}</div> @endif
                                         </td>
                                         <td class="ak-sticky-end print:hidden" data-label="">
                                             {{-- Icons only: approval happens on the case page (View), after reading the case --}}
@@ -577,8 +586,9 @@
                                 <tr>
                                     <td colspan="{{ $canBulk ? 6 : 5 }}" class="ak-foot-label">This page ({{ $aksics->count() }} {{ \Illuminate\Support\Str::plural('case', $aksics->count()) }})</td>
                                     <td class="ak-num">{{ $money($pagePrincipal) }}</td>
-                                    <td class="ak-num">{{ $money($pageMarkup) }}</td>
-                                    <td colspan="2"></td>
+                                    <td></td>
+                                    <td class="ak-num ak-secondary">{{ $money($pageMarkup) }}</td>
+                                    <td class="ak-secondary"></td>
                                     <td class="ak-sticky-end"></td>
                                 </tr>
                             </tfoot>

@@ -14,8 +14,10 @@ use App\Http\Controllers\AksicApplicationController;
 use App\Http\Controllers\AksicBudgetController;
 use App\Http\Controllers\AksicClaimController;
 use App\Http\Controllers\AksicController;
+use App\Http\Controllers\AksicImportController;
 use App\Http\Controllers\AksicLedgerController;
 use App\Http\Controllers\AksicMarkupReportController;
+use App\Http\Controllers\AksicProgrammeController;
 use App\Http\Controllers\AksicRuleController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BranchTargetController;
@@ -146,11 +148,18 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
     Route::get('reports/aksic', [AksicMarkupReportController::class, 'hub'])->name('reports.aksic.index');
     foreach (AksicReports::REPORTS as $key => $aksicReport) {
         $route = match (true) {
+            isset($aksicReport['programme']) => Route::get("reports/aksic/{$key}", [AksicProgrammeController::class, 'status']),
             isset($aksicReport['number']) => Route::get("reports/aksic/{$key}", [AksicMarkupReportController::class, 'show'])->defaults('report', $key),
             isset($aksicReport['ledger']) => Route::get("reports/aksic/{$key}", [AksicLedgerController::class, 'report'])->defaults('report', $aksicReport['ledger']),
             default => Route::get("reports/aksic/{$key}", [ReportController::class, 'aksicRulesReport']),
         };
         $route->middleware('role_or_permission:'.$aksicReport['permission'])->name(AksicReports::route($key));
+
+        if (isset($aksicReport['programme'])) {
+            Route::get("reports/aksic/{$key}/export", [AksicProgrammeController::class, 'export'])
+                ->middleware('role_or_permission:'.$aksicReport['permission'])
+                ->name(AksicReports::route($key).'.export');
+        }
 
         if (isset($aksicReport['number'])) {
             Route::get("reports/aksic/{$key}/export/{format}", [AksicMarkupReportController::class, 'export'])
@@ -287,6 +296,11 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
 
     Route::get('workspace/aksic-template', [AksicController::class, 'downloadTemplate'])->name('aksic.template');
     Route::post('workspace/aksic-import', [AksicController::class, 'import'])->name('aksic.import');
+    Route::get('workspace/aksic-imports', [AksicImportController::class, 'index'])->name('aksic-imports.index');
+    Route::get('workspace/aksic-imports/{aksicImport}', [AksicImportController::class, 'show'])->name('aksic-imports.show');
+    Route::get('workspace/aksic-imports/{aksicImport}/status', [AksicImportController::class, 'status'])->name('aksic-imports.status');
+    Route::post('workspace/aksic-imports/{aksicImport}/retry', [AksicImportController::class, 'retry'])->name('aksic-imports.retry');
+    Route::get('workspace/aksic-imports/{aksicImport}/errors', [AksicImportController::class, 'errors'])->name('aksic-imports.errors');
     Route::post('workspace/aksic/{aksic}/approve', [AksicController::class, 'approve'])->name('aksic.approve');
     Route::post('workspace/aksic-bulk', [AksicController::class, 'bulk'])->name('aksic.bulk');
     // AKSIC markup budget (allocation sheet): position, versions, enhance/reduce with ledger.

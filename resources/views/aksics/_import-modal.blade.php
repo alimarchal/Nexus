@@ -31,6 +31,7 @@
                                         <input id="aksic_import_file" type="file" name="file" accept=".xlsx" required
                                             class="mt-1 block w-full rounded-md border border-gray-300 text-sm text-gray-700 file:mr-4 file:border-0 file:bg-gray-100 file:px-4 file:py-2 file:text-sm file:font-medium file:text-gray-700 hover:file:bg-gray-200 focus:border-indigo-500 focus:ring-indigo-500">
                                     </div>
+                                    <p class="mt-3 text-sm text-gray-600">Pick the .xlsx file and click Upload once. The import runs in the background, so you can leave this page; progress is kept under Import history.</p>
                                 </div>
                             </div>
                         </div>
@@ -42,8 +43,9 @@
                             </button>
                             <button type="submit" :disabled="isSubmitting"
                                 class="inline-flex items-center rounded-md border border-transparent bg-blue-950 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white transition hover:bg-green-950 disabled:cursor-not-allowed disabled:opacity-60">
-                                <span x-show="!isSubmitting">Import</span>
-                                <span x-show="isSubmitting">Processing...</span>
+                                <svg x-show="isSubmitting" x-cloak class="-ml-1 mr-2 h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" class="opacity-25"/><path fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4z" class="opacity-75"/></svg>
+                                <span x-show="!isSubmitting">Upload</span>
+                                <span x-show="isSubmitting" x-cloak>Uploading...</span>
                             </button>
                         </div>
                     </form>
