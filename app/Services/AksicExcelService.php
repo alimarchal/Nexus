@@ -8,11 +8,11 @@ use App\Models\AksicRule;
 use App\Models\Branch;
 use App\Models\District;
 use App\Support\AksicDate;
+use App\Support\AksicSheet;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
-use PhpOffice\PhpSpreadsheet\Reader\Xlsx as XlsxReader;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
@@ -133,25 +133,18 @@ class AksicExcelService
     }
 
     /**
-     * Open only the "AKSIC Import" sheet (values only: no styles, no empty
-     * cells, no hidden Lists sheet) so a file with 5,000 pre-formatted rows
-     * stays small in memory.
+     * Read the "AKSIC Import" sheet (or the first one) as a stream of raw values, so a file with thousands of
+     * pre-formatted rows stays a few MB in memory.
      */
-    public function openSheet(string $path): Worksheet
+    public function openSheet(string $path): AksicSheet
     {
-        $reader = new XlsxReader;
-        $reader->setReadDataOnly(true);
-        $reader->setReadEmptyCells(false);
-        $sheetNames = $reader->listWorksheetNames($path);
-        $reader->setLoadSheetsOnly([in_array('AKSIC Import', $sheetNames, true) ? 'AKSIC Import' : $sheetNames[0]]);
-
-        return $reader->load($path)->getSheet(0);
+        return AksicSheet::open($path);
     }
 
     /**
      * Data rows in the sheet (blank template rows are not counted).
      */
-    public function countDataRows(Worksheet $sheet): int
+    public function countDataRows(AksicSheet $sheet): int
     {
         $count = 0;
 
@@ -170,7 +163,7 @@ class AksicExcelService
      *
      * @param  array<int, int>|null  $allowedBranchIds  null = any branch; otherwise the row must belong to one of these (branch / region users)
      */
-    public function importRow(Worksheet $sheet, int $row, ?array $allowedBranchIds = null, ?int $userId = null, ?int $importId = null): ?string
+    public function importRow(AksicSheet $sheet, int $row, ?array $allowedBranchIds = null, ?int $userId = null, ?int $importId = null): ?string
     {
         $data = $this->rowData($sheet, $row);
         $applicationNo = trim((string) ($data['application_no'] ?? ''));
@@ -223,7 +216,7 @@ class AksicExcelService
         return null;
     }
 
-    public function isBlankRow(Worksheet $sheet, int $row): bool
+    public function isBlankRow(AksicSheet $sheet, int $row): bool
     {
         return $this->isEmptyRow($this->rowData($sheet, $row));
     }
@@ -362,15 +355,12 @@ class AksicExcelService
     /**
      * @return array<string, mixed>
      */
-    private function rowData($sheet, int $row): array
+    private function rowData(AksicSheet $sheet, int $row): array
     {
         $data = [];
 
-        // cellExists() first: getCell() would create (and keep) a cell for every
-        // blank template cell, which runs a 5,000-row file out of memory.
         foreach (array_keys(self::COLUMNS) as $index => $key) {
-            $coordinate = Coordinate::stringFromColumnIndex($index + 1).$row;
-            $data[$key] = $sheet->cellExists($coordinate) ? $sheet->getCell($coordinate)->getValue() : null;
+            $data[$key] = $sheet->value($index + 1, $row);
         }
 
         return $data;
