@@ -1,6 +1,10 @@
 @php
     $user = auth()->user();
     $n = fn ($v) => number_format((float) $v);
+    $dbOpt = $aksic['filter_options'] ?? null;
+    $dbFilters = $aksic['programme']['filters'] ?? ['region_id' => null, 'district_id' => null];
+    $dbHasFilters = $dbOpt && (count($dbOpt['regions']) > 1 || count($dbOpt['districts']) > 1);
+    $dbFiltered = $dbFilters['region_id'] || $dbFilters['district_id'];
     // Short money for KPI tiles, in millions like the reference workbook: 1,635.76 M / 0.45 M / 12,500 (full figure is in the title attribute).
     $rs = function ($v): string {
         $v = (float) $v;
@@ -18,11 +22,23 @@
 @endphp
 
 <x-app-layout>
+
     <x-slot name="header">
-        <div class="ak-head">
-            <div class="ak-head-text">
-                <h1 class="ak-title">{{ $pageTitle }}</h1>
-                <p class="ak-sub">{{ $greeting }}, {{ $user->name }} &middot; {{ now()->format('l, d F Y') }}</p>
+        <div class="ak-head" style="flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px">
+            @if (count($tabs) > 0)
+                <nav class="ak-tabs" aria-label="Dashboards" role="tablist">
+                    @foreach ($tabs as $key => $tab)
+                        <a href="{{ $tab['url'] }}" role="tab" aria-selected="{{ $only === $key ? 'true' : 'false' }}" class="ak-tab {{ $only === $key ? 'is-active' : '' }}">{{ $tab['label'] }}</a>
+                    @endforeach
+                </nav>
+            @endif
+            <div style="margin-left: auto; display: flex; align-items: center; gap: 12px">
+                @if ($dbHasFilters)
+                    <x-filter-toggle id="dash-filter-toggle" panel="dash-filters" :open="$dbFiltered" />
+                @endif
+                <div class="ak-head-text" style="text-align: right">
+                    <p class="ak-sub">{{ $greeting }}, {{ $user->name }} &middot; {{ now()->format('l, d F Y') }}</p>
+                </div>
             </div>
         </div>
     </x-slot>
@@ -120,22 +136,30 @@
         .db-filter-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--ak-navy); color: #fff; font-size: 11px; font-weight: 700; }
         .db-filter-clear { font-size: 12px; font-weight: 600; color: var(--ak-navy); }
         .db-filter-clear:hover { text-decoration: underline; }
-        .db-filter-panel { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; display: flex; flex-wrap: wrap; gap: 12px; padding: 14px; width: max-content; max-width: min(92vw, 520px); background: #fff; border: 1px solid var(--ak-border); border-radius: 14px; box-shadow: 0 16px 40px -12px rgba(15, 23, 42, .3); }
+        .db-fgrid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+        #dash-filters .ak-field { min-width: 0; }
+        #dash-filters .ak-field label { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; }
+        #dash-filters .select2-container { width: 100% !important; }
+        #dash-filters .select2-selection--single {
+            display: flex; align-items: center; height: 42px; margin: 0; padding: 0 30px 0 12px;
+            border: 1px solid var(--ak-border); border-radius: 8px; background: #f0f0f3; box-shadow: none;
+        }
+        #dash-filters .select2-selection__rendered { min-width: 0; flex: 1; font-size: .875rem; }
+        #dash-filters .select2-selection__arrow { top: 50% !important; transform: translateY(-50%); }
+        .db-factions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+        .db-filter-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 23, 42, .35); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+        .db-filter-panel { display: flex; flex-direction: column; gap: 12px; width: min(100%, 420px); padding: 18px; background: #fff; border: 1px solid var(--ak-border); border-radius: 18px; box-shadow: 0 24px 60px -16px rgba(15, 23, 42, .45); }
+        .db-filter-panel .db-filter-title { display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 700; color: var(--ak-text); }
+        .db-filter-panel .db-filter-title button { border: 0; background: none; font-size: 20px; line-height: 1; color: var(--ak-muted); cursor: pointer; }
+        .db-filter-panel .db-filter-actions { display: flex; justify-content: flex-end; gap: 8px; }
+        .db-filter-note { font-size: 11px; color: var(--ak-muted); }
         .db-filter-panel label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--ak-muted); }
         .db-filter-panel select { height: 36px; min-width: 190px; max-width: 100%; padding: 0 28px 0 10px; border: 1px solid var(--ak-border); border-radius: 8px; background: #fff; color: var(--ak-text); font-size: 13px; }
         @media (max-width: 640px) { .db-filter-panel { width: 100%; } .db-filter-panel > div, .db-filter-panel select { width: 100%; } }
         @media (prefers-reduced-motion: reduce) { .db-page section, .pk-meter > span, .db-meter > span { animation: none; } }
     </style>
 
-    <div class="db-page mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        @if (count($tabs) > 0)
-            <nav class="ak-tabs" aria-label="Dashboards" role="tablist">
-                <a href="{{ route('dashboard') }}" role="tab" aria-selected="{{ $only === null ? 'true' : 'false' }}" class="ak-tab {{ $only === null ? 'is-active' : '' }}">Overview</a>
-                @foreach ($tabs as $key => $tab)
-                    <a href="{{ $tab['url'] }}" role="tab" aria-selected="{{ $only === $key ? 'true' : 'false' }}" class="ak-tab {{ $only === $key ? 'is-active' : '' }}">{{ $tab['label'] }}</a>
-                @endforeach
-            </nav>
-        @endif
+    <div class="db-page mx-auto max-w-7xl px-4 pb-6 pt-3 sm:px-6 lg:px-8">
         @if (! empty($pendingMigrations))
             <div class="ak-alert ak-alert-warn" role="alert">
                 <b>{{ count($pendingMigrations) }} database {{ \Illuminate\Support\Str::plural('update', count($pendingMigrations)) }} not applied yet.</b>
@@ -171,44 +195,14 @@
                 $filtered = $f['region_id'] || $f['district_id'];
             @endphp
             @include('aksics._programme-style')
-            <section aria-labelledby="db-aksic">
-                <div class="db-section-head">
-                    <div>
-                        <h2 id="db-aksic">AKSIC &mdash; PM Youth Loan Scheme</h2>
-                        <p title="{{ $aksic['office']['label'] }}">Cases, disbursement and mark-up claim &middot; claim quarter {{ $p['quarter']['label'] }}</p>
-                    </div>
-                    <div class="db-links">
-                        @can('view aksic programme status report')
-                            <a href="{{ route('reports.aksic.programme-status') }}" class="ak-btn ak-btn-primary">Programme status</a>
-                        @endcan
-                        <a href="{{ route('aksic.index') }}" class="ak-btn ak-btn-outline">Open cases</a>
-                        @can('view aksic budget')
-                            <a href="{{ route('aksic-budgets.index') }}" class="ak-btn ak-btn-outline">Markup budget</a>
-                        @endcan
-                        @can('create aksics')
-                            <a href="{{ route('aksic.create') }}" class="ak-btn ak-btn-outline">＋ New case</a>
-                        @endcan
-                    </div>
-                </div>
-
-                @if (count($opt['regions']) > 1 || count($opt['districts']) > 1)
-                    @php $activeFilters = ($f['region_id'] ? 1 : 0) + ($f['district_id'] ? 1 : 0); @endphp
-                    <div class="db-filter" x-data="{ open: false }" @keydown.escape.window="open = false" @click.outside="open = false">
-                        <div class="db-filter-bar">
-                            <button type="button" class="ak-btn ak-btn-outline db-filter-btn" @click="open = ! open" :aria-expanded="open">
-                                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4.5h18M6 12h12m-8 7.5h4" /></svg>
-                                Filters
-                                @if ($activeFilters)<span class="db-filter-count">{{ $activeFilters }}</span>@endif
-                            </button>
-                            @if ($activeFilters)
-                                <a href="{{ url()->current() }}" class="db-filter-clear">Clear filters</a>
-                            @endif
-                        </div>
-                        <form method="GET" action="{{ url()->current() }}" class="db-filter-panel" x-show="open" x-cloak x-transition.opacity.duration.150ms>
+            <section aria-label="AKSIC" id="db-aksic">
+                @if ($dbHasFilters)
+                    <form id="dash-filters" data-filter-panel method="GET" action="{{ url()->current() }}" class="nexus-filter-surface print:hidden p-4 sm:p-5" style="margin-bottom:10px" @if (! $dbFiltered) hidden @endif>
+                        <div class="db-fgrid">
                             @if (count($opt['regions']) > 1)
-                                <div>
+                                <div class="ak-field">
                                     <label for="pk-region-filter">Region</label>
-                                    <select id="pk-region-filter" name="region_id" onchange="this.form.submit()">
+                                    <select id="pk-region-filter" name="region_id" class="select2" data-placeholder="All regions">
                                         <option value="">All regions</option>
                                         @foreach ($opt['regions'] as $r)
                                             <option value="{{ $r['id'] }}" @selected($f['region_id'] === $r['id'])>{{ $r['name'] }}</option>
@@ -216,9 +210,9 @@
                                     </select>
                                 </div>
                             @endif
-                            <div>
+                            <div class="ak-field">
                                 <label for="pk-district-filter">District</label>
-                                <select id="pk-district-filter" name="district_id" onchange="this.form.submit()">
+                                <select id="pk-district-filter" name="district_id" class="select2" data-placeholder="All districts">
                                     <option value="">All districts</option>
                                     @foreach ($opt['districts'] as $d)
                                         @if (! $f['region_id'] || $d['region_id'] === $f['region_id'])
@@ -227,13 +221,40 @@
                                     @endforeach
                                 </select>
                             </div>
-                            <noscript><button class="ak-btn ak-btn-primary" type="submit">Apply</button></noscript>
-                        </form>
-                    </div>
+                        </div>
+                        <div class="db-factions">
+                            <button class="nexus-toolbar-action nexus-toolbar-primary" type="submit">Apply</button>
+                            @if ($dbFiltered)
+                                <a href="{{ url()->current() }}" class="nexus-toolbar-action">Clear</a>
+                            @endif
+                        </div>
+                    </form>
+                    <script>
+                        (() => {
+                            const panel = document.getElementById('dash-filters');
+                            const toggle = document.getElementById('dash-filter-toggle');
+                            if (! panel || ! toggle) return;
+                            let timer;
+                            const arm = () => {
+                                clearTimeout(timer);
+                                if (panel.hidden) return;
+                                timer = setTimeout(() => {
+                                    panel.style.transition = 'opacity .4s';
+                                    panel.style.opacity = '0';
+                                    setTimeout(() => {
+                                        if (! panel.hidden) toggle.click();
+                                        panel.style.opacity = '';
+                                    }, 400);
+                                }, 10000);
+                            };
+                            ['input', 'change', 'keydown', 'mousemove', 'click'].forEach((e) => panel.addEventListener(e, arm));
+                            toggle.addEventListener('click', () => setTimeout(arm, 0));
+                            arm();
+                        })();
+                    </script>
                 @endif
-
                 @if ($t['pending'])
-                    <a href="{{ $pendingUrl }}" class="ak-alert ak-alert-warn" style="display:block;margin-bottom:14px;text-decoration:none">
+                    <a href="{{ $pendingUrl }}" class="ak-alert ak-alert-warn" style="display:block;margin:0 0 10px;padding-top:7px;padding-bottom:7px;text-decoration:none">
                         <b>{{ $n($t['pending']) }} {{ \Illuminate\Support\Str::plural('case', $t['pending']) }} awaiting approval.</b> Review and approve &rarr;
                     </a>
                 @endif

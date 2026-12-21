@@ -18,16 +18,18 @@
         <style>
             .rp { --rp-bg: #f5f5f7; --rp-label: #1d1d1f; --rp-label-2: #6e6e73; --rp-label-3: #8e8e93; --rp-sep: rgba(60,60,67,.12); --rp-fill: rgba(118,118,128,.12); --rp-blue: #0071e3;
                 font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; color: var(--rp-label); background: var(--rp-bg); }
-            .rp-wrap { max-width: 80rem; margin: 0 auto; padding: 20px 16px 48px; }
-            @media (min-width: 640px) { .rp-wrap { padding: 24px 24px 56px; } }
-            @media (min-width: 1024px) { .rp-wrap { padding: 28px 32px 64px; } }
+            .rp-wrap { max-width: 80rem; margin: 0 auto; padding: 12px 16px 32px; }
+            @media (min-width: 640px) { .rp-wrap { padding: 14px 24px 40px; } }
+            @media (min-width: 1024px) { .rp-wrap { padding: 16px 32px 48px; } }
             .rp-title { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -.025em; line-height: 1.1; }
             .rp-sub { margin: 4px 0 0; font-size: 15px; color: var(--rp-label-2); }
 
             /* Search: a filled field, as in Settings on a Mac */
-            .rp-search { position: relative; margin-top: 18px; max-width: 40rem; }
+            .rp-bar { display: flex; align-items: center; gap: 16px; }
+            .rp-total { margin-left: auto; flex: none; font-size: 13px; color: var(--rp-label-3); font-variant-numeric: tabular-nums; }
+            .rp-search { position: relative; flex: 1; max-width: 40rem; }
             .rp-search svg { position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--rp-label-3); pointer-events: none; }
-            .rp-search input { width: 100%; height: 44px; padding: 0 44px 0 38px; border: 0; border-radius: 12px; background: var(--rp-fill); font: inherit; font-size: 16px; color: var(--rp-label); box-shadow: none; transition: background-color .15s ease, box-shadow .15s ease; }
+            .rp-search input { width: 100%; height: 40px; padding: 0 44px 0 38px; border: 0; border-radius: 12px; background: var(--rp-fill); font: inherit; font-size: 16px; color: var(--rp-label); box-shadow: none; transition: background-color .15s ease, box-shadow .15s ease; }
             .rp-search input::placeholder { color: var(--rp-label-3); }
             .rp-search input:focus { outline: none; background: #fff; box-shadow: 0 0 0 4px rgba(0,113,227,.22), 0 0 0 1px var(--rp-blue); }
             .rp-search kbd { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); padding: 1px 7px; border-radius: 6px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.08); font: 12px ui-monospace, Menlo, monospace; color: var(--rp-label-3); pointer-events: none; }
@@ -35,7 +37,7 @@
             .rp-results { margin: 6px 4px 0; font-size: 13px; color: var(--rp-label-2); }
 
             /* Pinned reports */
-            .rp-pinned { margin-top: 22px; }
+            .rp-pinned { margin-top: 12px; }
             .rp-caption { margin: 0 0 8px 16px; font-size: 13px; font-weight: 400; letter-spacing: .01em; text-transform: uppercase; color: var(--rp-label-2); }
             .rp-pins { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
             .rp-pin { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 12px 14px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.04), 0 1px 2px rgba(0,0,0,.04); color: var(--rp-label); text-decoration: none; font-size: 14px; font-weight: 500; line-height: 1.25; transition: box-shadow .15s ease, transform .1s ease-out; }
@@ -49,7 +51,7 @@
             .rp-icon-lg svg { width: 24px; height: 24px; }
 
             /* Two panes on a desktop */
-            .rp-body { margin-top: 22px; display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+            .rp-body { margin-top: 14px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-items: start; }
             @media (min-width: 1024px) { .rp-body { grid-template-columns: 290px minmax(0, 1fr); } .rp-side { position: sticky; top: 16px; } }
 
             /* Inset grouped list: white card, hairlines inset past the icon */
@@ -96,7 +98,7 @@
             .rp-link-text b { display: block; font-size: 15px; font-weight: 500; letter-spacing: -.01em; }
             .rp-link-text span { display: block; margin-top: 1px; font-size: 13px; line-height: 1.35; color: var(--rp-label-2); }
             .rp-count { flex: none; font-size: 15px; color: var(--rp-label-3); font-variant-numeric: tabular-nums; }
-            .rp-recent { display: flex; gap: 8px; margin-top: 18px; overflow-x: auto; scrollbar-width: none; }
+            .rp-recent { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
             .rp-recent::-webkit-scrollbar { display: none; }
             .rp-recent > span { flex: none; align-self: center; margin-right: 2px; font-size: 13px; color: var(--rp-label-2); }
             .rp-recent a { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 980px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.06); color: var(--rp-label); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; transition: box-shadow .15s ease, transform .1s ease-out; }
@@ -143,14 +145,14 @@
     x-data="reportsApple({ storageKey: @js($storageKey), categoryKey: @js('nexus.'.$page.'.category.'.auth()->id()), limit: @js($mode === 'recent' ? 12 : null), ids: @js($itemIds), groups: @js(array_column($categories, 'key')) })"
     x-on:keydown.window="focusSearch($event)">
     <div class="rp-wrap">
-        <h1 class="rp-title">{{ $title }}</h1>
-        <p class="rp-sub">{{ $itemIds->count() }} {{ $nouns }} in {{ count($categories) }} categories · only the ones you can open</p>
-
+        <div class="rp-bar">
         <div class="rp-search" role="search">
             <label for="rp-search" class="sr-only">Search {{ $nouns }}</label>
             <x-menu-icon name="search" />
             <input id="rp-search" x-ref="search" x-model="query" type="search" autocomplete="off" placeholder="Search {{ $nouns }}" x-on:keydown.escape="clearSearch()">
             <kbd x-show="query === ''" aria-hidden="true">/</kbd>
+        </div>
+        <span class="rp-total">{{ $itemIds->count() }} {{ $itemIds->count() === 1 ? $noun : $nouns }}</span>
         </div>
         <p class="rp-results" x-show="query.trim() !== ''" x-cloak aria-live="polite" x-text="visibleCount() + ' ' + (visibleCount() === 1 ? @js($noun) : @js($nouns))"></p>
 
