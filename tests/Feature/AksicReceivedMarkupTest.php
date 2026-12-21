@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Aksic;
+use App\Models\AksicClaim;
 use App\Models\Branch;
 use App\Models\District;
 use App\Models\Region;
@@ -85,4 +86,26 @@ test('tier follows the financing amount', function (): void {
         ->and(Aksic::tierForAmount(null))->toBeNull();
 
     expect(Aksic::factory()->create(['principal_amount' => 750000])->tier)->toBe(2);
+});
+
+test('the received-claims data file is posted once, by application number, and unknown cases are ignored', function (): void {
+    $aksic = receivedMarkupCase();
+    $path = tempnam(sys_get_temp_dir(), 'received');
+    file_put_contents($path, json_encode([[
+        'period_from' => '2026-04-01', 'period_to' => '2026-06-30', 'remarks' => 'Data file claim',
+        'amounts' => [$aksic->application_no => 36.0, 'NOT-A-CASE' => 500.0],
+    ]]));
+
+    $first = app(AksicClaimService::class)->loadReceivedFromDataFile($path);
+    $second = app(AksicClaimService::class)->loadReceivedFromDataFile($path);
+
+    expect($first)->toHaveCount(1)
+        ->and($first[0]['in_file'])->toBe(2)
+        ->and($first[0]['found'])->toBe(1)
+        ->and($first[0]['recorded'])->toBe(1)
+        ->and($second)->toBe([])
+        ->and(AksicClaim::query()->where('remarks', 'Data file claim')->count())->toBe(1)
+        ->and((float) AksicClaim::query()->where('remarks', 'Data file claim')->value('total_markup'))->toBe(36.0);
+
+    unlink($path);
 });

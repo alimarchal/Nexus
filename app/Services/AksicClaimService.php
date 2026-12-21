@@ -282,4 +282,46 @@ class AksicClaimService
             'markup' => (float) $row->markup,
         ])->sortBy('label')->values();
     }
+
+    /**
+     * Posts the received claims listed in a data file (application number => received markup, per claim period) as
+     * Settled claims. A claim whose remarks already exist is left alone, so it is safe to run again.
+     *
+     * @return list<array{period_to: string, in_file: int, found: int, recorded: int, skipped: int}>
+     */
+    public function loadReceivedFromDataFile(string $path): array
+    {
+        if (! is_file($path) || ! Aksic::query()->exists()) {
+            return [];
+        }
+
+        $report = [];
+
+        foreach (json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR) as $claim) {
+            if (AksicClaim::query()->where('remarks', $claim['remarks'])->exists()) {
+                continue;
+            }
+
+            $caseIds = Aksic::query()->whereIn('application_no', array_keys($claim['amounts']))->pluck('id', 'application_no');
+            $amounts = [];
+
+            foreach ($claim['amounts'] as $applicationNo => $amount) {
+                if (isset($caseIds[$applicationNo])) {
+                    $amounts[$caseIds[$applicationNo]] = (float) $amount;
+                }
+            }
+
+            $result = $this->recordReceived($amounts, $claim['period_from'], $claim['period_to'], $claim['remarks']);
+
+            $report[] = [
+                'period_to' => $claim['period_to'],
+                'in_file' => count($claim['amounts']),
+                'found' => count($amounts),
+                'recorded' => $result['recorded'],
+                'skipped' => count($result['skipped']),
+            ];
+        }
+
+        return $report;
+    }
 }

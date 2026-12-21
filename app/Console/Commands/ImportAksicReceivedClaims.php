@@ -9,7 +9,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('aksic:import-received-claims {file : Path of the claim workbook (.xlsx)} {--sheet= : Sheet name (default: first sheet)} {--period-from= : First day the claim covers, Y-m-d} {--period-to= : Quarter end, Y-m-d} {--dry-run : Match the rows and report, save nothing}')]
+#[Signature('aksic:import-received-claims {file : Path of the claim workbook (.xlsx)} {--sheet= : Sheet name (default: first sheet)} {--period-from= : First day the claim covers, Y-m-d} {--period-to= : Quarter end, Y-m-d} {--export= : Write the verified received amounts (by application number) to this JSON file} {--dry-run : Match the rows and report, save nothing}')]
 #[Description('Record a markup claim already received by the Bank (from a claim workbook) as a settled claim, so cases show Markup Received')]
 class ImportAksicReceivedClaims extends Command
 {
@@ -35,19 +35,15 @@ class ImportAksicReceivedClaims extends Command
         }
 
         $byDate = [];
-        $byAmount = [];
 
         Aksic::query()->whereNotNull('disbursement_date')->where('status', 'Approved')
-            ->get(['id', 'cnic', 'disbursement_date', 'principal_amount'])
-            ->each(function (Aksic $aksic) use (&$byDate, &$byAmount): void {
+            ->get(['id', 'application_no', 'cnic', 'disbursement_date', 'principal_amount'])
+            ->each(function (Aksic $aksic) use (&$byDate): void {
                 $cnic = preg_replace('/\D/', '', (string) $aksic->cnic);
-                $byDate[$cnic.'|'.$aksic->disbursement_date->toDateString()][] = $aksic->getKey();
-                $byAmount[$cnic.'|'.(int) $aksic->principal_amount][] = $aksic->getKey();
+                $byDate[$cnic.'|'.$aksic->disbursement_date->toDateString()][] = $aksic;
             });
 
-        $amounts = [];
-        $unmatched = 0;
-        $fileTotal = 0.0;
+        $fileRows = [];
 
         for ($row = $header + 1; $row <= $sheet->getHighestDataRow(); $row++) {
             $markup = $sheet->value($columns['markup'], $row);
@@ -57,23 +53,44 @@ class ImportAksicReceivedClaims extends Command
                 continue;
             }
 
-            $fileTotal += (float) $markup;
             $disbursed = $sheet->value($columns['date'], $row);
-            $date = is_numeric($disbursed) ? gmdate('Y-m-d', (int) (($disbursed - 25569) * 86400)) : '';
-            $principal = $columns['amount'] ? (int) $sheet->value($columns['amount'], $row) : 0;
+            $fileRows[] = [
+                'cnic' => $cnic,
+                'markup' => (float) $markup,
+                'date' => is_numeric($disbursed) ? gmdate('Y-m-d', (int) (($disbursed - 25569) * 86400)) : '',
+                'principal' => $columns['amount'] ? (int) $sheet->value($columns['amount'], $row) : null,
+            ];
+        }
 
-            $ids = $byDate[$cnic.'|'.$date] ?? $byAmount[$cnic.'|'.$principal] ?? [];
+        $rowsPerCnic = array_count_values(array_column($fileRows, 'cnic'));
 
-            if (count($ids) !== 1) {
-                $unmatched++;
+        $amounts = [];
+        $applicationNos = [];
+        $unverified = 0;
+        $fileTotal = array_sum(array_column($fileRows, 'markup'));
+
+        foreach ($fileRows as $fileRow) {
+            $cases = $byDate[$fileRow['cnic'].'|'.$fileRow['date']] ?? [];
+            $verified = $rowsPerCnic[$fileRow['cnic']] === 1
+                && count($cases) === 1
+                && ($fileRow['principal'] === null || (int) $cases[0]->principal_amount === $fileRow['principal']);
+
+            if (! $verified) {
+                $unverified++;
 
                 continue;
             }
 
-            $amounts[$ids[0]] = ($amounts[$ids[0]] ?? 0) + (float) $markup;
+            $amounts[$cases[0]->getKey()] = $fileRow['markup'];
+            $applicationNos[$cases[0]->getKey()] = $cases[0]->application_no;
         }
 
-        $this->info(sprintf('File markup %s | matched cases %d | unmatched rows %d', number_format($fileTotal, 2), count($amounts), $unmatched));
+        $this->info(sprintf('File markup %s | verified cases %d | rows not verified %d (CNIC, disbursement date and amount must all match, and the CNIC must appear once in the file)', number_format($fileTotal, 2), count($amounts), $unverified));
+
+        if ($this->option('export')) {
+            $this->exportAmounts((string) $this->option('export'), $from, $to, 'Received claim loaded from '.basename($file), array_combine($applicationNos, $amounts));
+            $this->line('Verified amounts exported to '.$this->option('export'));
+        }
 
         if ($this->option('dry-run')) {
             $this->line('Dry run: nothing saved.');
@@ -87,6 +104,15 @@ class ImportAksicReceivedClaims extends Command
         $this->line(count($result['skipped']).' matched cases skipped (no unclaimed instalment due by the period end).');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * @param  array<string, float>  $amounts  received markup keyed by application number
+     */
+    private function exportAmounts(string $path, string $from, string $to, string $remarks, array $amounts): void
+    {
+        ksort($amounts);
+        file_put_contents($path, json_encode(['period_from' => $from, 'period_to' => $to, 'remarks' => $remarks, 'amounts' => $amounts], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }
 
     /**
