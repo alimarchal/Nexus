@@ -89,9 +89,14 @@ final class AofSeededUsers
     private function checker(Branch $branch): void
     {
         $seedKey = 'aof-checker:'.$branch->code;
-        $user = User::query()->where('seed_key', $seedKey)->first()
-            ?? User::query()->where('email', 'manager'.$branch->code.self::DOMAIN)->first()
+        $user = User::withTrashed()->where('seed_key', $seedKey)->first()
+            ?? User::withTrashed()->where('email', 'manager'.$branch->code.self::DOMAIN)->first()
             ?? User::role('branch')->where('branch_id', $branch->id)->whereNull('seed_key')->orderBy('id')->first();
+
+        // An admin deleted this login: it stays deleted, and is neither restored nor created again.
+        if ($user?->trashed()) {
+            return;
+        }
 
         if ($user === null) {
             $this->person($seedKey, 'manager'.$branch->code.self::DOMAIN, [
@@ -112,15 +117,20 @@ final class AofSeededUsers
     }
 
     /**
-     * Finds the user by seed key, then by email; creates them only when neither exists.
+     * Finds the user by seed key, then by email; creates them only when neither exists. A user an admin deleted stays
+     * deleted, so null is returned and nobody is created in their place (the deleted row still holds the email).
      *
      * @param  array<string, mixed>  $attributes  used only when the user is created
      * @param  list<string>  $roles
      */
-    private function person(string $seedKey, string $email, array $attributes, array $roles, string $designation): User
+    private function person(string $seedKey, string $email, array $attributes, array $roles, string $designation): ?User
     {
-        $user = User::query()->where('seed_key', $seedKey)->first()
-            ?? User::query()->where('email', $email)->first();
+        $user = User::withTrashed()->where('seed_key', $seedKey)->first()
+            ?? User::withTrashed()->where('email', $email)->first();
+
+        if ($user?->trashed()) {
+            return null;
+        }
 
         if ($user === null) {
             $user = new User;
@@ -166,8 +176,12 @@ final class AofSeededUsers
         return $user;
     }
 
-    private function joinQueue(User $user, string $queueKey): void
+    private function joinQueue(?User $user, string $queueKey): void
     {
+        if ($user === null) {
+            return;
+        }
+
         WorkflowQueueMember::query()->firstOrCreate(['queue_key' => $queueKey, 'user_id' => $user->id], ['is_active' => true]);
     }
 }

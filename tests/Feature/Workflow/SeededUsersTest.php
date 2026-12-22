@@ -86,6 +86,24 @@ test('running the seeding twice creates no duplicates and keeps a renamed user\'
         ->and(WorkflowQueueMember::query()->where('user_id', $officer->id)->count())->toBe(1);
 });
 
+test('seeded users an admin deleted stay deleted when the seeding runs again', function (): void {
+    runSeededUsersMigration();
+
+    $maker = usersWithRole('aof-branch-maker', $this->branchWithLogin->id)->first();
+    $officer = User::query()->where('email', 'aof.desk.kotli@bankajk.com')->firstOrFail();
+    $checker = User::query()->where('email', 'manager0088@bankajk.com')->firstOrFail();
+    $usersAfterFirstRun = User::withTrashed()->count();
+    collect([$maker, $officer, $checker])->each->delete();
+
+    runSeededUsersMigration();
+
+    expect(User::withTrashed()->count())->toBe($usersAfterFirstRun)
+        ->and($maker->fresh()->trashed())->toBeTrue()
+        ->and($officer->fresh()->trashed())->toBeTrue()
+        ->and($checker->fresh()->trashed())->toBeTrue()
+        ->and(User::query()->where('email', 'maker0001@bankajk.com')->exists())->toBeFalse();
+});
+
 test('each region desk has one officer', function (): void {
     runSeededUsersMigration();
 
