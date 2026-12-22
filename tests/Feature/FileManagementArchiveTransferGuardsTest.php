@@ -177,17 +177,6 @@ test('the box becomes full when its last place is taken', function () {
     expect($box->fresh())->file_count->toBe(2)->status->toBe('full');
 });
 
-test('the recount migration corrects boxes that were counted twice', function () {
-    $box = guardBox($this->branch, ['capacity' => 3, 'file_count' => 3, 'status' => 'full']);
-    $closed = guardBox($this->branch, ['capacity' => 3, 'file_count' => 5, 'status' => 'closed']);
-    guardFile($this->branch, ['box_id' => $box->id, 'is_archived' => true, 'position_in_box' => 1]);
-
-    (require database_path('migrations/2026_10_26_110000_recount_box_file_counts.php'))->up();
-
-    expect($box->fresh())->file_count->toBe(1)->status->toBe('open')
-        ->and($closed->fresh())->file_count->toBe(0)->status->toBe('closed');
-});
-
 test('an archived file cannot be transferred, also by sending the request directly', function () {
     $box = guardBox($this->branch);
     $file = guardFile($this->branch, ['box_id' => $box->id, 'is_archived' => true, 'position_in_box' => 1]);

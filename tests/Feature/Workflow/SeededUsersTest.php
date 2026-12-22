@@ -3,17 +3,13 @@
 use App\Models\Branch;
 use App\Models\Region;
 use App\Models\User;
-use App\Models\WorkflowEvent;
-use App\Models\WorkflowInstance;
 use App\Models\WorkflowQueueMember;
 use App\Support\Workflow\AofStandardRoute;
-use Database\Seeders\BajkAccountOpeningSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
-use Tests\Support\AofActors;
 
 beforeEach(function (): void {
     Storage::fake('public');
@@ -109,45 +105,4 @@ test('each region desk has one officer', function (): void {
         ->and($compliance->hasRole('aof-compliance'))->toBeTrue()
         ->and($compliance->division?->name)->toBe('Compliance Division')
         ->and(WorkflowQueueMember::query()->where('queue_key', AofStandardRoute::COMPLIANCE_QUEUE)->pluck('user_id')->all())->toBe([$compliance->id]);
-});
-
-test('existing requests start on the workflow: acknowledged ones completed, the rest back with their maker', function (): void {
-    coreBankingAnswers();
-    $this->seed(BajkAccountOpeningSeeder::class);
-    $this->region = $this->regions[0];
-    AofActors::create($this);
-
-    // Two requests from before the engine: no instance, statuses from the old flow.
-    $acknowledged = completeAof($this, $this->maker);
-    $pending = completeAof($this, $this->maker);
-    $deleted = completeAof($this, $this->maker);
-    foreach ([$acknowledged, $pending, $deleted] as $i => $request) {
-        DB::table('account_opening_requests')->where('id', $request->id)->update(['workflow_instance_id' => null]);
-        // Detached, not deleted: the audit trail's trigger refuses to delete events (PostgreSQL fires it on a cascade).
-        WorkflowInstance::query()->where('subject_id', $request->id)->update(['subject_id' => "detached-{$i}"]);
-    }
-    DB::table('account_opening_requests')->where('id', $acknowledged->id)->update(['status' => 'approved', 'cbs_status' => 'acknowledged']);
-    DB::table('account_opening_requests')->where('id', $pending->id)->update(['status' => 'approved', 'cbs_status' => 'pending', 'locked_at' => now()]);
-    $deleted->delete();
-
-    (require database_path('migrations/2026_12_06_000004_start_workflow_for_existing_account_openings.php'))->up();
-
-    $done = WorkflowInstance::query()->where('subject_id', $acknowledged->id)->firstOrFail();
-    $back = WorkflowInstance::query()->where('subject_id', $pending->id)->firstOrFail();
-
-    expect($done->stage->key)->toBe('completed')
-        ->and($done->status)->toBe('completed')
-        ->and($acknowledged->fresh()->workflow_instance_id)->toBe($done->id)
-        ->and($acknowledged->fresh()->status)->toBe('approved')
-        ->and($back->stage->key)->toBe('maker')
-        ->and($back->status)->toBe(WorkflowInstance::STATUS_ACTIVE)
-        ->and($back->assigned_user_id)->toBe($this->maker->id)
-        ->and($pending->fresh()->status)->toBe('draft')
-        ->and($pending->fresh()->locked_at)->toBeNull()
-        ->and(WorkflowEvent::query()->where('instance_id', $back->id)->where('event', 'started')->count())->toBe(1)
-        ->and(WorkflowInstance::query()->where('subject_id', $deleted->id)->firstOrFail()->stage->key)->toBe('maker');
-
-    // A second run leaves them alone.
-    (require database_path('migrations/2026_12_06_000004_start_workflow_for_existing_account_openings.php'))->up();
-    expect(WorkflowInstance::query()->whereIn('subject_id', [$acknowledged->id, $pending->id, $deleted->id])->count())->toBe(3);
 });

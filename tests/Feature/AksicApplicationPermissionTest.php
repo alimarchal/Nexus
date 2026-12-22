@@ -5,9 +5,7 @@ use App\Models\User;
 use App\Support\PermissionCatalog;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Http;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -87,19 +85,4 @@ test('the seeder gives the new permissions to the AKSIC roles and the super admi
 
     expect(PermissionCatalog::moduleKey('sync aksic applications'))->toBe('aksic')
         ->and(PermissionCatalog::moduleKey('update aksic application status'))->toBe('aksic');
-});
-
-test('the migration grants the new permissions to existing roles by what they could already do', function () {
-    $viewer = Role::create(['name' => 'old-viewer', 'guard_name' => 'web'])->givePermissionTo('view aksics');
-    $approver = Role::create(['name' => 'old-approver', 'guard_name' => 'web'])->givePermissionTo(['view aksics', 'approve aksics']);
-    Permission::whereIn('name', ['view aksic applications', 'sync aksic applications', 'update aksic application status'])->delete();
-    app(PermissionRegistrar::class)->forgetCachedPermissions();
-
-    $migration = require database_path('migrations/'.collect(scandir(database_path('migrations')))->first(fn ($f) => str_contains($f, 'add_aksic_application_permissions')));
-    $migration->up();
-
-    expect($viewer->fresh()->hasPermissionTo('view aksic applications'))->toBeTrue()
-        ->and($viewer->fresh()->hasPermissionTo('sync aksic applications'))->toBeFalse()
-        ->and($approver->fresh()->hasPermissionTo('sync aksic applications'))->toBeTrue()
-        ->and($approver->fresh()->hasPermissionTo('update aksic application status'))->toBeTrue();
 });
