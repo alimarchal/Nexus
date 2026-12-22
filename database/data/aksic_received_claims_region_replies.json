@@ -8,7 +8,8 @@
             "2193": 10844.38,
             "36486": 389.89,
             "38244": 9370.41,
-            "45807": 24542.47
+            "45807": 24542.47,
+            "2512298756": 787.4
         },
         "item_remarks": {
             "38244": "Claim-file date 13-05-2026, system date 29-05-2026; the excess adjusts in the Dec-2026 claim. Region confirmation of the borrower's identity is pending (CMD 21-12-2026)."
@@ -18,19 +19,13 @@
                 "name": "June claim file, row 127",
                 "row": 127,
                 "amount": 192.6,
-                "remarks": "No case found; the case number will follow from the Region (CMD 21-12-2026)."
-            },
-            {
-                "name": "June claim file, row 255",
-                "row": 255,
-                "amount": 787.4,
-                "remarks": "No case found; the case number will follow from the Region (CMD 21-12-2026)."
+                "remarks": "No case exists (CMD 22-12-2026): excess received, to be deducted from the Dec-2026 claim of Madina Market branch."
             },
             {
                 "name": "June claim file, row 558",
                 "row": 558,
                 "amount": 190.55,
-                "remarks": "No case found; the case number will follow from the Region (CMD 21-12-2026)."
+                "remarks": "No case exists (CMD 22-12-2026): excess received, to be deducted from the Dec-2026 claim of Seharmandi branch."
             }
         ]
     },
