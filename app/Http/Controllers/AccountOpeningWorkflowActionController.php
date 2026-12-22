@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowTransition;
 use App\Services\AccountOpeningWorkflow;
+use App\Services\Workflow\ActorResolver;
 use App\Services\Workflow\Subjects\AccountOpeningSubject;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -54,7 +55,15 @@ class AccountOpeningWorkflowActionController extends Controller implements HasMi
         $formVersion = isset($input['form_version']) ? (int) $input['form_version'] : null;
         unset($input['form_version']);
 
-        return $this->run($accountOpeningRequest, $transition->label.' done.', fn () => $this->workflow->performFromPage($accountOpeningRequest, $request->user(), $transition, $formVersion, $input));
+        $done = false;
+        $response = $this->run($accountOpeningRequest, $transition->label.' done.', function () use ($accountOpeningRequest, $request, $transition, $formVersion, $input, &$done): void {
+            $this->workflow->performFromPage($accountOpeningRequest, $request->user(), $transition, $formVersion, $input);
+            $done = true;
+        });
+
+        $unstaffed = $done ? $this->unstaffedDeskWarning($accountOpeningRequest->fresh()) : null;
+
+        return $unstaffed === null ? $response : $response->with('warning', $unstaffed);
     }
 
     public function pick(Request $request, AccountOpeningRequest $accountOpeningRequest): RedirectResponse
@@ -124,6 +133,19 @@ class AccountOpeningWorkflowActionController extends Controller implements HasMi
         }
 
         return redirect()->route('account-openings.show', $accountOpeningRequest)->with('success', $success);
+    }
+
+    /** Issue #353: the action went through, but the case now waits at a desk nobody can pick it from. */
+    private function unstaffedDeskWarning(AccountOpeningRequest $accountOpeningRequest): ?string
+    {
+        $instance = $this->workflow->instance($accountOpeningRequest);
+        if ($instance === null || ! app(ActorResolver::class)->waitsAtUnstaffedDesk($instance)) {
+            return null;
+        }
+
+        $region = $instance->stage?->scope === 'region_desk' ? ' of '.($accountOpeningRequest->branch?->region?->name ?? 'this region') : '';
+
+        return "Nobody works the {$instance->stage?->name} desk{$region} right now, so nobody can pick this form up. The Operations Managers have been told.";
     }
 
     private function authorizeVisibility(AccountOpeningRequest $accountOpeningRequest, User $user): void

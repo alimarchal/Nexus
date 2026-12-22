@@ -160,6 +160,7 @@
                 </details>
 
             @include('account-openings.partials.observations')
+            @include('account-openings.partials.correction-changes')
             @include('account-openings.partials.core-banking')
             @include('account-openings.partials.review')
 

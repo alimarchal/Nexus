@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Instance flags kept by the engine:
  *   creator_id        the user who started the case (creator stages go back to them)
- *   previous_stage    the stage the case came from (routes Compliance answers back to whoever sent the case)
+ *   previous_stage    the stage the case came from (routes a Compliance decline recommendation back to whoever sent the case)
  *   last_action       the action that moved the case last
  *   stage_assignees   per shared-pick stage, who held it last (a case coming back goes to the same person)
  */
@@ -378,6 +378,10 @@ final class WorkflowEngine
 
         $this->checkFields($instance, $transition);
         $this->checkObservations($instance, $transition, $user);
+        $refusal = $instance->subject === null ? null : $this->adapter($instance)->refusalReason($instance->subject, $instance, $transition);
+        if ($refusal !== null) {
+            throw new WorkflowException($refusal);
+        }
 
         $from = $instance->stage;
         $to = $transition->to;

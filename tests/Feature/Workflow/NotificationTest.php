@@ -126,19 +126,19 @@ test('a failed push notifies the desk manager', function (): void {
         ->and(notifiedFor($request))->toBe(ids($otherManager));
 });
 
-test('Compliance is notified when a case is sent, and its answer goes back to the officer handling it', function (): void {
+test('Compliance is notified when a case is sent, and its clear reaches the Operations Manager and the officer who handled it', function (): void {
     $request = AofActors::toDesk($this, completeAof($this, $this->maker));
     $this->workflow->engine()->pick($this->workflow->instance($request), $this->officer);
     clearNotifications();
 
-    AofActors::act($request, $this->officer, 'send_to_compliance', ['reason' => 'PEP check']);
+    AofActors::act(AofActors::rate($this, $request), $this->officer, 'send_to_compliance', ['reason' => 'PEP check']);
     expect(notifiedFor($request))->toBe(ids($this->compliance));
 
     clearNotifications();
     $this->workflow->engine()->pick($this->workflow->instance($request), $this->compliance);
     AofActors::act($request, $this->compliance, 'clear', ['reason' => 'No match']);
 
-    expect(notifiedFor($request))->toBe(ids($this->officer));
+    expect(notifiedFor($request))->toBe(ids($this->manager, $this->officer));
 });
 
 test('a reassignment notifies the new officer and the previous one', function (): void {
@@ -159,7 +159,7 @@ test('nobody is notified about a form they cannot open', function (): void {
     $this->workflow->engine()->pick($this->workflow->instance($request), $this->officer);
     clearNotifications();
 
-    AofActors::act($request, $this->officer, 'send_to_compliance', ['reason' => 'PEP check']);
+    AofActors::act(AofActors::rate($this, $request), $this->officer, 'send_to_compliance', ['reason' => 'PEP check']);
 
     expect(notifiedFor($request))->toBe([]);
 });

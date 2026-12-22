@@ -44,4 +44,7 @@ interface WorkflowSubjectAdapter
 
     /** Whether the Operations Manager may take this human action while the case waits at a system stage. */
     public function allowsAtSystemStage(Model $subject, WorkflowInstance $instance, WorkflowTransition $transition): bool;
+
+    /** Why the subject's data stops this transition (e.g. a screening check is not done), or null. */
+    public function refusalReason(Model $subject, WorkflowInstance $instance, WorkflowTransition $transition): ?string;
 }

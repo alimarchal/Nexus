@@ -39,6 +39,18 @@
             <div class="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800" role="alert">{{ $errors->first() }}</div>
         @endif
 
+        @if (! empty($unstaffedDesks))
+            <div class="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert" data-unstaffed-desks>
+                <p class="font-semibold">Nobody works these desks, so their open cases cannot be picked:</p>
+                <ul class="mt-1 list-disc ps-5">
+                    @foreach ($unstaffedDesks as $desk)
+                        <li data-unstaffed-desk>{{ $desk['desk'] }}: {{ $desk['open'] }} open {{ \Illuminate\Support\Str::plural('case', $desk['open']) }}</li>
+                    @endforeach
+                </ul>
+                <p class="mt-1">Reassign the cases below, or add an officer under <a class="underline font-semibold" href="{{ route('account-openings.desk.members') }}">Desk members</a>.</p>
+            </div>
+        @endif
+
         {{-- Region × stage --}}
         <section class="ak-card overflow-x-auto" aria-labelledby="board-matrix">
             <h2 id="board-matrix" class="px-4 pt-4 text-base font-bold">Open cases by region and stage</h2>

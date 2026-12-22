@@ -6,11 +6,13 @@ namespace App\Services;
 
 use App\Exceptions\AccountOpeningWorkflowException;
 use App\Exceptions\WorkflowException;
+use App\Http\Controllers\AccountOpeningController;
 use App\Models\AccountOpeningHistory;
 use App\Models\AccountOpeningRequest;
 use App\Models\User;
 use App\Models\WorkflowEvent;
 use App\Models\WorkflowInstance;
+use App\Models\WorkflowObservation;
 use App\Models\WorkflowTransition;
 use App\Services\Workflow\WorkflowEngine;
 use App\Support\AccountOpeningSnapshot;
@@ -118,6 +120,17 @@ final class AccountOpeningWorkflow
             throw $exception instanceof AccountOpeningWorkflowException ? $exception : new AccountOpeningWorkflowException($exception->getMessage(), previous: $exception);
         }
     }
+
+    /**
+     * The sections of the new form's request page (by the slug of their heading, as observation pins key them) and every
+     * wizard step their content is edited in: the CIF section also shows identification, contacts and PEP (#335).
+     */
+    private const CORRECTION_SECTIONS = [
+        'customer_information_cif' => ['cif', 'identification', 'compliance'],
+        'account' => ['account', 'holders'],
+        'customer_due_diligence' => ['cdd'],
+        'documentation' => ['cdd'],
+    ];
 
     /** The events that change what a reviewer decides on: the form's data, its stage or its risk category. */
     private const FORM_CHANGES = ['started', 'step_saved', 'transition', 'category_set', 'reopened', 'version_moved'];
@@ -250,6 +263,89 @@ final class AccountOpeningWorkflow
         if ($user !== null && $stage !== null && ! $this->canEdit($request, $user)) {
             throw new AccountOpeningWorkflowException("Only an inputter of {$request->branch?->code} can change this request.");
         }
+    }
+
+    /**
+     * Issue #335: during an Inputter correction of the new form, the wizard steps that the open observations are about.
+     * Null when every step is open: not a correction, the old form (one page), or an observation about the whole form
+     * (or about a place the form cannot tell). The branch checker sees every change either way (correctionChanges).
+     *
+     * @return list<string>|null
+     */
+    public function correctionSteps(AccountOpeningRequest $request): ?array
+    {
+        $instance = $this->instance($request);
+        if ($request->isOldEdition() || $instance === null || $instance->stageKey() !== 'maker_correction') {
+            return null;
+        }
+
+        $keys = WorkflowObservation::query()->where('instance_id', $instance->id)->whereIn('status', ['open', 'answered'])->pluck('field_key');
+        if ($keys->isEmpty()) {
+            return null;
+        }
+
+        $steps = [];
+        foreach ($keys as $key) {
+            $prefix = Str::before((string) $key, '.');
+            $place = self::CORRECTION_SECTIONS[$prefix] ?? (array_key_exists($prefix, AccountOpeningController::STEPS) ? [$prefix] : null);
+            if ($place === null) {
+                return null;
+            }
+            $steps = [...$steps, ...$place];
+        }
+
+        return array_values(array_intersect(array_keys(AccountOpeningController::STEPS), $steps));
+    }
+
+    /** Stop a change to a step that no open observation asks about, during an Inputter correction (#335). */
+    public function assertStepEditable(AccountOpeningRequest $request, string $step): void
+    {
+        $steps = $this->correctionSteps($request);
+        if ($steps === null || in_array($step, $steps, true)) {
+            return;
+        }
+
+        $names = implode(', ', array_map(fn (string $key) => '“'.AccountOpeningController::STEPS[$key].'”', $steps));
+
+        throw new AccountOpeningWorkflowException('This correction is only for what the observations ask about: you can change '.$names.'. “'.(AccountOpeningController::STEPS[$step] ?? $step).'” stays as it is.');
+    }
+
+    /**
+     * What the inputter changed in the last correction, each change marked with whether an observation names that
+     * field (#335). Shown while the corrected form goes back up: to the branch checker, then to the Regional Officer.
+     *
+     * @return list<array{step: string|null, field: string, old: string|null, new: string|null, asked: bool}>
+     */
+    public function correctionChanges(AccountOpeningRequest $request): array
+    {
+        $instance = $this->instance($request);
+        if ($instance === null || ! in_array($instance->stageKey(), ['branch_observation', 'desk_review'], true)) {
+            return [];
+        }
+
+        $transitions = WorkflowEvent::query()->where('instance_id', $instance->id)->where('event', 'transition');
+        $entered = (clone $transitions)->where('to_stage_key', 'maker_correction')->max('id');
+        $left = $entered === null ? null : (clone $transitions)->where('from_stage_key', 'maker_correction')->where('id', '>', $entered)->min('id');
+        // Only the latest correction, and only on its way up (resubmit, then the checker's answers to the desk).
+        if ($left === null || (clone $transitions)->where('id', '>', $left)->count() > 1) {
+            return [];
+        }
+
+        $asked = WorkflowObservation::query()->where('instance_id', $instance->id)->where('status', '!=', 'draft')->pluck('field_key')
+            ->map(fn (?string $key) => Str::slug(Str::after((string) $key, '.'), '_'))
+            ->filter()
+            ->unique();
+
+        return WorkflowEvent::query()->where('instance_id', $instance->id)->where('event', 'step_saved')->whereBetween('id', [$entered, $left])->orderBy('id')->get()
+            ->flatMap(fn (WorkflowEvent $save) => collect($save->changes ?? [])->map(fn (array $change, string $field) => [
+                'step' => $save->step,
+                'field' => $field,
+                'old' => $change['old'] ?? null,
+                'new' => $change['new'] ?? null,
+                'asked' => $asked->contains(fn (string $slug) => str_contains(Str::slug($field, '_'), $slug)),
+            ])->values())
+            ->values()
+            ->all();
     }
 
     /**

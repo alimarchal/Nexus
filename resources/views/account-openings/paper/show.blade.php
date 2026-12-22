@@ -43,6 +43,7 @@
         <div class="space-y-4">
             @include('account-openings.partials.workflow')
             @include('account-openings.partials.observations')
+            @include('account-openings.partials.correction-changes')
             @include('account-openings.partials.core-banking')
             @include('account-openings.partials.review')
 
