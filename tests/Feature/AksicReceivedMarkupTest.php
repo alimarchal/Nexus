@@ -124,3 +124,35 @@ test('a case whose Bank date is after the quarter end is posted against its firs
         ->and($advance['claim']->items->first()->installments)->toHaveCount(1)
         ->and($advance['claim']->items->first()->installments->first()->installment_no)->toBe(1);
 });
+
+test('received amounts without a case are kept as unallocated, count in the claim total and show on the claim pages', function (): void {
+    foreach (['view aksic claims', 'view all aksic cases'] as $permission) {
+        Permission::firstOrCreate(['name' => $permission]);
+    }
+    $user = User::factory()->create();
+    $user->assignRole(Role::firstOrCreate(['name' => 'head-office'])->givePermissionTo(['view aksic claims', 'view all aksic cases']));
+
+    $aksic = receivedMarkupCase();
+
+    $result = app(AksicClaimService::class)->recordReceived(
+        [$aksic->getKey() => 36.0], '2026-04-01', '2026-06-30', 'With unallocated', null,
+        [$aksic->getKey() => 'Identity to be confirmed'],
+        [['name' => 'UNKNOWN BORROWER', 'cnic' => '12345-1234567-1', 'row' => 9, 'amount' => 5.5, 'remarks' => 'Case number to follow']],
+    );
+
+    expect((float) $result['claim']->total_markup)->toBe(41.5)
+        ->and($result['claim']->unallocatedReceipts)->toHaveCount(1)
+        ->and($result['claim']->items->first()->remarks)->toBe('Identity to be confirmed');
+
+    $this->actingAs($user)->get(route('aksic-claims.show', $result['claim']))
+        ->assertOk()
+        ->assertSee('Unallocated received')
+        ->assertSee('UNKNOWN BORROWER')
+        ->assertSee('Identity to be confirmed')
+        ->assertSee('41.50');
+
+    $this->actingAs($user)->get(route('aksic-claims.index'))
+        ->assertOk()
+        ->assertSee('Unallocated (case not identified yet)')
+        ->assertSee('41.50');
+});

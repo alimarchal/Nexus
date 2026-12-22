@@ -55,6 +55,11 @@ class AksicClaim extends Model
         return $this->hasMany(AksicClaimItem::class);
     }
 
+    public function unallocatedReceipts(): HasMany
+    {
+        return $this->hasMany(AksicClaimUnallocatedReceipt::class);
+    }
+
     public function district(): BelongsTo
     {
         return $this->belongsTo(District::class);

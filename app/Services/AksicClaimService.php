@@ -5,11 +5,13 @@ namespace App\Services;
 use App\Models\Aksic;
 use App\Models\AksicClaim;
 use App\Models\AksicClaimItem;
+use App\Models\AksicClaimUnallocatedReceipt;
 use App\Models\Branch;
 use App\Models\District;
 use App\Models\Region;
 use App\Models\User;
 use App\Support\OfficeAccess;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -132,11 +134,13 @@ class AksicClaimService
      *
      * @param  array<string, float>  $amounts  received markup keyed by AKSIC case id
      * @param  string|null  $advanceAfter  when no instalment is due by the period end (the Bank record date is later than the department's), post the amount against the case's first unclaimed instalment due after this date
+     * @param  array<string, string>  $itemRemarks  a note per case id, kept on the claim line
+     * @param  list<array{name: string, cnic?: ?string, row?: ?int, amount: float, remarks?: ?string}>  $unallocated  received amounts whose case is not identified yet; they count in the claim total
      * @return array{claim: ?AksicClaim, recorded: int, skipped: array<string, string>}
      */
-    public function recordReceived(array $amounts, string $periodFrom, string $periodTo, string $remarks, ?string $advanceAfter = null): array
+    public function recordReceived(array $amounts, string $periodFrom, string $periodTo, string $remarks, ?string $advanceAfter = null, array $itemRemarks = [], array $unallocated = []): array
     {
-        return DB::transaction(function () use ($amounts, $periodFrom, $periodTo, $remarks, $advanceAfter): array {
+        return DB::transaction(function () use ($amounts, $periodFrom, $periodTo, $remarks, $advanceAfter, $itemRemarks, $unallocated): array {
             $lines = [];
             $skipped = [];
 
@@ -172,7 +176,7 @@ class AksicClaimService
                     $lines[] = compact('aksic', 'rows', 'split');
                 });
 
-            if ($lines === []) {
+            if ($lines === [] && $unallocated === []) {
                 return ['claim' => null, 'recorded' => 0, 'skipped' => $skipped];
             }
 
@@ -183,7 +187,7 @@ class AksicClaimService
                 'period_to' => $periodTo,
                 'total_loans' => count($lines),
                 'total_principal_outstanding' => round(collect($lines)->sum(fn (array $l): float => (float) $l['rows']->first()->principal_amount_os), 2),
-                'total_markup' => round(collect($lines)->sum(fn (array $l): float => (float) $l['split']->sum('amount')), 2),
+                'total_markup' => round(collect($lines)->sum(fn (array $l): float => (float) $l['split']->sum('amount')) + collect($unallocated)->sum('amount'), 2),
                 'status' => 'Settled',
                 'status_date' => $periodTo,
                 'remarks' => $remarks,
@@ -202,7 +206,7 @@ class AksicClaimService
                     'installments_count' => $line['rows']->count(),
                     'principal_outstanding' => round((float) $line['rows']->first()->principal_amount_os, 2),
                     'markup_amount' => round((float) $line['split']->sum('amount'), 2),
-                ]);
+                ] + (isset($itemRemarks[$aksic->getKey()]) ? ['remarks' => $itemRemarks[$aksic->getKey()]] : []));
 
                 $item->installments()->createMany($line['split']->map(fn (array $part): array => [
                     'aksic_id' => $aksic->getKey(),
@@ -211,6 +215,16 @@ class AksicClaimService
                     'due_date' => $part['row']->due_date,
                     'markup_amount' => $part['amount'],
                 ])->all());
+            }
+
+            foreach ($unallocated as $receipt) {
+                $claim->unallocatedReceipts()->create([
+                    'name' => $receipt['name'],
+                    'cnic' => $receipt['cnic'] ?? null,
+                    'claim_file_row' => $receipt['row'] ?? null,
+                    'amount' => round((float) $receipt['amount'], 2),
+                    'remarks' => $receipt['remarks'] ?? null,
+                ]);
             }
 
             return ['claim' => $claim, 'recorded' => count($lines), 'skipped' => $skipped];
@@ -278,7 +292,7 @@ class AksicClaimService
             default => District::query()->pluck('name', 'id'),
         };
 
-        return $rows->map(fn ($row) => (object) [
+        $summary = $rows->map(fn ($row) => (object) [
             'label' => $groupBy === 'gender'
                 ? ($row->group_key ?: 'Not recorded')
                 : ($names[$row->group_key] ?? 'Not recorded'),
@@ -287,6 +301,44 @@ class AksicClaimService
             'principal' => (float) $row->principal,
             'markup' => (float) $row->markup,
         ])->sortBy('label')->values();
+
+        $unallocated = $this->unallocatedSummary($filters, $user);
+
+        return $unallocated ? $summary->push($unallocated) : $summary;
+    }
+
+    /**
+     * The received amounts not tied to a case yet, as one extra line of the summary. They have no district, region,
+     * branch or gender, so the line is left out when one of those filters is used or the user sees only one office.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    private function unallocatedSummary(array $filters, ?User $user): ?object
+    {
+        if (($user && ! OfficeAccess::seesAll($user)) || array_filter(Arr::only($filters, ['district_id', 'region_id', 'branch_id', 'gender']))) {
+            return null;
+        }
+
+        $totals = AksicClaimUnallocatedReceipt::query()
+            ->join('aksic_claims', 'aksic_claims.id', '=', 'aksic_claim_unallocated_receipts.aksic_claim_id')
+            ->whereNull('aksic_claims.deleted_at')
+            ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('aksic_claims.status', $v))
+            ->when($filters['date_from'] ?? null, fn ($q, $v) => $q->whereDate('aksic_claims.claim_date', '>=', $v))
+            ->when($filters['date_to'] ?? null, fn ($q, $v) => $q->whereDate('aksic_claims.claim_date', '<=', $v))
+            ->selectRaw('count(distinct aksic_claim_unallocated_receipts.aksic_claim_id) as claims, sum(aksic_claim_unallocated_receipts.amount) as markup')
+            ->first();
+
+        if (! $totals || (int) $totals->claims === 0) {
+            return null;
+        }
+
+        return (object) [
+            'label' => 'Unallocated (case not identified yet)',
+            'claims' => (int) $totals->claims,
+            'loans' => 0,
+            'principal' => 0.0,
+            'markup' => (float) $totals->markup,
+        ];
     }
 
     /**
@@ -334,14 +386,19 @@ class AksicClaimService
 
             $caseIds = Aksic::query()->whereIn('application_no', array_map('strval', array_keys($claim['amounts'])))->pluck('id', 'application_no');
             $amounts = [];
+            $itemRemarks = [];
 
             foreach ($claim['amounts'] as $applicationNo => $amount) {
                 if (isset($caseIds[$applicationNo])) {
                     $amounts[$caseIds[$applicationNo]] = (float) $amount;
+
+                    if (isset($claim['item_remarks'][$applicationNo])) {
+                        $itemRemarks[$caseIds[$applicationNo]] = $claim['item_remarks'][$applicationNo];
+                    }
                 }
             }
 
-            $result = $this->recordReceived($amounts, $claim['period_from'], $claim['period_to'], $claim['remarks'], ($claim['allow_advance'] ?? false) ? $lastPeriodEnd : null);
+            $result = $this->recordReceived($amounts, $claim['period_from'], $claim['period_to'], $claim['remarks'], ($claim['allow_advance'] ?? false) ? $lastPeriodEnd : null, $itemRemarks, $claim['unallocated'] ?? []);
 
             $report[] = [
                 'period_to' => $claim['period_to'],

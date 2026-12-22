@@ -21,6 +21,7 @@ class AksicClaimItem extends Model
         'installments_count',
         'principal_outstanding',
         'markup_amount',
+        'remarks',
     ];
 
     protected function casts(): array
