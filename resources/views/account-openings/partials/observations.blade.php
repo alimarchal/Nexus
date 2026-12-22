@@ -27,9 +27,18 @@
                         <p class="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">Answer each observation below (PDF, JPG or PNG files, at most 5 of 5 MB each), then send the case back up with the action above.</p>
                     @endif
                     @if (($canEdit ?? false) && $openCount > 0)
+                        @php
+                            $correctionSteps = isset($workflow) ? $workflow->correctionSteps($accountOpeningRequest) : null;
+                            $editFormTarget = $correctionSteps ? \App\Support\AccountOpeningEditTarget::forField($accountOpeningRequest, $correctionSteps[0]) : \App\Support\AccountOpeningEditTarget::form($accountOpeningRequest);
+                        @endphp
                         <div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900" data-observations-edit>
-                            <p>Correct the form for the open observations: use <b>Edit</b> next to each one to open the step it is about.</p>
-                            <a href="{{ \App\Support\AccountOpeningEditTarget::form($accountOpeningRequest)['url'] }}" class="ak-btn ak-btn-primary" data-edit-returned-form>Edit form</a>
+                            <div>
+                                <p>Correct the form for the open observations: use <b>Edit</b> next to each one to open the step it is about.</p>
+                                @if ($correctionSteps)
+                                    <p class="mt-1" data-correction-steps>Only these steps can be changed now: <b>{{ collect($correctionSteps)->map(fn ($key) => \App\Http\Controllers\AccountOpeningController::STEPS[$key])->join(', ') }}</b>. The rest of the form stays as it is.</p>
+                                @endif
+                            </div>
+                            <a href="{{ $editFormTarget['url'] }}" class="ak-btn ak-btn-primary" data-edit-returned-form>Edit form</a>
                         </div>
                     @endif
 

@@ -157,6 +157,26 @@ final class ActorResolver
         };
     }
 
+    /**
+     * Whether someone can still work a desk queue: an active member whose own account is active and who holds the
+     * permission. A queue whose members are all off the desk, or all suspended, is not staffed (#353).
+     */
+    public function queueIsStaffed(string $queue, string $permission): bool
+    {
+        return $this->eligibleUsers(new WorkflowStage(['kind' => WorkflowStage::KIND_WORK, 'actor_permission' => $permission, 'scope' => 'all']), null)
+            ->whereIn('id', WorkflowQueueMember::query()->where('queue_key', $queue)->where('is_active', true)->select('user_id'))
+            ->exists();
+    }
+
+    /** The case waits in a desk queue, held by nobody, and nobody can pick it from there (#353). */
+    public function waitsAtUnstaffedDesk(WorkflowInstance $instance): bool
+    {
+        $stage = $instance->stage;
+
+        return $instance->isActive() && $stage !== null && $stage->needsPick() && $instance->assigned_user_id === null
+            && ! $this->eligibleUsers($stage, $this->branchIdOf($instance))->exists();
+    }
+
     /** The permission of whoever manages the case's desk (reassigns, retries core banking). */
     public function managerPermissionFor(WorkflowInstance $instance): string
     {

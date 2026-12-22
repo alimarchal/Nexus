@@ -45,6 +45,9 @@ class AccountOpeningSubject implements WorkflowSubjectAdapter
         'declined' => 'declined',
     ];
 
+    /** The steps that sign a case off towards core banking, as "stage_key:action": they need the screening checks (#333). */
+    private const SIGN_OFFS = ['desk_review:approve', 'manager_confirm:push_core_banking'];
+
     public function definitionKey(): string
     {
         return AofStandardRoute::KEY;
@@ -182,6 +185,33 @@ class AccountOpeningSubject implements WorkflowSubjectAdapter
         return $transition->action !== 'decline' || $subject->cbs_status === 'failed';
     }
 
+    /**
+     * Issue #333: before the Regional Officer approves or the Operations Manager confirms, a Politically Exposed Person
+     * needs the PEP declaration form and a risk category above the lowest, and the name must be cleared from the
+     * proscribed list. The old (paper) form records none of these, so it is not checked here.
+     */
+    public function refusalReason(Model $subject, WorkflowInstance $instance, WorkflowTransition $transition): ?string
+    {
+        /** @var AccountOpeningRequest $subject */
+        if (! in_array($instance->stage?->key.':'.$transition->action, self::SIGN_OFFS, true) || $subject->isOldEdition()) {
+            return null;
+        }
+
+        $problems = [];
+        $customer = $subject->customer;
+        if ($customer?->is_pep && ! $customer->pep_form_attached) {
+            $problems[] = 'The customer is a Politically Exposed Person, but the PEP declaration form approved by Head Office is not attached (step 3).';
+        }
+        if ($customer?->is_pep && $subject->riskCategory !== null && $this->isLowestRisk($subject->riskCategory)) {
+            $problems[] = "A Politically Exposed Person cannot be rated {$subject->riskCategory->name} risk: choose a higher risk category.";
+        }
+        if (! $this->clearedFromProscribedList($subject)) {
+            $problems[] = 'The customer\'s name is not cleared from the proscribed list (step 6, due diligence).';
+        }
+
+        return $problems === [] ? null : implode(' ', $problems);
+    }
+
     /** Core banking accepted the request: move the case from core banking to completed (once). */
     public static function advanceAccepted(AccountOpeningRequest $request): void
     {
@@ -207,6 +237,10 @@ class AccountOpeningSubject implements WorkflowSubjectAdapter
 
             if (! $category->is_active) {
                 throw new WorkflowException("The {$category->name} risk category is no longer in use.");
+            }
+
+            if (! $request->isOldEdition() && $request->customer?->is_pep && $this->isLowestRisk($category)) {
+                throw new WorkflowException("A Politically Exposed Person cannot be rated {$category->name} risk: choose a higher risk category.");
             }
 
             $old = $request->riskCategory;
@@ -267,6 +301,21 @@ class AccountOpeningSubject implements WorkflowSubjectAdapter
             'verified_by' => null,
             'verified_at' => null,
         ];
+    }
+
+    /** The lowest level among the risk categories in use (Low, as seeded). */
+    private function isLowestRisk(RiskCategory $category): bool
+    {
+        return (int) $category->level <= (int) RiskCategory::query()->where('is_active', true)->min('level');
+    }
+
+    /** "Name Cleared From Proscribed List" is ticked on the customer's due diligence for this account. */
+    private function clearedFromProscribedList(AccountOpeningRequest $request): bool
+    {
+        return $request->account !== null && $request->account->dueDiligences()
+            ->where('customer_id', $request->customer_id)
+            ->where('proscribed_list_cleared', true)
+            ->exists();
     }
 
     private function lastReason(WorkflowInstance $instance): ?string

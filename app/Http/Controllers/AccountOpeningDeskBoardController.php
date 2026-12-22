@@ -16,6 +16,7 @@ use App\Models\WorkflowQueueMember;
 use App\Models\WorkflowStage;
 use App\Services\AccountOpeningWorkflow;
 use App\Services\CoreBanking\CoreBankingSettings;
+use App\Services\Workflow\ActorResolver;
 use App\Support\Workflow\AofStandardRoute;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ class AccountOpeningDeskBoardController extends Controller implements HasMiddlew
     /** Stages whose cases sit in a desk queue and can be reassigned. */
     private const DESK_STAGES = ['desk_review', 'compliance_review'];
 
-    public function __construct(private readonly AccountOpeningWorkflow $workflow) {}
+    public function __construct(private readonly AccountOpeningWorkflow $workflow, private readonly ActorResolver $actors) {}
 
     public static function middleware(): array
     {
@@ -90,6 +91,7 @@ class AccountOpeningDeskBoardController extends Controller implements HasMiddlew
             'regions' => $regions,
             'stages' => $stages,
             'counts' => $counts,
+            'unstaffedDesks' => $this->unstaffedDesks($regions, $stages, $counts),
             'workload' => $this->workload($regions),
             'deskCases' => $deskCases,
             'deskMembers' => User::query()->whereIn('id', WorkflowQueueMember::query()->where('is_active', true)->select('user_id'))->where('is_active', 'Yes')->orderBy('name')->get(['id', 'name']),
@@ -164,6 +166,7 @@ class AccountOpeningDeskBoardController extends Controller implements HasMiddlew
 
         return view('account-openings.desk-members', [
             'queues' => $queues,
+            'staffed' => $queues->keys()->mapWithKeys(fn (string $queue) => [$queue => $this->actors->queueIsStaffed($queue, $this->permissionOf($queue))]),
             'members' => $members,
             'held' => $held,
             'candidates' => [
@@ -205,8 +208,50 @@ class AccountOpeningDeskBoardController extends Controller implements HasMiddlew
         activity()->causedBy($request->user())->performedOn($member->user)->withProperties(['queue' => $member->queue_key])->log($member->is_active ? 'desk member resumed' : 'desk member paused');
 
         $name = $member->user?->name ?? 'The member';
+        if ($member->is_active) {
+            return back()->with('success', "{$name} is back on this desk.");
+        }
 
-        return back()->with('success', $member->is_active ? "{$name} is back on this desk." : "{$name} is off this desk. Reassign the cases they hold from the desk board.");
+        if (! $this->actors->queueIsStaffed($member->queue_key, $this->permissionOf($member->queue_key))) {
+            return back()->with('warning', "{$name} is off this desk, and nobody works it now: its new cases wait until someone is added. Reassign the cases they hold from the desk board.");
+        }
+
+        return back()->with('success', "{$name} is off this desk. Reassign the cases they hold from the desk board.");
+    }
+
+    /**
+     * Desks with open cases that nobody can work: every member is off the desk or suspended (#353).
+     *
+     * @param  Collection<int, Region>  $regions
+     * @param  Collection<int, WorkflowStage>  $stages
+     * @param  Collection<string, int>  $counts  "region_id:stage_key" => open cases
+     * @return list<array{desk: string, open: int}>
+     */
+    private function unstaffedDesks(Collection $regions, Collection $stages, Collection $counts): array
+    {
+        $desks = [];
+        $deskStage = $stages->firstWhere('key', 'desk_review');
+        if ($deskStage?->actor_permission !== null) {
+            foreach ($regions as $region) {
+                $open = (int) ($counts[$region->id.':desk_review'] ?? 0);
+                if ($open > 0 && ! $this->actors->queueIsStaffed(WorkflowQueueMember::regionQueue((int) $region->id), $deskStage->actor_permission)) {
+                    $desks[] = ['desk' => "{$deskStage->name} · {$region->name}", 'open' => $open];
+                }
+            }
+        }
+
+        $complianceStage = $stages->firstWhere('key', 'compliance_review');
+        $open = (int) $counts->filter(fn (int $total, string $key) => str_ends_with($key, ':compliance_review'))->sum();
+        if ($complianceStage?->actor_permission !== null && $open > 0 && ! $this->actors->queueIsStaffed(AofStandardRoute::COMPLIANCE_QUEUE, $complianceStage->actor_permission)) {
+            $desks[] = ['desk' => $complianceStage->name, 'open' => $open];
+        }
+
+        return $desks;
+    }
+
+    private function permissionOf(string $queue): string
+    {
+        return $queue === AofStandardRoute::COMPLIANCE_QUEUE ? 'review account opening compliance' : 'work account opening desk';
     }
 
     /**

@@ -40,15 +40,15 @@
                 @endphp
                 <section class="ak-card p-4" data-queue="{{ $queueKey }}">
                     <h2 class="text-base font-bold">{{ $label }}</h2>
-                    @if ($rows->where('is_active', true)->isEmpty())
-                        <p class="mt-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">Nobody works this desk: its cases wait until someone is added.</p>
+                    @if (! ($staffed[$queueKey] ?? false))
+                        <p class="mt-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800" data-unstaffed>Nobody works this desk: its cases wait until someone is added.@if ($rows->where('is_active', true)->isNotEmpty()) Its members' accounts are suspended or no longer hold the desk permission.@endif</p>
                     @endif
                     <ul class="mt-3 divide-y divide-gray-100">
                         @foreach ($rows as $member)
                             <li class="flex flex-wrap items-center justify-between gap-2 py-2" data-member="{{ $member->id }}">
                                 <div class="min-w-0">
                                     <p class="font-semibold {{ $member->is_active ? '' : 'text-gray-400 line-through' }}">{{ $member->user?->name }}</p>
-                                    <p class="text-xs text-gray-500 break-all">{{ $member->user?->designation?->name ? $member->user->designation->name.' · ' : '' }}{{ $member->user?->email }} · holds {{ (int) ($held[$member->user_id] ?? 0) }}</p>
+                                    <p class="text-xs text-gray-500 break-all">{{ $member->user?->designation?->name ? $member->user->designation->name.' · ' : '' }}{{ $member->user?->email }} · holds {{ (int) ($held[$member->user_id] ?? 0) }}@if ($member->user?->is_active === 'No') · <span class="font-semibold text-red-700" data-suspended>account suspended</span>@endif</p>
                                 </div>
                                 <form method="POST" action="{{ route('account-openings.desk.members.toggle', $member) }}">
                                     @csrf

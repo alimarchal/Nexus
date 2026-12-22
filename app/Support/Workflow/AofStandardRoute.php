@@ -61,7 +61,8 @@ final class AofStandardRoute
         $deskApprover = ['desk_review:approve'];
         $fromManager = ['all' => [['field' => 'previous_stage', 'op' => '=', 'value' => 'manager_confirm']]];
 
-        $complianceAnswer = fn (string $action, array $attributes): array => [
+        // A decline recommendation goes back to whoever sent the case to Compliance.
+        $toSender = fn (string $action, array $attributes): array => [
             ['compliance_review', $action, 'manager_confirm', ['priority' => 10, 'condition' => $fromManager, ...$attributes]],
             ['compliance_review', $action, 'desk_review', ['priority' => 100, ...$attributes]],
         ];
@@ -75,11 +76,14 @@ final class AofStandardRoute
 
             ['desk_review', 'approve', 'manager_confirm', ['label' => 'Approve and send to Operations Manager', 'requires_fields' => ['risk_category.code'], 'requires_observations' => 'all_closed']],
             ['desk_review', 'observe', 'branch_observation', ['label' => 'Send observations to branch', 'requires_observations' => 'has_open', 'style' => 'secondary']],
-            ['desk_review', 'send_to_compliance', 'compliance_review', ['label' => 'Send to Compliance', 'requires_reason' => true, 'style' => 'secondary']],
+            // The risk category comes first: a cleared case goes to the Operations Manager, who cannot set it (#334).
+            ['desk_review', 'send_to_compliance', 'compliance_review', ['label' => 'Send to Compliance', 'requires_reason' => true, 'requires_fields' => ['risk_category.code'], 'style' => 'secondary']],
 
-            ...$complianceAnswer('clear', ['label' => 'Clear (Compliance reviewed)', 'requires_reason' => true]),
-            ...$complianceAnswer('observe', ['label' => 'Send observations back', 'requires_observations' => 'has_open', 'style' => 'secondary']),
-            ...$complianceAnswer('recommend_decline', ['label' => 'Recommend decline', 'requires_reason' => true, 'style' => 'danger']),
+            // Issue #334 (revised diagram): "Clear" goes on to the Operations Manager and observations go to the Regional
+            // Officer, whoever sent the case to Compliance.
+            ['compliance_review', 'clear', 'manager_confirm', ['label' => 'Clear (Compliance reviewed)', 'requires_reason' => true]],
+            ['compliance_review', 'observe', 'desk_review', ['label' => 'Send observations back', 'requires_observations' => 'has_open', 'style' => 'secondary']],
+            ...$toSender('recommend_decline', ['label' => 'Recommend decline', 'requires_reason' => true, 'style' => 'danger']),
 
             ['manager_confirm', 'push_core_banking', 'core_banking', ['label' => 'Confirm and push to core banking', 'requires_fields' => ['risk_category.code'], 'requires_observations' => 'all_closed', 'exclude_actors' => $deskApprover]],
             ['manager_confirm', 'observe', 'desk_review', ['label' => 'Send observations to the Regional Officer', 'requires_observations' => 'has_open', 'style' => 'secondary', 'exclude_actors' => $deskApprover]],
