@@ -145,7 +145,7 @@ test('an entity form without its documents is refused; one whose condition is fo
 
     saveStep($this, $request, 'cif', ['business_name' => 'Test Traders', 'business_nature_id' => BusinessNature::firstOrFail()->id])->assertSessionHasNoErrors();
     saveStep($this, $request, 'identification', [
-        'addresses' => ['registered_office' => ['city' => 'Muzaffarabad']],
+        'addresses' => ['registered_business' => ['city' => 'Muzaffarabad']],
         'contacts' => ['mobile' => [1 => ['country_code' => '+92', 'value' => '3008169924']]],
     ])->assertSessionHasNoErrors();
     saveStep($this, $request, 'compliance', ['is_pep' => 0])->assertSessionHasNoErrors();
