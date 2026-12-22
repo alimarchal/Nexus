@@ -68,4 +68,9 @@ class BranchSubjectAdapter implements WorkflowSubjectAdapter
     {
         return true;
     }
+
+    public function refusalReason(Model $subject, WorkflowInstance $instance, WorkflowTransition $transition): ?string
+    {
+        return null;
+    }
 }

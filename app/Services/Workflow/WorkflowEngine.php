@@ -378,6 +378,10 @@ final class WorkflowEngine
 
         $this->checkFields($instance, $transition);
         $this->checkObservations($instance, $transition, $user);
+        $refusal = $instance->subject === null ? null : $this->adapter($instance)->refusalReason($instance->subject, $instance, $transition);
+        if ($refusal !== null) {
+            throw new WorkflowException($refusal);
+        }
 
         $from = $instance->stage;
         $to = $transition->to;
