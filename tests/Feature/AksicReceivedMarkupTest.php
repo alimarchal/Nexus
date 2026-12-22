@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\District;
 use App\Models\Region;
 use App\Models\User;
+use App\Services\AksicAmortizationScheduleGenerator;
 use App\Services\AksicClaimService;
 use App\Services\AksicLedgerService;
 use Spatie\Permission\Models\Permission;
@@ -155,4 +156,25 @@ test('received amounts without a case are kept as unallocated, count in the clai
         ->assertOk()
         ->assertSee('Unallocated (case not identified yet)')
         ->assertSee('41.50');
+});
+
+test('the Bank corrections change the CNIC and the disbursement date, and only the first instalment of the schedule', function (): void {
+    $dated = receivedMarkupCase();
+    $dated->update(['application_no' => '38244', 'name' => 'Mehvish Example', 'principal_amount' => 500000, 'tenure' => 60, 'disbursement_date' => '2026-05-29', 'kibor_rate' => 12.31, 'spread_rate' => 2, 'total_rate' => 14.31]);
+    $dated->amortizations()->forceDelete();
+    $dated->amortizations()->createMany(app(AksicAmortizationScheduleGenerator::class)->generate('500000', 60, '2026-05-29', '12.31', '2'));
+    $later = $dated->amortizations()->where('installment_no', '>', 1)->orderBy('installment_no')->pluck('total_interest', 'id')->all();
+    $renumbered = Aksic::factory()->create(['application_no' => '2193', 'cnic' => '28401-1234567-1']);
+
+    (require database_path('migrations/2026_12_22_160000_apply_bank_corrections_to_aksic_cases.php'))->up();
+
+    $dated->refresh();
+    $first = $dated->amortizations()->where('installment_no', 1)->first();
+
+    expect($renumbered->refresh()->cnic)->toBe('82401-1234567-1')
+        ->and($dated->name)->toBe('Mehwish Example')
+        ->and($dated->disbursement_date->toDateString())->toBe('2026-05-13')
+        ->and((int) $first->days)->toBe(19)
+        ->and(round((float) $dated->total_interest, 2))->toBe(185580.77)
+        ->and($dated->amortizations()->where('installment_no', '>', 1)->orderBy('installment_no')->pluck('total_interest', 'id')->all())->toBe($later);
 });
