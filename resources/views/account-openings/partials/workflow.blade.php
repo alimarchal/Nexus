@@ -37,7 +37,7 @@
                     default => 'text-blue-950',
                 };
                 $riskCategories = ($canSetRisk ?? false) ? \App\Models\RiskCategory::query()->active()->get() : collect();
-                $reassignTo = ($canReassign ?? false) && $stage ? app(\App\Services\Workflow\ActorResolver::class)->reassignableUsers($stage, (int) $accountOpeningRequest->branch_id)->orderBy('name')->get(['id', 'name']) : collect();
+                $reassignTo = ($canReassign ?? false) && ($reassignStage ?? $stage) ? app(\App\Services\Workflow\ActorResolver::class)->reassignableUsers($reassignStage ?? $stage, (int) $accountOpeningRequest->branch_id)->orderBy('name')->get(['id', 'name']) : collect();
             @endphp
             {{-- Action bar: one status line and the actions open to this user, and nothing else, so it stays slim while it is
                  pinned at the top as the form is read. Solid, so the form scrolling under it does not show through. --}}

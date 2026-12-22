@@ -29,7 +29,11 @@ class WorkflowTransition extends Model
         'retry_push' => 'Retry core banking',
         'system_accepted' => 'Accepted by core banking',
         'reopen' => 'Reopen',
+        self::REASSIGN => 'Reassign',
     ];
+
+    /** Taken with the Reassign form (it names the officer), never as a plain button (#343). */
+    public const REASSIGN = 'reassign';
 
     public const OBSERVATION_RULES = ['none', 'has_open', 'none_open', 'all_closed'];
 

@@ -137,8 +137,29 @@ final class WorkflowEngine
         }
 
         return $this->resolvedTransitions($instance)
+            ->reject(fn (WorkflowTransition $transition) => $transition->action === WorkflowTransition::REASSIGN)
             ->filter(fn (WorkflowTransition $transition) => $this->actors->canPerform($instance, $user, $transition))
             ->values();
+    }
+
+    /**
+     * The stage a case can be reassigned in: the desk queue it waits in, or the queue its "reassign" transition leads to
+     * (the Operations Manager sends a case waiting for them to a chosen Regional Officer, #343). Null when it cannot be.
+     */
+    public function reassignStage(WorkflowInstance $instance): ?WorkflowStage
+    {
+        $stage = $instance->stage;
+        if (! $instance->isActive() || $stage === null) {
+            return null;
+        }
+
+        if ($stage->needsPick()) {
+            return $stage;
+        }
+
+        $target = $this->resolve($instance, WorkflowTransition::REASSIGN)?->to;
+
+        return $target?->needsPick() ? $target : null;
     }
 
     /**
@@ -156,6 +177,10 @@ final class WorkflowEngine
             $blocked = $this->adapter($locked)->blockedReason($locked->subject);
             if ($blocked !== null) {
                 throw new WorkflowException($blocked);
+            }
+
+            if ($chosen->action === WorkflowTransition::REASSIGN) {
+                throw new WorkflowException('Use Reassign: it asks which officer gets the case.');
             }
 
             $transition = $this->resolve($locked, $chosen->action)
@@ -231,7 +256,10 @@ final class WorkflowEngine
         });
     }
 
-    /** The Operations Manager moves a queued case to another eligible member, or back to the open queue ($to null). */
+    /**
+     * The Operations Manager moves a queued case to another eligible member, or back to the open queue ($to null). A case
+     * waiting at a stage nobody picks from (the Operations Manager's own) goes along its "reassign" transition (#343).
+     */
     public function reassign(WorkflowInstance $instance, User $by, ?User $to, string $reason): void
     {
         DB::transaction(function () use ($instance, $by, $to, $reason): void {
@@ -241,12 +269,19 @@ final class WorkflowEngine
                 throw new WorkflowException('Only the Operations Manager can reassign cases.');
             }
 
-            if (! $locked->isActive() || ! $stage?->needsPick()) {
+            $leavesStage = $locked->isActive() && $stage !== null && ! $stage->needsPick() && $this->resolve($locked, WorkflowTransition::REASSIGN) !== null;
+            if (! $leavesStage && (! $locked->isActive() || ! $stage?->needsPick())) {
                 throw new WorkflowException('Only a case waiting at a desk can be reassigned.');
             }
 
             if (trim($reason) === '') {
                 throw new WorkflowException('A reason is required to reassign a case.');
+            }
+
+            if ($leavesStage) {
+                $this->reassignOut($locked, $by, $to, trim($reason));
+
+                return;
             }
 
             if ($to !== null && ! $this->actors->canTakeReassignment($locked, $to, $stage)) {
@@ -275,6 +310,45 @@ final class WorkflowEngine
                 $this->involve($locked, $to, 'assigned');
             }
         });
+    }
+
+    /**
+     * Moves a case along its "reassign" transition to the desk queue it leads to, and gives it to the chosen officer (or
+     * leaves it in that queue). The transition event carries the reason and who it went to, for the timeline.
+     */
+    private function reassignOut(WorkflowInstance $instance, User $by, ?User $to, string $reason): void
+    {
+        $transition = $this->resolve($instance, WorkflowTransition::REASSIGN);
+        $target = $transition?->to;
+        if ($transition === null || $target === null || ! $target->needsPick()) {
+            throw new WorkflowException('Only a case waiting at a desk can be reassigned.');
+        }
+
+        $blocked = $this->adapter($instance)->blockedReason($instance->subject);
+        if ($blocked !== null) {
+            throw new WorkflowException($blocked);
+        }
+
+        if (! $this->actors->canPerform($instance, $by, $transition)) {
+            throw new WorkflowException('You cannot reassign this case.');
+        }
+
+        if ($to !== null && ! $this->actors->canTakeReassignment($instance, $to, $target)) {
+            throw new WorkflowException("{$to->name} cannot work cases in \"{$target->name}\".");
+        }
+
+        $this->move($instance, $transition, $by, ['reason' => $reason, 'note' => 'Reassigned to '.($to?->name ?? 'the open queue').'.']);
+
+        if ($to === null) {
+            $instance->forceFill(['assigned_user_id' => null, 'assigned_at' => null]);
+        } else {
+            $this->assign($instance, $target, $to);
+        }
+        $instance->save();
+
+        if ($to !== null) {
+            $this->involve($instance, $to, 'assigned');
+        }
     }
 
     /**

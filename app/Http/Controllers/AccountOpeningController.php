@@ -730,6 +730,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
         $resolver = app(ActorResolver::class);
         $observationService = app(ObservationService::class);
         $observations = $instance === null ? collect() : $observationService->visibleTo($instance, $user)->load('replies.media');
+        $reassignStage = $instance === null ? null : $this->workflow->engine()->reassignStage($instance);
 
         return [
             'instance' => $instance,
@@ -740,7 +741,8 @@ class AccountOpeningController extends Controller implements HasMiddleware
             'actions' => $this->workflow->availableActions($accountOpeningRequest, $user),
             'canEdit' => $this->workflow->canEdit($accountOpeningRequest, $user),
             'canPick' => $instance !== null && $instance->isActive() && $stage?->needsPick() && $instance->assigned_user_id === null && $resolver->canActInStage($instance, $user, $stage),
-            'canReassign' => $instance !== null && $instance->isActive() && $stage?->needsPick() && $user->can('manage account opening desk'),
+            'canReassign' => $reassignStage !== null && $user->can('manage account opening desk'),
+            'reassignStage' => $reassignStage,
             'canSetRisk' => $instance !== null && $stage?->key === 'desk_review' && (int) $instance->assigned_user_id === (int) $user->id,
             'canReopen' => $instance?->status === 'declined' && $this->workflow->isSuperAdmin($user),
         ];

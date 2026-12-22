@@ -89,6 +89,8 @@ final class AofStandardRoute
             ['manager_confirm', 'observe', 'desk_review', ['label' => 'Send observations to the Regional Officer', 'requires_observations' => 'has_open', 'style' => 'secondary', 'exclude_actors' => $deskApprover]],
             ['manager_confirm', 'send_to_compliance', 'compliance_review', ['label' => 'Send to Compliance', 'requires_reason' => true, 'style' => 'secondary', 'exclude_actors' => $deskApprover]],
             ['manager_confirm', 'decline', 'declined', ['label' => 'Decline', 'requires_reason' => true, 'style' => 'danger', 'exclude_actors' => $deskApprover]],
+            // Issue #343: to a Regional Officer the Operations Manager chooses (any region), with the Reassign form.
+            ['manager_confirm', 'reassign', 'desk_review', ['label' => 'Reassign to a Regional Officer', 'requires_reason' => true, 'style' => 'secondary']],
 
             ['branch_observation', 'answer_up', 'desk_review', ['label' => 'Send answers to the Regional Officer', 'requires_observations' => 'none_open', 'exclude_actors' => $branchMakers]],
             ['branch_observation', 'send_to_maker', 'maker_correction', ['label' => 'Send to inputter for a data change', 'requires_reason' => true, 'style' => 'secondary', 'exclude_actors' => $branchMakers]],
