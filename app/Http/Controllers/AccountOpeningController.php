@@ -544,7 +544,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
         }
         abort_unless(array_key_exists($step, self::STEPS), 404);
 
-        if ($blocked = $this->blockedFromEditing($accountOpeningRequest) ?? $this->blockedByEarlierStep($accountOpeningRequest, $step)) {
+        if ($blocked = $this->blockedFromEditing($accountOpeningRequest) ?? $this->blockedOutsideCorrection($accountOpeningRequest, $step) ?? $this->blockedByEarlierStep($accountOpeningRequest, $step)) {
             return $blocked;
         }
 
@@ -576,7 +576,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
         }
         abort_unless(array_key_exists($step, self::STEPS), 404);
 
-        if ($blocked = $this->blockedFromEditing($accountOpeningRequest) ?? $this->blockedByEarlierStep($accountOpeningRequest, $step)) {
+        if ($blocked = $this->blockedFromEditing($accountOpeningRequest) ?? $this->blockedOutsideCorrection($accountOpeningRequest, $step) ?? $this->blockedByEarlierStep($accountOpeningRequest, $step)) {
             return $blocked;
         }
 
@@ -641,7 +641,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
             return redirect()->route('account-openings.paper.edit', $accountOpeningRequest);
         }
 
-        if ($blocked = $this->blockedFromEditing($accountOpeningRequest)) {
+        if ($blocked = $this->blockedFromEditing($accountOpeningRequest) ?? $this->blockedOutsideCorrection($accountOpeningRequest, 'cif')) {
             return $blocked;
         }
 
@@ -824,6 +824,20 @@ class AccountOpeningController extends Controller implements HasMiddleware
     {
         try {
             $this->workflow->assertEditable($accountOpeningRequest, auth()->user());
+        } catch (AccountOpeningWorkflowException $exception) {
+            return redirect()->route('account-openings.show', $accountOpeningRequest)->with('error', $exception->getMessage());
+        }
+
+        return null;
+    }
+
+    /**
+     * During an Inputter correction only the steps the open observations are about can be opened or saved (#335).
+     */
+    private function blockedOutsideCorrection(AccountOpeningRequest $accountOpeningRequest, string $step): ?RedirectResponse
+    {
+        try {
+            $this->workflow->assertStepEditable($accountOpeningRequest, $step);
         } catch (AccountOpeningWorkflowException $exception) {
             return redirect()->route('account-openings.show', $accountOpeningRequest)->with('error', $exception->getMessage());
         }
