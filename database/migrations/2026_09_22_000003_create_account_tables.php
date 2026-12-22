@@ -63,7 +63,7 @@ return new class extends Migration
             $table->uuid('id')->primary();
 
             /* ---- #01 / #02 Particulars of Account + Bank Use Only ---- */
-            $table->string('account_number', 24)->unique()->comment('Account Number');
+            $table->string('account_number', 40)->unique()->comment('Account Number');
             $table->string('iban', 34)->nullable()->unique()->comment('IBAN -- form par "P K" prefilled boxes');
             $table->string('title_of_account', 200)->comment('Title of Account');
             $table->foreignId('branch_id')->constrained('branches')->restrictOnDelete()
@@ -76,7 +76,7 @@ return new class extends Migration
             $table->string('product_other', 150)->nullable()->comment('"Other ____ (Please Specify)"');
             $table->foreignUuid('currency_id')->constrained()->restrictOnDelete();
             $table->string('currency_other', 60)->nullable()->comment('FCY "Other (Please Specify)"');
-            $table->enum('account_class', ['current', 'saving'])->comment('FCY box par Current / Saving ka alag tick');
+            $table->enum('account_class', ['current', 'saving', 'term'])->comment('FCY box par Current / Saving / Term ka alag tick');
             $table->boolean('is_foreign_currency')->default(false);
 
             /* ---- #18 Operating Instructions ---- */

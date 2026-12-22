@@ -5,12 +5,9 @@ declare(strict_types=1);
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
 
 /**
- * Account opening (AOF) due diligence, beneficial owners, requests, customer documents and the module permissions.
+ * Account opening (AOF) due diligence, beneficial owners, requests and customer documents.
  * account_opening_requests.aof_version is 60 characters (the entity form identifier is 40 characters long).
  */
 return new class extends Migration
@@ -22,12 +19,10 @@ return new class extends Migration
         $this->createUltimateBeneficialOwnersTable();
         $this->createAccountOpeningRequestsTable();
         $this->createCustomerDocumentsTable();
-        $this->seedAccountOpeningPermissions();
     }
 
     public function down(): void
     {
-        $this->removeAccountOpeningPermissions();
         $this->dropCustomerDocumentsTable();
         $this->dropAccountOpeningRequestsTable();
         $this->dropUltimateBeneficialOwnersTable();
@@ -311,6 +306,7 @@ return new class extends Migration
             $table->string('request_number', 30)->unique();
             $table->enum('aof_form_type', ['individual_joint_sole', 'entity'])
                 ->comment('15-page Individual/Joint/Sole Proprietor form ya 17-page Govt/Partnership/Company/NGO form');
+            $table->string('form_edition', 10)->default('new')->comment('new = current AOF, old = old BAJK paper AOF');
             $table->string('aof_version', 60)->nullable()
                 ->comment('BAJK-AOF-Individual-19-Jan-2026 / BAJK-AOF-Govt-Public-Private-28-Jan-2026');
             $table->foreignId('branch_id')->constrained('branches')->restrictOnDelete();
@@ -344,7 +340,35 @@ return new class extends Migration
             $table->string('checker_employee_no', 30)->nullable()->comment('Employee Number/PP.No');
             $table->date('checked_on')->nullable();
 
-            $table->enum('status', ['draft', 'submitted', 'under_review', 'approved', 'rejected'])->default('draft');
+            /* ---- Workflow, maker-checker and core banking hand-off ---- */
+            $table->enum('status', ['draft', 'submitted', 'under_review', 'approved', 'rejected', 'declined'])->default('draft');
+            // Foreign keys of these two are added where their tables are created (workflow engine).
+            $table->foreignId('risk_category_id')->nullable();
+            $table->foreignId('workflow_instance_id')->nullable();
+            $table->foreignId('submitted_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('submitted_at')->nullable();
+            $table->date('due_on')->nullable()->index();
+            $table->foreignId('verified_by')->nullable()->constrained('users')->nullOnDelete()->comment('Branch checker who verified the request');
+            $table->timestamp('verified_at')->nullable();
+            $table->text('verification_note')->nullable();
+            $table->foreignId('approved_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('approved_at')->nullable();
+            $table->foreignId('rejected_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('rejected_at')->nullable();
+            $table->string('returned_stage', 20)->nullable()->comment('checker or region: who returned it to the maker last');
+            $table->unsignedInteger('return_count')->default(0);
+            $table->timestamp('locked_at')->nullable()->comment('Set when approved: nobody can edit until a super admin unlocks it');
+            $table->foreignId('unlocked_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('unlocked_at')->nullable();
+            $table->text('unlock_reason')->nullable();
+            $table->unsignedInteger('print_count')->default(0);
+            $table->timestamp('last_printed_at')->nullable();
+            $table->foreignId('last_printed_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('cbs_status', 20)->nullable()->comment('Core banking hand-off: pending, sent, failed, acknowledged');
+            $table->string('cbs_reference', 100)->nullable()->comment('Reference the core banking system returned');
+            $table->timestamp('cbs_pushed_at')->nullable();
+            $table->unsignedInteger('cbs_attempts')->default(0);
+            $table->text('cbs_last_error')->nullable();
             $table->text('rejection_reason')->nullable();
 
             $table->userTracking();
@@ -353,6 +377,10 @@ return new class extends Migration
 
             $table->index(['branch_id', 'status']);
             $table->index('request_date');
+            $table->index('form_edition');
+            $table->index(['status', 'branch_id'], 'aof_status_branch_index');
+            $table->index(['form_edition', 'status'], 'aof_edition_status_index');
+            $table->index('cbs_status', 'aof_cbs_status_index');
         });
     }
 
@@ -410,78 +438,5 @@ return new class extends Migration
     private function dropCustomerDocumentsTable(): void
     {
         Schema::dropIfExists('customer_documents');
-    }
-
-    // ------------------------------------------------------------------
-    // Permissions (was 2026_09_22_000060_seed_account_opening_permissions.php)
-    // ------------------------------------------------------------------
-    /**
-     * Permissions guarding the BAJK Account Opening (AOF) module.
-     *
-     * Follows the same pattern as the File Management System module: branch, region
-     * and division staff capture and edit account opening requests; only head-office
-     * and super-admin may approve or delete them.
-     */
-    /**
-     * @var array<int, string>
-     */
-    private array $permissions = [
-        'view account openings',
-        'create account openings',
-        'edit account openings',
-        'delete account openings',
-        'approve account openings',
-        'manage account opening references',
-    ];
-
-    private function seedAccountOpeningPermissions(): void
-    {
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        foreach ($this->permissions as $permission) {
-            Permission::firstOrCreate([
-                'name' => $permission,
-                'guard_name' => 'web',
-            ]);
-        }
-
-        $editable = [
-            'view account openings',
-            'create account openings',
-            'edit account openings',
-        ];
-
-        $rolePermissions = [
-            'branch' => $editable,
-            'region' => $editable,
-            'division' => $editable,
-            'head-office' => $this->permissions,
-            'super-admin' => $this->permissions,
-        ];
-
-        foreach ($rolePermissions as $roleName => $permissionNames) {
-            Role::where('name', $roleName)->first()?->givePermissionTo($permissionNames);
-        }
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-    }
-
-    private function removeAccountOpeningPermissions(): void
-    {
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        foreach ($this->permissions as $permissionName) {
-            $permission = Permission::where('name', $permissionName)->first();
-
-            if ($permission) {
-                foreach ($permission->roles as $role) {
-                    $role->revokePermissionTo($permission);
-                }
-
-                $permission->delete();
-            }
-        }
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 };

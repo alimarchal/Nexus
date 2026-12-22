@@ -14,9 +14,11 @@ class CreateActivityLogTable extends Migration
             $table->text('description');
             $table->string('subject_type')->nullable();
             $table->string('event')->nullable();
-            $table->char('subject_id', 36)->nullable();
+            // UUID and integer keys both fit. PostgreSQL pads CHAR with spaces on read, so it gets VARCHAR.
+            $keyType = Schema::getConnection()->getDriverName() === 'pgsql' ? 'string' : 'char';
+            $table->{$keyType}('subject_id', 36)->nullable();
             $table->string('causer_type')->nullable();
-            $table->char('causer_id', 36)->nullable();
+            $table->{$keyType}('causer_id', 36)->nullable();
             $table->json('properties')->nullable();
             $table->string('batch_uuid', 36)->nullable();
             $table->timestamps();

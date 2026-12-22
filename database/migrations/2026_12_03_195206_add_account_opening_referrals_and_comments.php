@@ -18,19 +18,12 @@ use Illuminate\Support\Facades\Schema;
  *                              drafts while the reviewer works, published together with "Submit comments", resolved
  *                              later with a note.
  *
- * Also records which core banking system (new / old edition) each transmission went to. Works on MySQL / MariaDB,
- * PostgreSQL and SQLite.
+ * Works on MySQL / MariaDB, PostgreSQL and SQLite.
  */
 return new class extends Migration
 {
     public function up(): void
     {
-        if (! Schema::hasColumn('account_opening_cbs_transmissions', 'edition')) {
-            Schema::table('account_opening_cbs_transmissions', function (Blueprint $table): void {
-                $table->string('edition', 10)->nullable()->after('user_id')->comment('new or old core banking system');
-            });
-        }
-
         // A run that stopped half way leaves its tables behind; they are empty (created by this migration), so start clean.
         Schema::dropIfExists('account_opening_comments');
         Schema::dropIfExists('account_opening_referrals');
@@ -85,9 +78,5 @@ return new class extends Migration
     {
         Schema::dropIfExists('account_opening_comments');
         Schema::dropIfExists('account_opening_referrals');
-
-        Schema::table('account_opening_cbs_transmissions', function (Blueprint $table): void {
-            $table->dropColumn('edition');
-        });
     }
 };

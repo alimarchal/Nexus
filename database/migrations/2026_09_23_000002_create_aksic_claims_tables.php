@@ -3,24 +3,19 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
 
 /**
- * AKSIC markup subsidy claims: claim tables and their permissions.
+ * AKSIC markup subsidy claims.
  */
 return new class extends Migration
 {
     public function up(): void
     {
         $this->createClaimTables();
-        $this->seedClaimPermissions();
     }
 
     public function down(): void
     {
-        $this->removeClaimPermissions();
         $this->dropClaimTables();
     }
 
@@ -87,6 +82,7 @@ return new class extends Migration
             $table->unsignedSmallInteger('installments_count');
             $table->decimal('principal_outstanding', 20, 2)->comment('Opening principal of the first instalment in the period');
             $table->decimal('markup_amount', 20, 2)->comment('Markup of instalments due within the claim period');
+            $table->text('remarks')->nullable();
             $table->timestamps();
 
             $table->unique(['aksic_claim_id', 'aksic_id']);
@@ -98,63 +94,5 @@ return new class extends Migration
     {
         Schema::dropIfExists('aksic_claim_items');
         Schema::dropIfExists('aksic_claims');
-    }
-
-    // ------------------------------------------------------------------
-    // ClaimPermissions (was 2026_09_23_000003_seed_aksic_claim_permissions.php)
-    // ------------------------------------------------------------------
-    /**
-     * Permissions for AKSIC claim lodging (Portal Change #5).
-     * Mirrors AKSIC itself: head-office lodges and settles, region/division view.
-     */
-    /**
-     * @var array<int, string>
-     */
-    private array $permissions = [
-        'view aksic claims',
-        'lodge aksic claims',
-        'settle aksic claims',
-        'delete aksic claims',
-    ];
-
-    private function seedClaimPermissions(): void
-    {
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        foreach ($this->permissions as $permission) {
-            Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
-        }
-
-        $rolePermissions = [
-            'region' => ['view aksic claims'],
-            'division' => ['view aksic claims'],
-            'head-office' => $this->permissions,
-            'super-admin' => $this->permissions,
-        ];
-
-        foreach ($rolePermissions as $roleName => $permissionNames) {
-            Role::where('name', $roleName)->first()?->givePermissionTo($permissionNames);
-        }
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-    }
-
-    private function removeClaimPermissions(): void
-    {
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        foreach ($this->permissions as $permissionName) {
-            $permission = Permission::where('name', $permissionName)->first();
-
-            if ($permission) {
-                foreach ($permission->roles as $role) {
-                    $role->revokePermissionTo($permission);
-                }
-
-                $permission->delete();
-            }
-        }
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 };

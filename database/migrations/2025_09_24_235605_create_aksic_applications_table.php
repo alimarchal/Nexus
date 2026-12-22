@@ -4,7 +4,8 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration {
+return new class extends Migration
+{
     /**
      * Run the migrations.
      */
@@ -44,7 +45,7 @@ return new class extends Migration {
             $table->string('cnic_front_url')->nullable();
             $table->string('cnic_back_url')->nullable();
             $table->enum('fee_status', ['paid', 'unpaid'])->default('unpaid');
-            $table->enum('status', ['NotCompleted', 'Pending', 'Forwarded', 'Approved', 'Rejected'])->default('Pending');
+            $table->enum('status', ['NotCompleted', 'Pending', 'In Progress', 'Forwarded', 'Approved', 'Rejected'])->default('Pending');
             $table->string('bank_status')->nullable();
             $table->string('fee_branch_code')->nullable();
             $table->string('district_name')->nullable();

@@ -4,7 +4,6 @@ namespace Database\Seeders;
 
 use App\Models\Branch;
 use App\Models\District;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class BranchSeeder extends Seeder
@@ -624,8 +623,42 @@ class BranchSeeder extends Seeder
                 'name' => 'Chechian Branch',
                 'address' => 'Main Bazar Chechian District Mirpur, Azad Kashmir',
             ],
+            [
+                'district_id' => District::without('branches', 'region')->where('name', 'Bhimber')->first()->id,
+                'region_id' => District::without('branches', 'region')->where('name', 'Bhimber')->first()->region_id,
+                'code' => '0088',
+                'name' => 'Jabbi Branch, Bhimber',
+                'address' => 'EXAMPLE',
+            ],
+            [
+                'district_id' => District::without('branches', 'region')->where('name', 'Muzaffarabad')->first()->id,
+                'region_id' => District::without('branches', 'region')->where('name', 'Muzaffarabad')->first()->region_id,
+                'code' => '0089',
+                'name' => 'Rahim Kot Branch',
+                'address' => 'Rahim Kot (UC Katkair), Tehsil & District Muzaffarabad, Azad Kashmir',
+            ],
+            [
+                'district_id' => District::without('branches', 'region')->where('name', 'Kotli')->first()->id,
+                'region_id' => District::without('branches', 'region')->where('name', 'Kotli')->first()->region_id,
+                'code' => '0090',
+                'name' => 'Gulpur Branch',
+                'address' => 'Mirpur Road, Main Bazar, Gulpur, Tehsil Charhoi, District Kotli, Azad Kashmir',
+            ],
+            [
+                'district_id' => District::without('branches', 'region')->where('name', 'Haveli')->first()->id,
+                'region_id' => District::without('branches', 'region')->where('name', 'Haveli')->first()->region_id,
+                'code' => '0091',
+                'name' => 'Mumtazabad Branch',
+                'address' => 'Main Bazar Mumtazabad (Palangi), Tehsil Mumtazabad, District Haveli, Azad Kashmir',
+            ],
+            [
+                'district_id' => District::without('branches', 'region')->where('name', 'Haveli')->first()->id,
+                'region_id' => District::without('branches', 'region')->where('name', 'Haveli')->first()->region_id,
+                'code' => '0092',
+                'name' => 'Khurshidabad Branch',
+                'address' => 'Main Bazar Khurshidabad, Tehsil Khurshidabad, District Haveli, Azad Kashmir',
+            ],
         ];
-
 
         foreach ($branches as $branch) {
             Branch::create($branch);
