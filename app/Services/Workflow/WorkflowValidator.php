@@ -250,8 +250,6 @@ final class WorkflowValidator
 
     private function hasActiveMember(WorkflowStage $stage, string $queue): bool
     {
-        return $this->actors->eligibleUsers(new WorkflowStage([...$stage->getAttributes(), 'scope' => 'all']), null)
-            ->whereIn('id', WorkflowQueueMember::query()->where('queue_key', $queue)->where('is_active', true)->select('user_id'))
-            ->exists();
+        return $this->actors->queueIsStaffed($queue, (string) $stage->actor_permission);
     }
 }

@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Notification;
  *   completed or declined             -> the inputter and the branch people who acted on it, with the reason
  *   reassigned                        -> the new holder and the previous one
  *   core banking refused the hand-off -> the Operations Managers
+ *   a case reaches a desk nobody works -> also the Operations Managers
  *   picked from a shared queue        -> nobody; the others' notifications for it are marked read
  *
  * Never the person who acted, never an inactive user, never someone who cannot open the form.
@@ -53,6 +54,12 @@ final class WorkflowNotifier
             default => collect(),
         };
 
+        // Nobody can pick the case where it went: the Operations Managers hear about it the same day (#353).
+        $unstaffed = $event->event === 'transition' && $instance->stage?->key === $event->to_stage_key && $this->actors->waitsAtUnstaffedDesk($instance);
+        if ($unstaffed) {
+            $recipients = $recipients->merge($this->managers($instance));
+        }
+
         $recipients = $recipients
             ->unique('id')
             ->reject(fn (User $user) => (int) $user->id === (int) $event->actor_user_id || $user->is_active === 'No')
@@ -60,7 +67,7 @@ final class WorkflowNotifier
             ->values();
 
         if ($recipients->isNotEmpty()) {
-            Notification::send($recipients, new WorkflowActivity($this->payload($event, $instance, $request)));
+            Notification::send($recipients, new WorkflowActivity($this->payload($event, $instance, $request, $unstaffed)));
         }
     }
 
@@ -163,7 +170,7 @@ final class WorkflowNotifier
     }
 
     /** @return array<string, mixed> */
-    private function payload(WorkflowEvent $event, WorkflowInstance $instance, AccountOpeningRequest $request): array
+    private function payload(WorkflowEvent $event, WorkflowInstance $instance, AccountOpeningRequest $request, bool $unstaffed = false): array
     {
         $request->loadMissing(['customer.individual', 'customer.organization', 'paperForm']);
         $stage = $instance->version?->stage((string) $event->to_stage_key);
@@ -181,6 +188,9 @@ final class WorkflowNotifier
         };
 
         $waiting = $stage !== null && ! $stage->isTerminal() && ! $stage->isSystem() ? ' Now with: '.$stage->name.'.' : '';
+        if ($unstaffed) {
+            $waiting .= ' Nobody works this desk, so nobody can pick it up: reassign it from the desk board.';
+        }
 
         return [
             'event' => $event->event,
