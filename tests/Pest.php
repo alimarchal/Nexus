@@ -138,6 +138,7 @@ function completeAof(mixed $test, User $user): AccountOpeningRequest
         'income_sources' => [IncomeSource::code('SALARIED')->firstOrFail()->id],
         'account_purposes' => [AccountPurpose::code('SAVING')->firstOrFail()->id],
         'documents' => mandatoryDocuments($request),
+        'proscribed_list_cleared' => 1,
     ]);
 
     return $request->fresh();

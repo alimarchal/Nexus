@@ -63,6 +63,14 @@ final class AofActors
         return self::act($request, $test->checker, 'approve');
     }
 
+    /** The officer holding the case sets its risk category (needed to approve it or send it to Compliance). */
+    public static function rate(object $test, AccountOpeningRequest $request, string $risk = 'LOW'): AccountOpeningRequest
+    {
+        app(AccountOpeningSubject::class)->setRiskCategory($request->fresh(), $test->officer, RiskCategory::query()->where('code', $risk)->firstOrFail());
+
+        return $request->fresh();
+    }
+
     /** The officer picks the case, sets the risk category and approves: it waits for the desk manager. */
     public static function toManager(object $test, AccountOpeningRequest $request, string $risk = 'LOW'): AccountOpeningRequest
     {

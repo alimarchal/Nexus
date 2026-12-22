@@ -78,7 +78,7 @@ final class WorkflowNotifier
 
         $people = $this->nextActors($instance, $to);
 
-        // Compliance answers whoever sent the case; the Regional Officer who handled it hears about it too.
+        // When a case leaves Compliance, the Regional Officer who handled it hears about it too.
         $from = $instance->version?->stage((string) $event->from_stage_key);
         if ($from !== null && $from->namedQueue() !== null) {
             $people = $people->merge($this->users([$this->lastActorAt($instance, 'region_desk')]));

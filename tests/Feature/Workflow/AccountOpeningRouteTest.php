@@ -5,12 +5,15 @@ use App\Models\AccountOpeningReferral;
 use App\Models\AccountOpeningRequest;
 use App\Models\RiskCategory;
 use App\Models\User;
+use App\Models\WorkflowDefinition;
 use App\Models\WorkflowEvent;
 use App\Models\WorkflowObservation;
+use App\Models\WorkflowTransition;
 use App\Services\AccountOpeningReview;
 use App\Services\AccountOpeningWorkflow;
 use App\Services\CoreBanking\CoreBankingClient;
 use App\Services\Workflow\Subjects\AccountOpeningSubject;
+use App\Support\Workflow\AofStandardRoute;
 use Database\Seeders\BajkAccountOpeningSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Http;
@@ -156,31 +159,54 @@ test('desk approve needs a risk category and all observations closed', function 
     expect(stageOf(AofActors::act($request, $this->officer, 'approve')))->toBe('manager_confirm');
 });
 
-test('officer sends any category to compliance; compliance answers back to the sender stage', function (): void {
+test('the officer sets the risk category before sending a case to Compliance', function (): void {
     $request = AofActors::toDesk($this, completeAof($this, $this->maker));
     $this->workflow->engine()->pick($this->workflow->instance($request), $this->officer);
 
+    expect(fn () => AofActors::act($request, $this->officer, 'send_to_compliance', ['reason' => 'Large expected turnover']))
+        ->toThrow(AccountOpeningWorkflowException::class, 'Set Risk category first.');
+
+    app(AccountOpeningSubject::class)->setRiskCategory($request, $this->officer, RiskCategory::query()->where('code', 'MEDIUM')->sole());
     $request = AofActors::act($request, $this->officer, 'send_to_compliance', ['reason' => 'Large expected turnover']);
+
     expect(stageOf($request))->toBe('compliance_review')
         ->and(actionsOf($request, $this->compliance))->toBe([]);
+});
 
+test('a Compliance clear goes on to the Operations Manager, whoever sent the case (#334)', function (string $sender): void {
+    $request = AofActors::toDesk($this, completeAof($this, $this->maker));
+    $this->workflow->engine()->pick($this->workflow->instance($request), $this->officer);
+    app(AccountOpeningSubject::class)->setRiskCategory($request, $this->officer, RiskCategory::query()->where('code', 'MEDIUM')->sole());
+    $request = $sender === 'officer'
+        ? AofActors::act($request, $this->officer, 'send_to_compliance', ['reason' => 'Large expected turnover'])
+        : AofActors::act(AofActors::act($request, $this->officer, 'approve'), $this->manager, 'send_to_compliance', ['reason' => 'Second look please']);
     $this->workflow->engine()->pick($this->workflow->instance($request), $this->compliance);
-    expect(actionsOf($request, $this->compliance))->toEqualCanonicalizing(['clear', 'observe', 'recommend_decline'])
-        ->and(actionsOf($request, $this->compliance))->not->toContain('decline');
+
+    expect(actionsOf($request, $this->compliance))->toEqualCanonicalizing(['clear', 'observe', 'recommend_decline']);
 
     $request = AofActors::act($request, $this->compliance, 'clear', ['reason' => 'Screened, no match']);
+
+    expect(stageOf($request))->toBe('manager_confirm')
+        ->and($this->workflow->instance($request)->flag('compliance_reviewed'))->toBeTrue()
+        ->and(actionsOf($request, $this->manager))->toContain('push_core_banking');
+})->with(['officer', 'manager']);
+
+test('Compliance observations go to the Regional Officer who handled the case, whoever sent it (#334)', function (string $sender): void {
+    $request = AofActors::toDesk($this, completeAof($this, $this->maker));
+    $this->workflow->engine()->pick($this->workflow->instance($request), $this->officer);
+    app(AccountOpeningSubject::class)->setRiskCategory($request, $this->officer, RiskCategory::query()->where('code', 'MEDIUM')->sole());
+    $request = $sender === 'officer'
+        ? AofActors::act($request, $this->officer, 'send_to_compliance', ['reason' => 'Large expected turnover'])
+        : AofActors::act(AofActors::act($request, $this->officer, 'approve'), $this->manager, 'send_to_compliance', ['reason' => 'Second look please']);
+    $this->workflow->engine()->pick($this->workflow->instance($request), $this->compliance);
+    observe($request, $this->compliance, 'compliance_review', 'Source of funds is not explained');
+
+    $request = AofActors::act($request, $this->compliance, 'observe');
+
     expect(stageOf($request))->toBe('desk_review')
         ->and($this->workflow->instance($request)->assigned_user_id)->toBe($this->officer->id)
-        ->and($this->workflow->instance($request)->flag('compliance_reviewed'))->toBeTrue();
-
-    app(AccountOpeningSubject::class)->setRiskCategory($request, $this->officer, RiskCategory::query()->where('code', 'LOW')->sole());
-    $request = AofActors::act($request, $this->officer, 'approve');
-    $request = AofActors::act($request, $this->manager, 'send_to_compliance', ['reason' => 'Second look please']);
-    expect($this->workflow->instance($request)->flag('compliance_reviewed'))->toBeNull();
-
-    $request = AofActors::act($request, $this->compliance, 'clear', ['reason' => 'Still fine']);
-    expect(stageOf($request))->toBe('manager_confirm');
-});
+        ->and(actionsOf($request, $this->officer))->toContain('observe');
+})->with(['officer', 'manager']);
 
 test('compliance recommend decline reaches the manager who declines', function (): void {
     $request = AofActors::toManager($this, completeAof($this, $this->maker));
@@ -351,4 +377,33 @@ test('the desk manager can decline a case core banking refused, but not one stil
 
     expect(stageOf($refused))->toBe('declined')
         ->and($refused->status)->toBe('declined');
+});
+
+test('the migration moves an installed route to the revised Compliance answers, and running cases follow it (#334)', function (): void {
+    $version = WorkflowDefinition::query()->where('key', AofStandardRoute::KEY)->sole()->activeVersion;
+    $stage = fn (string $key): int => (int) $version->stages()->where('key', $key)->value('id');
+    $fromManager = ['all' => [['field' => 'previous_stage', 'op' => '=', 'value' => 'manager_confirm']]];
+    // The route as version 1 installed it: every Compliance answer goes back to the sender.
+    WorkflowTransition::query()->where('from_stage_id', $stage('compliance_review'))->where('action', 'clear')->sole()
+        ->replicate()->fill(['to_stage_id' => $stage('desk_review')])->save();
+    WorkflowTransition::query()->where('from_stage_id', $stage('compliance_review'))->where('action', 'clear')->where('to_stage_id', $stage('manager_confirm'))->sole()
+        ->update(['priority' => 10, 'condition' => $fromManager]);
+    WorkflowTransition::query()->where('from_stage_id', $stage('compliance_review'))->where('action', 'observe')->sole()
+        ->replicate()->fill(['to_stage_id' => $stage('manager_confirm'), 'priority' => 10, 'condition' => $fromManager])->save();
+    WorkflowTransition::query()->where('from_stage_id', $stage('desk_review'))->where('action', 'send_to_compliance')->sole()->update(['requires_fields' => null]);
+
+    $request = AofActors::toDesk($this, completeAof($this, $this->maker));
+    $this->workflow->engine()->pick($this->workflow->instance($request), $this->officer);
+    $request = AofActors::act(AofActors::rate($this, $request), $this->officer, 'send_to_compliance', ['reason' => 'Large expected turnover']);
+
+    (require database_path('migrations/2026_12_22_040907_route_compliance_answers_by_revised_diagram.php'))->up();
+
+    $answers = WorkflowTransition::query()->where('from_stage_id', $stage('compliance_review'))->get()->groupBy('action');
+    expect($answers['clear'])->toHaveCount(1)
+        ->and($answers['observe'])->toHaveCount(1)
+        ->and($answers['recommend_decline'])->toHaveCount(2)
+        ->and(WorkflowTransition::query()->where('from_stage_id', $stage('desk_review'))->where('action', 'send_to_compliance')->sole()->requires_fields)->toBe(['risk_category.code']);
+
+    $this->workflow->engine()->pick($this->workflow->instance($request), $this->compliance);
+    expect(stageOf(AofActors::act($request, $this->compliance, 'clear', ['reason' => 'Screened, no match'])))->toBe('manager_confirm');
 });
