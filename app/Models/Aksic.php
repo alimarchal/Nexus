@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Spatie\QueryBuilder\AllowedFilter;
@@ -101,6 +102,7 @@ class Aksic extends Model
             'total_rate' => 'decimal:2',
             'total_interest' => 'decimal:6',
             'rejected_at' => 'datetime',
+            'counted_region_id' => 'integer',
         ];
     }
 
@@ -115,6 +117,30 @@ class Aksic extends Model
         });
         static::saved($bump);
         static::deleted($bump);
+    }
+
+    /** Region a case is counted in; needs the case's branch joined as "b". */
+    public const COUNTED_REGION_SQL = 'coalesce(aksics.counted_region_id, b.region_id)';
+
+    /**
+     * Region the case is counted in: the region of its branch, unless the Bank fixed another one for the case.
+     * The quota is not affected; it always follows the borrower's district.
+     */
+    public function countedRegionId(): ?int
+    {
+        return $this->counted_region_id ?? $this->branch?->region_id;
+    }
+
+    /**
+     * Limits a query on the aksics table to the cases counted in a region.
+     */
+    public static function whereCountedRegion(Builder|QueryBuilder $query, int $regionId): void
+    {
+        $query->where(fn ($q) => $q
+            ->where('aksics.counted_region_id', $regionId)
+            ->orWhere(fn ($q) => $q
+                ->whereNull('aksics.counted_region_id')
+                ->whereIn('aksics.branch_id', fn ($b) => $b->select('id')->from('branches')->where('region_id', $regionId))));
     }
 
     /**

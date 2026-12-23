@@ -44,7 +44,7 @@ class AksicClaimService
             ->whereHas('amortizations', fn ($q) => $this->dueWithin($q, $from, $to)->unclaimed())
             ->when($filters['district_id'] ?? null, fn ($q, $id) => $q->where('district_id', $id))
             ->when($filters['branch_id'] ?? null, fn ($q, $id) => $q->where('branch_id', $id))
-            ->when($filters['region_id'] ?? null, fn ($q, $id) => $q->whereHas('branch', fn ($b) => $b->where('region_id', $id)))
+            ->when($filters['region_id'] ?? null, fn ($q, $id) => Aksic::whereCountedRegion($q, (int) $id))
             ->when($filters['gender'] ?? null, fn ($q, $gender) => $q->where('gender', $gender))
             ->with([
                 'branch:id,code,name,region_id',
@@ -61,7 +61,7 @@ class AksicClaimService
                 'aksic' => $aksic,
                 'aksic_id' => $aksic->getKey(),
                 'district_id' => $aksic->district_id,
-                'region_id' => $aksic->branch?->region_id,
+                'region_id' => $aksic->countedRegionId(),
                 'branch_id' => $aksic->branch_id,
                 'gender' => $aksic->gender,
                 'installments_count' => $rows->count(),
@@ -200,7 +200,7 @@ class AksicClaimService
                 $item = $claim->items()->create([
                     'aksic_id' => $aksic->getKey(),
                     'district_id' => $aksic->district_id,
-                    'region_id' => $aksic->branch?->region_id,
+                    'region_id' => $aksic->countedRegionId(),
                     'branch_id' => $aksic->branch_id,
                     'gender' => $aksic->gender,
                     'installments_count' => $line['rows']->count(),

@@ -195,7 +195,7 @@ class AksicScheduleReportService
         $query
             ->when($filters['district_id'] ?? null, fn ($q, $v) => $q->where('aksics.district_id', $v))
             ->when($filters['branch_id'] ?? null, fn ($q, $v) => $q->where('aksics.branch_id', $v))
-            ->when($filters['region_id'] ?? null, fn ($q, $v) => $q->whereIn('aksics.branch_id', fn ($b) => $b->select('id')->from('branches')->where('region_id', $v)))
+            ->when($filters['region_id'] ?? null, fn ($q, $v) => Aksic::whereCountedRegion($q, (int) $v))
             ->when($filters['gender'] ?? null, fn ($q, $v) => $q->where('aksics.gender', $v));
     }
 

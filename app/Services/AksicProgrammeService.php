@@ -25,7 +25,8 @@ use Illuminate\Support\Facades\DB;
  *   - DISBURSED means the case has a disbursement date, anything else is
  *     "sanctioned - not disbursed" (no date = not disbursed, never guessed);
  *   - amounts are the sanctioned principal (aksics.principal_amount);
- *   - a case belongs to its borrower's district and to that district's region.
+ *   - a case belongs to its borrower's district (which decides the quota) and is counted in the region of its
+ *     branch, unless the Bank fixed another region for it (aksics.counted_region_id).
  *
  * Everything is aggregated in SQL and limited to the user's branches
  * (OfficeAccess), so a branch or region user never sees another office's numbers.
@@ -88,7 +89,7 @@ class AksicProgrammeService
     {
         $quarter = $this->quarter();
         $office = OfficeAccess::for($user);
-        $key = 'aksic-programme:dashboard:v1:'.Cache::get(Aksic::STATS_VERSION_KEY, 0).':'
+        $key = 'aksic-programme:dashboard:v2:'.Cache::get(Aksic::STATS_VERSION_KEY, 0).':'
             .md5(json_encode([$office['branch_ids'], $filters, $quarter['from']]));
 
         return Cache::remember($key, 60, function () use ($user, $filters, $quarter, $office): array {
@@ -151,7 +152,7 @@ class AksicProgrammeService
     public function status(User $user): array
     {
         $office = OfficeAccess::for($user);
-        $key = 'aksic-programme:status:v1:'.Cache::get(Aksic::STATS_VERSION_KEY, 0).':'.md5(json_encode($office['branch_ids']));
+        $key = 'aksic-programme:status:v2:'.Cache::get(Aksic::STATS_VERSION_KEY, 0).':'.md5(json_encode($office['branch_ids']));
 
         return Cache::remember($key, 60, function () use ($user, $office): array {
             $overall = $this->totals($this->base($user, []));
@@ -185,7 +186,7 @@ class AksicProgrammeService
      */
     private function regionRows(User $user): array
     {
-        $stats = $this->grouped($this->base($user, [])->leftJoin('districts as d', 'd.id', '=', 'aksics.district_id'), 'd.region_id');
+        $stats = $this->grouped($this->base($user, [])->leftJoin('branches as b', 'b.id', '=', 'aksics.branch_id'), Aksic::COUNTED_REGION_SQL);
 
         return Region::query()->orderBy('id')->get(['id', 'name'])
             ->map(fn (Region $r) => ($stats->get($r->id) ?? ['cases' => 0, 'disbursed' => 0, 'pending' => 0, 'amount' => 0.0, 'disbursed_amount' => 0.0, 'pending_amount' => 0.0]) + ['name' => (string) $r->name])
@@ -205,7 +206,7 @@ class AksicProgrammeService
             $query->where('aksics.district_id', $filters['district_id']);
         }
         if (! empty($filters['region_id'])) {
-            $query->whereIn('aksics.branch_id', Branch::query()->where('region_id', $filters['region_id'])->select('id'));
+            Aksic::whereCountedRegion($query, (int) $filters['region_id']);
         }
 
         return $query;
@@ -306,8 +307,8 @@ class AksicProgrammeService
             ->whereDate('am.due_date', '>=', $quarter['from'])->whereDate('am.due_date', '<=', $quarter['to']);
 
         if ($by === 'region') {
-            $rows = $query->leftJoin('districts as d', 'd.id', '=', 'aksics.district_id')
-                ->selectRaw('d.region_id as group_key, sum(am.total_interest) as amount')->groupBy('group_key')->get();
+            $rows = $query->leftJoin('branches as b', 'b.id', '=', 'aksics.branch_id')
+                ->selectRaw(Aksic::COUNTED_REGION_SQL.' as group_key, sum(am.total_interest) as amount')->groupBy('group_key')->get();
             $names = Region::query()->pluck('name', 'id');
         } else {
             $rows = $query->selectRaw('aksics.branch_id as group_key, sum(am.total_interest) as amount')->groupBy('group_key')->get();
