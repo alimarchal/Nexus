@@ -212,9 +212,13 @@ class AccountOpeningController extends Controller implements HasMiddleware
             ]);
 
         if ($withSort) {
+            // Ties (many requests share a date) follow the chosen direction, so flipping a sort always reorders the list.
+            $tieBreakDirection = str_starts_with((string) $request->query('sort', '-request_date'), '-') ? 'desc' : 'asc';
+
             $query->allowedSorts(['request_date', 'request_number', 'status', 'created_at'])
                 ->defaultSort('-request_date')
-                ->orderByDesc('created_at');
+                ->orderBy('created_at', $tieBreakDirection)
+                ->orderBy('id', $tieBreakDirection);
         }
 
         return $query;
