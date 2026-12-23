@@ -291,6 +291,9 @@
                                 @if ($aksic->is_startup_business)
                                     <span class="ml-1 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-blue-800 dark:bg-blue-900/50 dark:text-blue-200">Start-up</span>
                                 @endif
+                                @if ($aksic->approved_as_fresh)
+                                    <span class="ml-1 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-blue-800 dark:bg-blue-900/50 dark:text-blue-200">Approved as Fresh</span>
+                                @endif
                             </dd>
                         </div>
                         @endif

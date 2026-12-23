@@ -246,6 +246,19 @@
                                     <tr><td colspan="8" class="{{ $td }} text-center text-gray-500">No claims match.</td></tr>
                                 @endforelse
                             </tbody>
+                            @if (${$key}->isNotEmpty() || $unallocated)
+                                <tfoot>
+                                    @foreach (array_filter([\App\Services\AksicClaimService::UNALLOCATED_LABEL => $unallocated, 'Total (all pages)' => $totals]) as $label => $sum)
+                                        <tr class="font-semibold">
+                                            <td colspan="{{ $key === 'claims' ? 4 : 3 }}" class="{{ $td }}">{{ $label }}</td>
+                                            <td class="{{ $td }} text-right tabular-nums">{{ $n($sum->claimed) }}</td>
+                                            <td class="{{ $td }} text-right tabular-nums">{{ $n($sum->settled) }}</td>
+                                            <td class="{{ $td }} text-right tabular-nums">{{ $n($sum->outstanding) }}</td>
+                                            <td class="{{ $td }} text-right tabular-nums">{{ $n($sum->rejected) }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tfoot>
+                            @endif
                         </table>
                         <div class="p-4">{{ ${$key}->links() }}</div>
                     </div>

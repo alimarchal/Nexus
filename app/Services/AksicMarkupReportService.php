@@ -179,7 +179,7 @@ class AksicMarkupReportService
                     ->where('status', '!=', 'Rejected')
                     ->where(fn ($c) => $c->whereNull('consent_entry')->orWhere('consent_entry', '!=', 'Yes')))))
             ->with('branch:id,name')
-            ->select(['id', 'district_id', 'branch_id', 'quota', 'business_type', 'status', 'principal_amount', 'tenure', 'application_no', 'name', 'cnic', 'consent_entry', 'consent_date', 'created_at',
+            ->select(['id', 'district_id', 'branch_id', 'quota', 'business_type', 'approved_as_fresh', 'status', 'principal_amount', 'tenure', 'application_no', 'name', 'cnic', 'consent_entry', 'consent_date', 'created_at',
                 'disbursement_date', 'kibor_rate', 'spread_rate', 'total_interest']);
 
         OfficeAccess::scope($query, $user);
@@ -197,7 +197,7 @@ class AksicMarkupReportService
                 'district_id' => (int) $aksic->district_id,
                 'branch_id' => (int) $aksic->branch_id,
                 'category' => AksicBudgetService::genderKey($aksic->quota),
-                'nature' => AksicBudgetService::natureKey($aksic->business_type),
+                'nature' => AksicBudgetService::natureKey($aksic->business_type, $aksic->approved_as_fresh),
                 'disbursed' => $disbursed,
                 'awaiting' => $awaiting,
                 'principal' => (float) $aksic->principal_amount,
@@ -229,7 +229,7 @@ class AksicMarkupReportService
                 'name' => (string) $case['info']->name,
                 'cnic' => (string) $case['info']->cnic,
                 'branch' => (string) $case['info']->branch?->name,
-                'nature' => (string) $case['info']->business_type,
+                'nature' => $case['info']->business_type.($case['info']->approved_as_fresh ? ' (approved as Fresh)' : ''),
                 'date' => $case['info']->consent_date ?? $case['info']->created_at,
             ] : null;
             unset($case['aksic'], $case['kibor'], $case['spread']);
