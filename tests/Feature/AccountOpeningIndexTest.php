@@ -282,3 +282,15 @@ test('each open request on the list says which stage it waits at and for how lon
         ->assertSee('data-waiting', false)
         ->assertSee($stage.' · waiting 2d');
 });
+
+test('sorting by date flips the order even when the requests share a date', function () {
+    $older = makeAof($this, $this->branchA);
+    $newer = makeAof($this, $this->branchA);
+    $older->forceFill(['created_at' => now()->subHour()])->saveQuietly();
+
+    $this->actingAs($this->admin)->get(route('account-openings.index', ['sort' => '-request_date']))
+        ->assertSeeInOrder([$newer->request_number, $older->request_number]);
+
+    $this->actingAs($this->admin)->get(route('account-openings.index', ['sort' => 'request_date']))
+        ->assertSeeInOrder([$older->request_number, $newer->request_number]);
+});
