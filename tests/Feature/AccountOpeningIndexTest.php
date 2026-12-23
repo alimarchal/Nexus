@@ -294,3 +294,32 @@ test('sorting by date flips the order even when the requests share a date', func
     $this->actingAs($this->admin)->get(route('account-openings.index', ['sort' => 'request_date']))
         ->assertSeeInOrder([$older->request_number, $newer->request_number]);
 });
+
+test('the list sorts by customer name, with requests that have no name yet last', function () {
+    $zainab = makeAof($this, $this->branchA);
+    $ahmed = makeAof($this, $this->branchA);
+    $unnamed = makeAof($this, $this->branchA);
+    $zainab->customer->individual()->create(['full_name' => 'Zainab Fatima', 'date_of_birth' => '1990-01-01']);
+    $ahmed->customer->individual()->create(['full_name' => 'Ahmed Khan', 'date_of_birth' => '1990-01-01']);
+
+    $this->actingAs($this->admin)->get(route('account-openings.index', ['sort' => 'customer']))
+        ->assertSeeInOrder([$ahmed->request_number, $zainab->request_number, $unnamed->request_number]);
+
+    $this->actingAs($this->admin)->get(route('account-openings.index', ['sort' => '-customer']))
+        ->assertSeeInOrder([$zainab->request_number, $ahmed->request_number, $unnamed->request_number]);
+});
+
+test('the list sorts by due date, running requests first and the rest after', function () {
+    $dueLater = makeAof($this, $this->branchA, 'submitted');
+    $dueSoon = makeAof($this, $this->branchA, 'under_review');
+    $draft = makeAof($this, $this->branchA);
+    $dueLater->forceFill(['due_on' => now()->addDays(5)])->saveQuietly();
+    $dueSoon->forceFill(['due_on' => now()->addDay()])->saveQuietly();
+    $draft->forceFill(['due_on' => now()->subDays(3)])->saveQuietly();
+
+    $this->actingAs($this->admin)->get(route('account-openings.index', ['sort' => 'due_on']))
+        ->assertSeeInOrder([$dueSoon->request_number, $dueLater->request_number, $draft->request_number]);
+
+    $this->actingAs($this->admin)->get(route('account-openings.index', ['sort' => '-due_on']))
+        ->assertSeeInOrder([$dueLater->request_number, $dueSoon->request_number, $draft->request_number]);
+});

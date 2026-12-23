@@ -48,8 +48,10 @@ use App\Support\AccountOpeningCompleteness;
 use App\Support\AccountOpeningFiles;
 use App\Support\AccountOpeningForms;
 use App\Support\AccountOpeningSteps;
+use App\Support\AccountOpeningTurnaround;
 use App\Support\BankTime;
 use App\Support\PaperForm\PaperFormSchema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -61,6 +63,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Spatie\QueryBuilder\AllowedFilter;
+use Spatie\QueryBuilder\AllowedSort;
 use Spatie\QueryBuilder\QueryBuilder;
 
 /**
@@ -215,13 +218,46 @@ class AccountOpeningController extends Controller implements HasMiddleware
             // Ties (many requests share a date) follow the chosen direction, so flipping a sort always reorders the list.
             $tieBreakDirection = str_starts_with((string) $request->query('sort', '-request_date'), '-') ? 'desc' : 'asc';
 
-            $query->allowedSorts(['request_date', 'request_number', 'status', 'created_at'])
+            $query->allowedSorts([
+                'request_date', 'request_number', 'status', 'created_at',
+                AllowedSort::callback('due_on', fn ($query, bool $descending) => $this->sortByDueDate($query, $descending)),
+                AllowedSort::callback('customer', fn ($query, bool $descending) => $this->sortByCustomerName($query, $descending)),
+            ])
                 ->defaultSort('-request_date')
                 ->orderBy('created_at', $tieBreakDirection)
                 ->orderBy('id', $tieBreakDirection);
         }
 
         return $query;
+    }
+
+    /**
+     * Due date sort: requests whose turnaround clock runs come first, by due date; the rest (drafts, back with the
+     * inputter, decided) follow in either direction.
+     */
+    private function sortByDueDate(Builder $query, bool $descending): void
+    {
+        $running = AccountOpeningTurnaround::RUNNING_STATUSES;
+        $placeholders = implode(', ', array_fill(0, count($running), '?'));
+
+        $query->orderByRaw("case when account_opening_requests.due_on is not null and account_opening_requests.status in ({$placeholders}) then 0 else 1 end", $running)
+            ->orderBy('account_opening_requests.due_on', $descending ? 'desc' : 'asc');
+    }
+
+    /**
+     * Customer sort: by the name the list shows (the individual, the business or the old paper form); requests
+     * with no name yet go last in either direction.
+     */
+    private function sortByCustomerName(Builder $query, bool $descending): void
+    {
+        $name = 'coalesce(
+            (select full_name from customer_individuals where customer_individuals.customer_id = account_opening_requests.customer_id limit 1),
+            (select business_name from customer_organizations where customer_organizations.customer_id = account_opening_requests.customer_id limit 1),
+            (select display_name from account_opening_paper_forms where account_opening_paper_forms.account_opening_request_id = account_opening_requests.id limit 1)
+        )';
+
+        $query->orderByRaw("{$name} is null")
+            ->orderByRaw("{$name} ".($descending ? 'desc' : 'asc'));
     }
 
     /**
