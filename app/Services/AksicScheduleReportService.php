@@ -27,6 +27,8 @@ class AksicScheduleReportService
 {
     private const PER_PAGE = 50;
 
+    public function __construct(private readonly AksicClaimService $claimService) {}
+
     /**
      * @param  array<string, mixed>  $filters  date_from, date_to, district_id, region_id, branch_id, gender
      * @return array{rows: LengthAwarePaginator, totals: object}
@@ -109,7 +111,7 @@ class AksicScheduleReportService
 
     /**
      * @param  array<string, mixed>  $filters  date_from, date_to (claim date), status, district_id, region_id, branch_id, gender
-     * @return array{claims: LengthAwarePaginator, cases: LengthAwarePaginator, totals: object}
+     * @return array{claims: LengthAwarePaginator, cases: LengthAwarePaginator, totals: object, unallocated: ?object}
      */
     public function reconciliation(array $filters, User $user): array
     {
@@ -136,6 +138,13 @@ class AksicScheduleReportService
             ->selectRaw('count(distinct aksic_claim_items.aksic_id) as cases')
             ->first();
 
+        // Received amounts without a case are a separate line, included in the totals like on the claims page.
+        $unallocated = $this->claimService->unallocatedTotals($filters, $user);
+
+        foreach ($unallocated ? ['claimed', 'settled', 'outstanding', 'rejected'] : [] as $amount) {
+            $totals->{$amount} = (float) $totals->{$amount} + $unallocated->{$amount};
+        }
+
         $claims = $amounts($base()->toBase())
             ->addSelect('aksic_claims.id', 'aksic_claims.claim_no', 'aksic_claims.claim_date', 'aksic_claims.status', 'aksic_claims.status_date')
             ->selectRaw('count(*) as loans')
@@ -154,7 +163,7 @@ class AksicScheduleReportService
             ->paginate(self::PER_PAGE, ['*'], 'cases_page')
             ->withQueryString();
 
-        return ['claims' => $claims, 'cases' => $cases, 'totals' => $totals];
+        return ['claims' => $claims, 'cases' => $cases, 'totals' => $totals, 'unallocated' => $unallocated];
     }
 
     /**

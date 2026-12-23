@@ -76,7 +76,7 @@
                             <th>{{ $groups[$groupBy] }}</th>
                             <th class="num">Claims</th>
                             <th class="num">Loans</th>
-                            <th class="num">Principal Outstanding</th>
+                            <th class="num" title="Schedule balance of each loan, counted once">Principal Outstanding<br>as on {{ $principalAsOn->format('d.m.Y') }}</th>
                             <th class="num">Markup Claimed</th>
                         </tr>
                     </thead>

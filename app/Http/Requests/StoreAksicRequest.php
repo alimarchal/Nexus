@@ -17,6 +17,11 @@ class StoreAksicRequest extends FormRequest
             'is_startup_business' => $this->input('business_type') === 'New',
         ]);
 
+        // Only an Existing business can be approved as Fresh.
+        if ($this->has('approved_as_fresh')) {
+            $this->merge(['approved_as_fresh' => $this->boolean('approved_as_fresh') && $this->input('business_type') === 'Existing']);
+        }
+
         // Change #7: dates are typed as D.M.Y; store them as Y-m-d.
         foreach (['disbursement_date', 'site_visit_date', 'consent_date', 'cnic_issue_date', 'dob'] as $field) {
             if ($this->has($field)) {
@@ -51,6 +56,7 @@ class StoreAksicRequest extends FormRequest
             'business_name' => ['nullable', 'string', 'max:255'],
             'business_type' => ['required', Rule::in(['Existing', 'New'])],
             'is_startup_business' => ['required', 'boolean'],
+            'approved_as_fresh' => ['sometimes', 'boolean'],
             'quota' => ['required', Rule::in(['Male', 'Female', 'Disabled', 'Special Person', 'Transgender'])],
             'gender' => ['nullable', 'required_if:quota,Disabled,Special Person', Rule::in(['Male', 'Female'])],
             'business_address' => ['nullable', 'string'],

@@ -15,6 +15,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Spatie\QueryBuilder\AllowedFilter;
@@ -89,6 +90,7 @@ class AksicClaimController extends Controller implements HasMiddleware
         return view('aksic-claims.index', [
             'claims' => $claims,
             'summary' => $summary,
+            'principalAsOn' => Carbon::parse(AksicDate::toDatabase($filter['date_to'] ?? null) ?? now()),
             'groupBy' => $groupBy,
             'groups' => self::GROUPS,
         ] + $this->lookups());

@@ -140,6 +140,13 @@
                 </select>
                 <p class="{{ $hint }}">"New" marks the case as a start-up business.</p>
                 <x-input-error for="business_type" class="mt-1" />
+                <input type="hidden" name="approved_as_fresh" value="0">
+                <label class="mt-2 flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                    <input type="checkbox" name="approved_as_fresh" value="1" class="rounded border-gray-300 text-green-700"
+                        @checked(old('approved_as_fresh', $aksic->approved_as_fresh ?? false))>
+                    Existing business approved as Fresh by AKSIC
+                </label>
+                <x-input-error for="approved_as_fresh" class="mt-1" />
             </div>
 
             <div>

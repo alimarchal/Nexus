@@ -28,6 +28,8 @@ use Illuminate\Support\Facades\DB;
  */
 class AksicClaimService
 {
+    public const UNALLOCATED_LABEL = 'Unallocated (case not identified yet)';
+
     /**
      * @param  array{period_from: string, period_to: string, district_id?: ?int, region_id?: ?int, branch_id?: ?int, gender?: ?string}  $filters
      * @return Collection<int, array<string, mixed>>
@@ -255,7 +257,9 @@ class AksicClaimService
      * @param  array<string, mixed>  $filters  status / date_from / date_to / district_id / region_id / branch_id / gender
      * @return Collection<int, object{label: string, claims: int, loans: int, principal: float, markup: float}>
      *
-     * When a user is given, only claim lines for the branches that user may see are counted.
+     * When a user is given, only claim lines for the branches that user may see are counted. A loan that is in several
+     * claims is counted once, and its principal outstanding is the schedule balance on the report date (the "to" date,
+     * or today), not the sum of the balances stored on the claim lines.
      */
     public function summary(string $groupBy, array $filters, ?User $user = null): Collection
     {
@@ -266,7 +270,7 @@ class AksicClaimService
             default => 'aksic_claim_items.district_id',
         };
 
-        $rows = AksicClaimItem::query()
+        $lines = fn () => AksicClaimItem::query()
             ->join('aksic_claims', 'aksic_claims.id', '=', 'aksic_claim_items.aksic_claim_id')
             ->whereNull('aksic_claims.deleted_at')
             ->when($user, fn ($q) => OfficeAccess::scope($q, $user, 'aksic_claim_items.branch_id'))
@@ -277,13 +281,29 @@ class AksicClaimService
             ->when($filters['region_id'] ?? null, fn ($q, $v) => $q->where('aksic_claim_items.region_id', $v))
             ->when($filters['branch_id'] ?? null, fn ($q, $v) => $q->where('aksic_claim_items.branch_id', $v))
             ->when($filters['gender'] ?? null, fn ($q, $v) => $q->where('aksic_claim_items.gender', $v))
-            ->selectRaw("{$column} as group_key")
+            ->selectRaw("{$column} as group_key");
+
+        $rows = $lines()
             ->selectRaw('count(distinct aksic_claim_items.aksic_claim_id) as claims')
-            ->selectRaw('count(*) as loans')
-            ->selectRaw('sum(aksic_claim_items.principal_outstanding) as principal')
+            ->selectRaw('count(distinct aksic_claim_items.aksic_id) as loans')
             ->selectRaw('sum(aksic_claim_items.markup_amount) as markup')
             ->groupBy('group_key')
             ->get();
+
+        $balances = DB::table('aksic_amortizations')
+            ->whereNull('deleted_at')
+            ->whereDate('due_date', '<=', $filters['date_to'] ?? now()->toDateString())
+            ->selectRaw('aksic_id, min(principal_balance_after_installment) as balance')
+            ->groupBy('aksic_id');
+
+        $principal = DB::query()
+            ->fromSub($lines()->addSelect('aksic_claim_items.aksic_id')->distinct(), 'loans')
+            ->join('aksics', 'aksics.id', '=', 'loans.aksic_id')
+            ->leftJoinSub($balances, 'balances', 'balances.aksic_id', '=', 'loans.aksic_id')
+            ->selectRaw('loans.group_key, sum(coalesce(balances.balance, aksics.principal_amount, 0)) as principal')
+            ->groupBy('loans.group_key')
+            ->get()
+            ->mapWithKeys(fn (object $row): array => [(string) $row->group_key => (float) $row->principal]);
 
         $names = match ($groupBy) {
             'region' => Region::query()->pluck('name', 'id'),
@@ -298,22 +318,28 @@ class AksicClaimService
                 : ($names[$row->group_key] ?? 'Not recorded'),
             'claims' => (int) $row->claims,
             'loans' => (int) $row->loans,
-            'principal' => (float) $row->principal,
+            'principal' => $principal[(string) $row->group_key] ?? 0.0,
             'markup' => (float) $row->markup,
         ])->sortBy('label')->values();
 
-        $unallocated = $this->unallocatedSummary($filters, $user);
+        $unallocated = $this->unallocatedTotals($filters, $user);
 
-        return $unallocated ? $summary->push($unallocated) : $summary;
+        return $unallocated ? $summary->push((object) [
+            'label' => self::UNALLOCATED_LABEL,
+            'claims' => $unallocated->claims,
+            'loans' => 0,
+            'principal' => 0.0,
+            'markup' => $unallocated->markup,
+        ]) : $summary;
     }
 
     /**
-     * The received amounts not tied to a case yet, as one extra line of the summary. They have no district, region,
-     * branch or gender, so the line is left out when one of those filters is used or the user sees only one office.
+     * The received amounts not tied to a case yet, shown as a separate line of the claim reports. They have no district,
+     * region, branch or gender, so there is none when one of those filters is used or the user sees only one office.
      *
      * @param  array<string, mixed>  $filters
      */
-    private function unallocatedSummary(array $filters, ?User $user): ?object
+    public function unallocatedTotals(array $filters, ?User $user): ?object
     {
         if (($user && ! OfficeAccess::seesAll($user)) || array_filter(Arr::only($filters, ['district_id', 'region_id', 'branch_id', 'gender']))) {
             return null;
@@ -326,6 +352,9 @@ class AksicClaimService
             ->when($filters['date_from'] ?? null, fn ($q, $v) => $q->whereDate('aksic_claims.claim_date', '>=', $v))
             ->when($filters['date_to'] ?? null, fn ($q, $v) => $q->whereDate('aksic_claims.claim_date', '<=', $v))
             ->selectRaw('count(distinct aksic_claim_unallocated_receipts.aksic_claim_id) as claims, sum(aksic_claim_unallocated_receipts.amount) as markup')
+            ->selectRaw("sum(case when aksic_claims.status = 'Settled' then aksic_claim_unallocated_receipts.amount else 0 end) as settled")
+            ->selectRaw("sum(case when aksic_claims.status = 'Lodged' then aksic_claim_unallocated_receipts.amount else 0 end) as outstanding")
+            ->selectRaw("sum(case when aksic_claims.status = 'Rejected' then aksic_claim_unallocated_receipts.amount else 0 end) as rejected")
             ->first();
 
         if (! $totals || (int) $totals->claims === 0) {
@@ -333,11 +362,12 @@ class AksicClaimService
         }
 
         return (object) [
-            'label' => 'Unallocated (case not identified yet)',
             'claims' => (int) $totals->claims,
-            'loans' => 0,
-            'principal' => 0.0,
             'markup' => (float) $totals->markup,
+            'claimed' => (float) $totals->markup - (float) $totals->rejected,
+            'settled' => (float) $totals->settled,
+            'outstanding' => (float) $totals->outstanding,
+            'rejected' => (float) $totals->rejected,
         ];
     }
 

@@ -114,8 +114,8 @@ class AksicBudgetService
             ->where('status', 'Approved')
             ->whereNotNull('total_interest')
             ->when($excludeAksicId, fn ($q, $id) => $q->whereKeyNot($id))
-            ->selectRaw('district_id, quota, business_type, count(*) as loans, sum(total_interest) as markup')
-            ->groupBy('district_id', 'quota', 'business_type')
+            ->selectRaw('district_id, quota, business_type, approved_as_fresh, count(*) as loans, sum(total_interest) as markup')
+            ->groupBy('district_id', 'quota', 'business_type', 'approved_as_fresh')
             ->get();
 
         return $rows->groupBy('district_id')->map(function (Collection $group): array {
@@ -124,7 +124,7 @@ class AksicBudgetService
             foreach ($group as $row) {
                 $markup = (float) $row->markup;
                 $gender = self::genderKey($row->quota);
-                $nature = self::natureKey($row->business_type);
+                $nature = self::natureKey($row->business_type, (bool) $row->approved_as_fresh);
                 $out['total'] += $markup;
                 $out['loans'] += (int) $row->loans;
                 $out['gender'][$gender] = ($out['gender'][$gender] ?? 0) + $markup;
@@ -147,10 +147,13 @@ class AksicBudgetService
         };
     }
 
-    public static function natureKey(?string $businessType): ?string
+    /**
+     * An Existing business approved as Fresh by the department counts as new.
+     */
+    public static function natureKey(?string $businessType, bool $approvedAsFresh = false): ?string
     {
         return match ($businessType) {
-            'Existing' => 'existing',
+            'Existing' => $approvedAsFresh ? 'new' : 'existing',
             'New' => 'new',
             default => null,
         };
@@ -184,7 +187,7 @@ class AksicBudgetService
         }
 
         $gender = self::genderKey($aksic->quota);
-        $nature = self::natureKey($aksic->business_type);
+        $nature = self::natureKey($aksic->business_type, (bool) $aksic->approved_as_fresh);
         $levels = [
             $row['district'].' — district allocation' => $row['total'],
             $row['district'].' — '.self::GENDERS[$gender].' share' => $row['genders'][$gender],
