@@ -81,6 +81,7 @@
     // The panel under the search bar opens by itself while one of its filters is in use.
     $panelOpen = \Illuminate\Support\Arr::except($chips, ['search', ...$linkOnlyKeys]) !== [];
     $sortField = ltrim($sort, '-');
+    $accountClassNames = ['current' => 'Current', 'saving' => 'Saving', 'term' => 'Term deposit'];
     $customerName = fn ($request) => $request->customer?->displayName() ?: ($request->paperForm?->display_name ?: 'Not captured yet');
     $canMake = $user?->can('make account openings') ?? false;
     $formsOn = ['new' => \App\Support\AccountOpeningForms::isEnabled('new'), 'old' => \App\Support\AccountOpeningForms::isEnabled('old')];
@@ -404,7 +405,7 @@
                                     <th scope="col" class="ak-sticky-2" aria-sort="{{ $ariaSort('request_number') }}"><a href="{{ $sortUrl('request_number') }}">Request <span aria-hidden="true">{{ $sortMark('request_number') }}</span></a></th>
                                     <th scope="col" aria-sort="{{ $ariaSort('customer') }}"><a href="{{ $sortUrl('customer') }}">Customer <span aria-hidden="true">{{ $sortMark('customer') }}</span></a></th>
                                     <th scope="col">Form / category</th>
-                                    <th scope="col">Account</th>
+                                    <th scope="col" aria-sort="{{ $ariaSort('account_class') }}"><a href="{{ $sortUrl('account_class') }}" title="Sort by account type: Current, Saving, Term">Account <span aria-hidden="true">{{ $sortMark('account_class') }}</span></a></th>
                                     <th scope="col" class="ak-c" aria-sort="{{ $ariaSort('request_date') }}"><a href="{{ $sortUrl('request_date') }}">Dated <span aria-hidden="true">{{ $sortMark('request_date') }}</span></a></th>
                                     <th scope="col" aria-sort="{{ $sortField === 'due_on' ? $ariaSort('due_on') : $ariaSort('status') }}"><a href="{{ $sortUrl('status') }}">Status <span aria-hidden="true">{{ $sortMark('status') }}</span></a> · <a href="{{ $sortUrl('due_on') }}" data-sort="due_on">Due <span aria-hidden="true">{{ $sortMark('due_on') }}</span></a></th>
                                     @if ($tab === 'declined') <th scope="col">Why and by whom</th> @endif
@@ -436,7 +437,7 @@
                                         <td data-label="Account">
                                             @if ($accountOpeningRequest->account)
                                                 <div class="ak-mono">{{ $accountOpeningRequest->account->account_number }}</div>
-                                                <div class="ak-muted ak-hide-compact">{{ $accountOpeningRequest->account->product?->code }}</div>
+                                                <div class="ak-muted ak-hide-compact" data-account-class>{{ collect([$accountOpeningRequest->account->product?->code, $accountClassNames[$accountOpeningRequest->account->account_class] ?? null])->filter()->implode(' · ') }}</div>
                                             @else
                                                 <span class="ak-muted">—</span>
                                             @endif

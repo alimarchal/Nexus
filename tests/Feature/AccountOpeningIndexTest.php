@@ -6,6 +6,8 @@ use App\Models\CustomerCategory;
 use App\Models\IdentificationDocumentType;
 use App\Models\User;
 use Database\Seeders\BajkAccountOpeningSeeder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
@@ -322,4 +324,30 @@ test('the list sorts by due date, running requests first and the rest after', fu
 
     $this->actingAs($this->admin)->get(route('account-openings.index', ['sort' => '-due_on']))
         ->assertSeeInOrder([$dueLater->request_number, $dueSoon->request_number, $draft->request_number]);
+});
+
+test('the list sorts by account type, with requests that have no account yet last', function () {
+    $lookup = fn (string $table, array $row) => tap((string) Str::uuid(), fn ($id) => DB::table($table)->insert(['id' => $id, 'created_at' => now(), 'updated_at' => now()] + $row));
+    $productId = $lookup('account_products', ['code' => 'TST-SAV', 'name' => 'Test saving', 'product_class' => 'saving', 'currency_type' => 'local', 'available_for' => 'both']);
+    $currencyId = $lookup('currencies', ['code' => 'ZZZ', 'name' => 'Test currency']);
+    $instructionId = $lookup('operating_instructions', ['code' => 'TST-SINGLY', 'name' => 'Singly']);
+    $openAccount = fn (string $class, string $number) => $lookup('accounts', [
+        'account_number' => $number, 'title_of_account' => 'Test holder', 'branch_id' => $this->branchA->id, 'opening_date' => now()->toDateString(),
+        'account_product_id' => $productId, 'currency_id' => $currencyId, 'operating_instruction_id' => $instructionId,
+        'account_class' => $class, 'status' => 'active',
+    ]);
+
+    $saving = makeAof($this, $this->branchA);
+    $current = makeAof($this, $this->branchA);
+    $noAccount = makeAof($this, $this->branchA);
+    $saving->forceFill(['account_id' => $openAccount('saving', 'TEST-1')])->saveQuietly();
+    $current->forceFill(['account_id' => $openAccount('current', 'TEST-2')])->saveQuietly();
+    $noAccount->forceFill(['account_id' => null])->saveQuietly();
+
+    $this->actingAs($this->admin)->get(route('account-openings.index', ['sort' => 'account_class']))
+        ->assertSeeInOrder([$current->request_number, $saving->request_number, $noAccount->request_number])
+        ->assertSee('TST-SAV · Saving');
+
+    $this->actingAs($this->admin)->get(route('account-openings.index', ['sort' => '-account_class']))
+        ->assertSeeInOrder([$saving->request_number, $current->request_number, $noAccount->request_number]);
 });

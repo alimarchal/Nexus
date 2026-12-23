@@ -222,6 +222,7 @@ class AccountOpeningController extends Controller implements HasMiddleware
                 'request_date', 'request_number', 'status', 'created_at',
                 AllowedSort::callback('due_on', fn ($query, bool $descending) => $this->sortByDueDate($query, $descending)),
                 AllowedSort::callback('customer', fn ($query, bool $descending) => $this->sortByCustomerName($query, $descending)),
+                AllowedSort::callback('account_class', fn ($query, bool $descending) => $this->sortByAccountClass($query, $descending)),
             ])
                 ->defaultSort('-request_date')
                 ->orderBy('created_at', $tieBreakDirection)
@@ -258,6 +259,18 @@ class AccountOpeningController extends Controller implements HasMiddleware
 
         $query->orderByRaw("{$name} is null")
             ->orderByRaw("{$name} ".($descending ? 'desc' : 'asc'));
+    }
+
+    /**
+     * Account type sort: by the opened account's class (current, saving, term); requests with no account yet go
+     * last in either direction.
+     */
+    private function sortByAccountClass(Builder $query, bool $descending): void
+    {
+        $accountClass = '(select account_class from accounts where accounts.id = account_opening_requests.account_id)';
+
+        $query->orderByRaw("{$accountClass} is null")
+            ->orderByRaw("{$accountClass} ".($descending ? 'desc' : 'asc'));
     }
 
     /**
