@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Services\AksicBudgetService;
 use App\Support\AksicReports;
 use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 
 /*
  * Reports -> AKSIC -> Mark-up Quota & Utilisation pack (issue #236).
@@ -254,22 +253,4 @@ test('old report addresses redirect to the new pages', function (): void {
     $this->actingAs($this->user)->get('/reports/aksic-markup')->assertRedirect(route('reports.aksic.index'));
     $this->actingAs($this->user)->get('/reports/aksic-rules-report')->assertRedirect(route(AksicReports::route('rules-loans')));
     $this->actingAs($this->user)->get('/workspace/aksic-ledger/overdue')->assertRedirect(route(AksicReports::route('overdue')));
-});
-
-test('the migration gives each report permission to the roles that could already open it', function (): void {
-    $reports = Role::create(['name' => 'reports-desk'])->givePermissionTo('view reports');
-    Permission::firstOrCreate(['name' => 'view aksics']);
-    Permission::firstOrCreate(['name' => 'view aksic claims']);
-    $cases = Role::create(['name' => 'case-desk'])->givePermissionTo('view aksics');
-    $claims = Role::create(['name' => 'claims-desk'])->givePermissionTo(['view aksics', 'view aksic claims']);
-
-    (require database_path('migrations/2026_11_30_103353_add_aksic_report_permissions.php'))->up();
-
-    expect($reports->fresh()->hasPermissionTo('view aksic quota utilisation report'))->toBeTrue()
-        ->and($reports->fresh()->hasPermissionTo('view aksic rules report'))->toBeTrue()
-        ->and($reports->fresh()->hasPermissionTo('view aksic overdue report'))->toBeFalse()
-        ->and($cases->fresh()->hasPermissionTo('view aksic overdue report'))->toBeTrue()
-        ->and($cases->fresh()->hasPermissionTo('view aksic claim reconciliation report'))->toBeFalse()
-        ->and($claims->fresh()->hasPermissionTo('view aksic claim reconciliation report'))->toBeTrue()
-        ->and(Permission::whereIn('name', AksicReports::permissions())->count())->toBe(count(AksicReports::REPORTS));
 });

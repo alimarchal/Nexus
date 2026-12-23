@@ -305,7 +305,7 @@ return new class extends Migration
             $table->string('code', 20)->unique();
             $table->string('name', 150)->comment('BAJK Current Account, PLS Saving Account, Special Deposit Account (SDA), Bemisal Mahana Bachat Account (BMBA), Premium Plus Remittance Saving Account (PPRSA), BAJK Current Account-FCY, BAJK Saving Account-FCY');
             $table->string('name_ur', 150)->nullable();
-            $table->enum('product_class', ['current', 'saving'])->comment('Form headings: "Current Products" / "Saving Products"');
+            $table->enum('product_class', ['current', 'saving', 'term'])->comment('Form headings: "Current Products" / "Saving Products" / "Term Products"');
             $table->enum('currency_type', ['local', 'foreign'])->default('local')
                 ->comment('Rupee box vs Foreign Currency box');
             $table->enum('available_for', ['individual', 'entity', 'both'])->default('both')

@@ -22,8 +22,11 @@ return new class extends Migration
             $table->unsignedInteger('processed_rows')->default(0);
             $table->unsignedInteger('imported')->default(0);
             $table->unsignedInteger('skipped')->default(0);
+            $table->unsignedInteger('approved')->default(0);
+            $table->string('approve_cursor', 64)->nullable();
             $table->json('errors')->nullable();
             $table->json('allowed_branch_ids')->nullable();
+            $table->boolean('approve_after')->default(false);
             $table->text('message')->nullable();
             $table->unsignedSmallInteger('attempts')->default(0);
             $table->timestamp('started_at')->nullable();

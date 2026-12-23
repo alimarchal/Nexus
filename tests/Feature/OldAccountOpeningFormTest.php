@@ -5,7 +5,6 @@ use App\Models\AccountOpeningRequest;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\CustomerCategory;
-use App\Models\MaritalStatus;
 use App\Models\RiskCategory;
 use App\Models\User;
 use App\Models\WorkflowEvent;
@@ -489,22 +488,6 @@ test('the list filter by form type shows old and new requests of that type', fun
         ->assertSuccessful()->assertSee($individual->request_number)->assertDontSee($business->request_number);
 });
 
-test('the migration corrects the form type of existing old business requests and leaves the rest alone', function () {
-    $business = startOldForm($this);
-    $individual = startOldForm($this);
-    $empty = startOldForm($this);
-    $business->paperForm->update(['data' => ['account_nature' => 'business']]);
-    $individual->paperForm->update(['data' => ['account_nature' => 'individual']]);
-    AccountOpeningRequest::whereKey($individual->id)->update(['aof_form_type' => AccountOpeningRequest::FORM_ENTITY]);
-    AccountOpeningRequest::whereKey($business->id)->update(['aof_form_type' => AccountOpeningRequest::FORM_INDIVIDUAL]);
-
-    (require database_path('migrations/2026_10_26_120000_set_old_account_opening_form_type_from_nature_of_account.php'))->up();
-
-    expect($business->fresh()->aof_form_type)->toBe(AccountOpeningRequest::FORM_ENTITY)
-        ->and($individual->fresh()->aof_form_type)->toBe(AccountOpeningRequest::FORM_INDIVIDUAL)
-        ->and($empty->fresh()->aof_form_type)->toBe(AccountOpeningRequest::FORM_INDIVIDUAL);
-});
-
 /**
  * Save a complete old individual form and take it through submit and approve.
  *
@@ -606,16 +589,6 @@ test('registering an old form links each new marital status, and Others keeps th
     'other' => ['other', 'MS_OTHERS', 'Engaged'],
     'married (saved before)' => ['married', 'MARRIED', null],
 ]);
-
-test('the migration adds the new marital statuses to a database seeded before, once', function () {
-    MaritalStatus::query()->whereIn('code', ['WIDOWED', 'DIVORCED', 'SEPARATED'])->delete();
-    $migration = require database_path('migrations/2026_12_09_111055_add_widowed_divorced_separated_marital_statuses.php');
-
-    $migration->up();
-    $migration->up();
-
-    expect(MaritalStatus::query()->orderBy('sort_order')->pluck('code')->all())->toBe(['MARRIED', 'SINGLE', 'WIDOWED', 'DIVORCED', 'SEPARATED', 'MS_OTHERS']);
-});
 
 test('a customer with the same CNIC is linked, not duplicated', function () {
     $first = approveOldIndividual($this);

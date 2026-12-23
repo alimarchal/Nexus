@@ -4,12 +4,9 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
 
 /**
- * AKSIC markup budget: budget, allocation and revision tables, the budget sheet and its permissions.
+ * AKSIC markup budget: budget, allocation and revision tables, and the budget sheet.
  */
 return new class extends Migration
 {
@@ -61,11 +58,6 @@ return new class extends Migration
         'Neelum' => 51.501,
         'Haveli' => 39.670,
     ];
-
-    /**
-     * @var array<int, string>
-     */
-    private array $permissions = ['view aksic budget', 'manage aksic budget'];
 
     private function createBudgetTables(): void
     {
@@ -120,7 +112,6 @@ return new class extends Migration
         });
 
         $this->seedSheetBudget();
-        $this->seedPermissions();
     }
 
     private function dropBudgetTables(): void
@@ -128,12 +119,6 @@ return new class extends Migration
         Schema::dropIfExists('aksic_budget_revisions');
         Schema::dropIfExists('aksic_budget_allocations');
         Schema::dropIfExists('aksic_budgets');
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-        foreach ($this->permissions as $name) {
-            Permission::where('name', $name)->first()?->delete();
-        }
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 
     private function seedSheetBudget(): void
@@ -188,21 +173,5 @@ return new class extends Migration
                 'updated_at' => $now,
             ]);
         }
-    }
-
-    private function seedPermissions(): void
-    {
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        foreach ($this->permissions as $permission) {
-            Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
-        }
-
-        foreach (['region' => ['view aksic budget'], 'division' => ['view aksic budget'],
-            'head-office' => $this->permissions, 'super-admin' => $this->permissions] as $role => $names) {
-            Role::where('name', $role)->first()?->givePermissionTo($names);
-        }
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 };

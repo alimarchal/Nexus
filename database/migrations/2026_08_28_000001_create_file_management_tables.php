@@ -5,15 +5,12 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
 
 /**
  * File management module: categories, files, head offices, org-unit columns on users,
- * transfers, archive boxes and archiving columns (with their permissions and default categories).
+ * transfers, archive boxes, and the record categories of the Old Record Unit (ORU).
  *
- * One migration per module; each former migration is kept below as its own step, in the same order.
+ * One migration per module. Permissions are created by seed_access_permissions.
  */
 return new class extends Migration
 {
@@ -22,18 +19,18 @@ return new class extends Migration
         $this->createFileCategoriesTable();
         $this->createFileManagementSystemsTable();
         $this->createHeadOfficesTable();
-        $this->addOfficeColumnsToUsers();
+        $this->addOfficeForeignKeysToUsers();
         $this->createTransfersTable();
         $this->createBoxesTable();
-        $this->addArchivingColumns();
+        $this->addBoxForeignKey();
     }
 
     public function down(): void
     {
-        $this->dropArchivingColumns();
+        $this->dropBoxForeignKey();
         $this->dropBoxesTable();
         $this->dropTransfersTable();
-        $this->dropOfficeColumnsFromUsers();
+        $this->dropOfficeForeignKeysFromUsers();
         $this->dropHeadOfficesTable();
         $this->dropFileManagementSystemsTable();
         $this->dropFileCategoriesTable();
@@ -43,34 +40,31 @@ return new class extends Migration
     // FileCategories (was 2026_08_28_055120_create_file_categories_table.php)
     // ------------------------------------------------------------------
     /**
-     * Permission names guarding the File Categories module (bank FMS master data).
+     * The 20 official "Categories of Branch Records to Be Stored in the Old Record Unit (ORU)".
      *
-     * @var array<int, string>
+     * @var array<string, array{name: string, description: string}>
      */
-    private array $permissionsFileCategories = [
-        'view file categories',
-        'create file categories',
-        'edit file categories',
-        'delete file categories',
-    ];
-
-    /**
-     * Default document/file categories used to classify scanned records across
-     * branch, region, and division levels of the Bank's File Management System.
-     *
-     * @var array<int, array{code: string, name: string}>
-     */
-    private array $defaultCategories = [
-        ['code' => 'FC-001', 'name' => 'Account Opening Forms (KYC)'],
-        ['code' => 'FC-002', 'name' => 'Cheque Books & Requisitions'],
-        ['code' => 'FC-003', 'name' => 'Loan & Credit Documents'],
-        ['code' => 'FC-004', 'name' => 'Fixed Deposit Receipts'],
-        ['code' => 'FC-005', 'name' => 'Correspondence & Letters'],
-        ['code' => 'FC-006', 'name' => 'Circulars & Notifications'],
-        ['code' => 'FC-007', 'name' => 'Audit Reports'],
-        ['code' => 'FC-008', 'name' => 'Legal & Litigation Documents'],
-        ['code' => 'FC-009', 'name' => 'HR & Personnel Files'],
-        ['code' => 'FC-010', 'name' => 'Inspection & Compliance Reports'],
+    private array $categories = [
+        'FC-001' => ['name' => 'Account Opening Records', 'description' => 'Account Opening Forms (AOFs), specimen signature cards, KYC/CDD documents, mandates, authorized signatory records and account closure documents.'],
+        'FC-002' => ['name' => 'Cash Transaction Records', 'description' => 'Cash payment and receipt vouchers, cash scrolls, teller sheets, daily cash balancing statements and cash difference reports.'],
+        'FC-003' => ['name' => 'Cheque and Payment Records', 'description' => 'Paid cheques, debit/credit vouchers, payment instruments, stop-payment instructions and related supporting documents.'],
+        'FC-004' => ['name' => 'Clearing Records', 'description' => 'Inward and outward clearing registers, clearing instruments, returned cheques and clearing reconciliation statements.'],
+        'FC-005' => ['name' => 'Remittance and Funds Transfer Records', 'description' => 'Domestic and international remittance documents, funds transfer instructions, payment confirmations and supporting vouchers.'],
+        'FC-006' => ['name' => 'Deposit Account Records', 'description' => 'Term deposit applications, deposit receipts, maturity instructions, premature encashment records and related correspondence.'],
+        'FC-007' => ['name' => 'General Ledger and Accounting Records', 'description' => 'General ledger extracts, subsidiary ledgers, journal vouchers, day books, trial balances and accounting statements.'],
+        'FC-008' => ['name' => 'Reconciliation and Suspense Accounts', 'description' => 'Inter-branch reconciliation statements, suspense account records, outstanding entries and adjustment documentation.'],
+        'FC-009' => ['name' => 'Advances and Credit Records', 'description' => 'Loan applications, sanction letters, financing agreements, security documents, guarantees, mortgage records, recovery proceedings and settlement documents.'],
+        'FC-010' => ['name' => 'Collateral and Securities Records', 'description' => "Original or controlled security documents, title deeds, charge documents and other collateral records, subject to the Bank's secure custody arrangements."],
+        'FC-011' => ['name' => 'AML/CFT and Compliance Records', 'description' => 'Customer due diligence records, compliance review documentation and transaction-monitoring records, subject to applicable retention and confidentiality requirements.'],
+        'FC-012' => ['name' => 'Audit and Inspection Records', 'description' => 'Internal and external audit reports, SBP inspection observations, audit replies, compliance reports and rectification evidence.'],
+        'FC-013' => ['name' => 'Fraud, Investigation and Legal Records', 'description' => 'FIRs, investigation reports, fraud-related correspondence, insurance claims, legal notices, court orders and litigation files.'],
+        'FC-014' => ['name' => 'Cheque Book and Security Stationery Records', 'description' => 'Cheque-book issuance registers, stock registers, security stationery records, damaged cheque-book records and destruction certificates.'],
+        'FC-015' => ['name' => 'Cash Management Records', 'description' => 'Cash remittance records, cash transfer documents, cash-in-transit records, cash insurance-related documents and cash-limit approvals.'],
+        'FC-016' => ['name' => 'Regulatory and Tax Records', 'description' => 'SBP returns, FBR notices and replies, tax-related documents, statutory statements and related correspondence.'],
+        'FC-017' => ['name' => 'Branch Administrative Records', 'description' => 'Branch operational correspondence, inspection visit reports, handover/takeover documents, operational approvals and control registers.'],
+        'FC-018' => ['name' => 'Customer Complaints and Claims', 'description' => 'Customer complaints, disputed transactions, claim applications, investigation findings and final settlement correspondence.'],
+        'FC-019' => ['name' => 'Dormant and Unclaimed Account Records', 'description' => 'Dormant account documentation, unclaimed deposit records, customer tracing correspondence and related regulatory submissions.'],
+        'FC-020' => ['name' => 'Fixed Assets and Other Registers', 'description' => "Fixed asset registers, asset disposal records, branch inventory records and other operational registers required under the Bank's policy."],
     ];
 
     /**
@@ -87,7 +81,7 @@ return new class extends Migration
 
             // Stores the display name of the document category.
             $table->string('category_name', 100);
-
+            $table->text('description')->nullable();
             // Indicates whether the document category is currently active.
             $table->enum('is_active', ['0', '1'])->default('1');
 
@@ -101,7 +95,6 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        $this->seedPermissionsFileCategories();
         $this->seedDefaultCategories();
     }
 
@@ -110,64 +103,7 @@ return new class extends Migration
      */
     private function dropFileCategoriesTable(): void
     {
-        $this->revokePermissionsFileCategories();
-
         Schema::dropIfExists('file_categories');
-    }
-
-    /**
-     * Create the module permissions and grant them to the appropriate roles.
-     * Mirrors the restriction pattern used for "managers" (view for
-     * branch/region, view+create+edit for division, full access for
-     * head-office/super-admin) since file categories are shared master data
-     * used by branch, region and division when scanning documents.
-     */
-    private function seedPermissionsFileCategories(): void
-    {
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        foreach ($this->permissionsFileCategories as $permission) {
-            Permission::firstOrCreate([
-                'name' => $permission,
-                'guard_name' => 'web',
-            ]);
-        }
-
-        $rolePermissions = [
-            'branch' => ['view file categories'],
-            'region' => ['view file categories'],
-            'division' => ['view file categories', 'create file categories', 'edit file categories'],
-            'head-office' => $this->permissionsFileCategories,
-            'super-admin' => $this->permissionsFileCategories,
-        ];
-
-        foreach ($rolePermissions as $roleName => $permissionNames) {
-            Role::where('name', $roleName)->first()?->givePermissionTo($permissionNames);
-        }
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-    }
-
-    /**
-     * Revoke and remove the module permissions from every role.
-     */
-    private function revokePermissionsFileCategories(): void
-    {
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        foreach ($this->permissionsFileCategories as $permissionName) {
-            $permission = Permission::where('name', $permissionName)->first();
-
-            if ($permission) {
-                foreach ($permission->roles as $role) {
-                    $role->revokePermissionTo($permission);
-                }
-
-                $permission->delete();
-            }
-        }
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 
     /**
@@ -176,12 +112,13 @@ return new class extends Migration
      */
     private function seedDefaultCategories(): void
     {
-        foreach ($this->defaultCategories as $category) {
+        foreach ($this->categories as $code => $category) {
             DB::table('file_categories')->updateOrInsert(
-                ['category_code' => $category['code']],
+                ['category_code' => $code],
                 [
                     'id' => (string) Str::uuid(),
                     'category_name' => $category['name'],
+                    'description' => $category['description'],
                     'is_active' => '1',
                     'created_at' => now(),
                     'updated_at' => now(),
@@ -193,23 +130,6 @@ return new class extends Migration
     // ------------------------------------------------------------------
     // FileManagementSystems (was 2026_08_28_055121_create_file_management_systems_table.php)
     // ------------------------------------------------------------------
-    /**
-     * Permission names guarding the File Management System module.
-     *
-     * @var array<int, string>
-     */
-    private array $permissionsFileManagementSystems = [
-        'view file management systems',
-        'create file management systems',
-        'edit file management systems',
-        'delete file management systems',
-        'transfer file management systems',
-        'approve file management transfers',
-        'archive file management systems',
-        'create boxes',
-        'manage boxes',
-    ];
-
     private function createFileManagementSystemsTable(): void
     {
         Schema::create('file_management_systems', function (Blueprint $table) {
@@ -237,18 +157,32 @@ return new class extends Migration
 
             // Optional human-readable title/description of the document.
             $table->string('title')->nullable();
-
+            // Maker-checker: who submitted / approved / rejected the record, and the approval lock.
+            $table->string('status', 20)->default('draft')->index()->comment('draft, submitted, approved, rejected');
+            $table->foreignId('submitted_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('submitted_at')->nullable();
+            $table->foreignId('approved_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('approved_at')->nullable();
+            $table->foreignId('rejected_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('rejected_at')->nullable();
+            $table->text('rejection_reason')->nullable();
+            $table->timestamp('locked_at')->nullable()->comment('Set when approved: nobody can edit until a super admin unlocks it');
+            $table->foreignId('unlocked_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('unlocked_at')->nullable();
+            $table->text('unlock_reason')->nullable();
             // Adds audit tracking columns such as created_by/updated_by to record who created or updated the record.
             $table->userTracking();
 
             // The user currently holding/responsible for this physical/scanned file.
-            // (No ->after(): column position is set by declaration order inside
-            // Schema::create, and MariaDB rejects AFTER in CREATE TABLE.)
             $table->foreignId('current_custodian_id')
                 ->nullable()
                 ->constrained('users')
                 ->nullOnDelete();
-
+            // Archiving into a box. The box_id foreign key is added after boxes is created.
+            $table->foreignUuid('box_id')->nullable();
+            $table->boolean('is_archived')->default(false);
+            $table->timestamp('archived_at')->nullable();
+            $table->integer('position_in_box')->nullable();
             // Adds a deleted_at column so records can be soft-deleted without being permanently removed from the database.
             $table->softDeletes();
 
@@ -260,69 +194,11 @@ return new class extends Migration
             $table->index(['fileable_type', 'fileable_id', 'document_date'], 'idx_fileable_date');
         });
 
-        $this->seedPermissionsFileManagementSystems();
     }
 
     private function dropFileManagementSystemsTable(): void
     {
-        $this->revokePermissionsFileManagementSystems();
-
         Schema::dropIfExists('file_management_systems');
-    }
-
-    /**
-     * Create the module permissions and grant them to the appropriate roles.
-     * Branch/region/division scan and manage their own documents (view, create,
-     * edit); only head-office/super-admin may delete them.
-     */
-    private function seedPermissionsFileManagementSystems(): void
-    {
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        foreach ($this->permissionsFileManagementSystems as $permission) {
-            Permission::firstOrCreate([
-                'name' => $permission,
-                'guard_name' => 'web',
-            ]);
-        }
-
-        $editable = ['view file management systems', 'create file management systems', 'edit file management systems', 'transfer file management systems', 'archive file management systems', 'create boxes', 'manage boxes'];
-
-        $rolePermissions = [
-            'branch' => $editable,
-            'region' => $editable,
-            'division' => $editable,
-            'head-office' => $this->permissionsFileManagementSystems,
-            'super-admin' => $this->permissionsFileManagementSystems,
-        ];
-
-        foreach ($rolePermissions as $roleName => $permissionNames) {
-            Role::where('name', $roleName)->first()?->givePermissionTo($permissionNames);
-        }
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-    }
-
-    /**
-     * Revoke and remove the module permissions from every role.
-     */
-    private function revokePermissionsFileManagementSystems(): void
-    {
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        foreach ($this->permissionsFileManagementSystems as $permissionName) {
-            $permission = Permission::where('name', $permissionName)->first();
-
-            if ($permission) {
-                foreach ($permission->roles as $role) {
-                    $role->revokePermissionTo($permission);
-                }
-
-                $permission->delete();
-            }
-        }
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 
     // ------------------------------------------------------------------
@@ -350,31 +226,22 @@ return new class extends Migration
     }
 
     // ------------------------------------------------------------------
-    // UserOffices (was 2026_08_28_092854_add_region_division_head_office_to_users_table.php)
+    // User office foreign keys (the columns are part of the users table)
     // ------------------------------------------------------------------
-    /**
-     * Run the migrations.
-     */
-    private function addOfficeColumnsToUsers(): void
+
+    private function addOfficeForeignKeysToUsers(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->foreignId('region_id')->nullable()->after('branch_id')->constrained()->nullOnDelete();
-            $table->foreignId('division_id')->nullable()->after('region_id')->constrained()->nullOnDelete();
-            $table->foreignId('head_office_id')->nullable()->after('division_id')->constrained('head_offices')->nullOnDelete();
-            $table->boolean('is_president_office')->default(false)->after('head_office_id');
+            $table->foreign('division_id')->references('id')->on('divisions')->nullOnDelete();
+            $table->foreign('head_office_id')->references('id')->on('head_offices')->nullOnDelete();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
-    private function dropOfficeColumnsFromUsers(): void
+    private function dropOfficeForeignKeysFromUsers(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('region_id');
-            $table->dropConstrainedForeignId('division_id');
-            $table->dropConstrainedForeignId('head_office_id');
-            $table->dropColumn('is_president_office');
+            $table->dropForeign(['division_id']);
+            $table->dropForeign(['head_office_id']);
         });
     }
 
@@ -471,71 +338,20 @@ return new class extends Migration
     }
 
     // ------------------------------------------------------------------
-    // Archiving (was 2026_08_31_104459_add_archiving_to_file_management_systems_table.php)
+    // Archiving
     // ------------------------------------------------------------------
-    /**
-     * Run the migrations.
-     */
-    private function addArchivingColumns(): void
+
+    private function addBoxForeignKey(): void
     {
         Schema::table('file_management_systems', function (Blueprint $table) {
-            if (! Schema::hasColumn('file_management_systems', 'current_custodian_id')) {
-                $table->foreignId('current_custodian_id')
-                    ->nullable()
-                    ->after('updated_by')
-                    ->constrained('users')
-                    ->nullOnDelete();
-            }
-
-            if (! Schema::hasColumn('file_management_systems', 'box_id')) {
-                $table->foreignUuid('box_id')
-                    ->nullable()
-                    ->after('current_custodian_id')
-                    ->constrained('boxes')
-                    ->nullOnDelete();
-            }
-
-            if (! Schema::hasColumn('file_management_systems', 'is_archived')) {
-                $table->boolean('is_archived')
-                    ->default(false)
-                    ->after('box_id');
-            }
-
-            if (! Schema::hasColumn('file_management_systems', 'archived_at')) {
-                $table->timestamp('archived_at')
-                    ->nullable()
-                    ->after('is_archived');
-            }
-
-            if (! Schema::hasColumn('file_management_systems', 'position_in_box')) {
-                $table->integer('position_in_box')
-                    ->nullable()
-                    ->after('archived_at');
-            }
+            $table->foreign('box_id')->references('id')->on('boxes')->nullOnDelete();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
-    private function dropArchivingColumns(): void
+    private function dropBoxForeignKey(): void
     {
         Schema::table('file_management_systems', function (Blueprint $table) {
-            if (Schema::hasColumn('file_management_systems', 'box_id')) {
-                $table->dropConstrainedForeignId('box_id');
-            }
-
-            if (Schema::hasColumn('file_management_systems', 'current_custodian_id')) {
-                $table->dropConstrainedForeignId('current_custodian_id');
-            }
-        });
-
-        Schema::table('file_management_systems', function (Blueprint $table) {
-            foreach (['position_in_box', 'archived_at', 'is_archived'] as $column) {
-                if (Schema::hasColumn('file_management_systems', $column)) {
-                    $table->dropColumn($column);
-                }
-            }
+            $table->dropForeign(['box_id']);
         });
     }
 };

@@ -1,10 +1,8 @@
 <?php
 
 use App\Models\FileCategory;
-use App\Models\FileManagementSystem;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
@@ -37,26 +35,6 @@ test('the file categories migrations seed the 20 official ORU categories with de
     $this->assertDatabaseHas('file_categories', ['category_code' => 'FC-001', 'category_name' => 'Account Opening Records']);
     $this->assertDatabaseHas('file_categories', ['category_code' => 'FC-020', 'category_name' => 'Fixed Assets and Other Registers']);
     $this->assertDatabaseMissing('file_categories', ['category_name' => 'Circulars & Notifications']);
-});
-
-test('files in an old default category move to the matching ORU category', function () {
-    $migration = require database_path('migrations/'.collect(scandir(database_path('migrations')))->first(fn ($f) => str_contains($f, 'add_description_and_oru_categories')));
-    $migration->down();
-    DB::table('file_categories')->delete();
-
-    $oldAudit = FileCategory::create(['category_code' => 'FC-007', 'category_name' => 'Audit Reports', 'is_active' => '1']);
-    $oldLegal = FileCategory::create(['category_code' => 'FC-008', 'category_name' => 'Legal & Litigation Documents', 'is_active' => '1']);
-    $custom = FileCategory::create(['category_code' => 'FC-011', 'category_name' => 'My Own Category', 'is_active' => '1']);
-    $auditFile = FileManagementSystem::factory()->create(['file_category_id' => $oldAudit->id]);
-    $legalFile = FileManagementSystem::factory()->create(['file_category_id' => $oldLegal->id]);
-
-    $migration->up();
-
-    expect($auditFile->fresh()->fileCategory->category_code)->toBe('FC-012')
-        ->and($legalFile->fresh()->fileCategory->category_code)->toBe('FC-013')
-        ->and(FileCategory::where('category_name', 'Audit Reports')->exists())->toBeFalse()
-        ->and(FileCategory::find($custom->id)->category_name)->toBe('My Own Category')
-        ->and(FileCategory::where('category_code', 'FC-011')->value('category_name'))->toBe('AML/CFT and Compliance Records');
 });
 
 test('authorized user can view file categories index', function () {

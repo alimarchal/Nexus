@@ -1,10 +1,8 @@
 <?php
 
-use App\Support\Database\EnumColumn;
 use App\Support\Database\WorkflowAuditTriggers;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -17,11 +15,6 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
-    /** The account opening statuses: the workflow stage mirrored on the request. */
-    private const STATUSES = ['draft', 'submitted', 'under_review', 'approved', 'rejected', 'declined'];
-
-    private const OLD_STATUSES = ['draft', 'submitted', 'under_review', 'verified', 'regional_review', 'approved', 'rejected'];
-
     public function up(): void
     {
         Schema::create('designations', function (Blueprint $table): void {
@@ -43,8 +36,7 @@ return new class extends Migration
         });
 
         Schema::table('users', function (Blueprint $table): void {
-            $table->foreignId('designation_id')->nullable()->after('division_id')->constrained('designations', indexName: 'users_designation_fk')->nullOnDelete();
-            $table->string('seed_key', 80)->nullable()->unique('users_seed_key_unique')->after('designation_id')->comment('Stable key of a user created by a migration');
+            $table->foreign('designation_id', 'users_designation_fk')->references('id')->on('designations')->nullOnDelete();
         });
 
         Schema::create('user_profile_changes', function (Blueprint $table): void {
@@ -233,12 +225,9 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        DB::table('account_opening_requests')->whereIn('status', ['verified', 'regional_review'])->update(['status' => 'under_review']);
-        EnumColumn::change('account_opening_requests', 'status', self::STATUSES, 'draft');
-
         Schema::table('account_opening_requests', function (Blueprint $table): void {
-            $table->foreignId('risk_category_id')->nullable()->after('status')->constrained('risk_categories', indexName: 'aof_risk_category_fk')->nullOnDelete();
-            $table->foreignId('workflow_instance_id')->nullable()->after('risk_category_id')->constrained('workflow_instances', indexName: 'aof_workflow_instance_fk')->nullOnDelete();
+            $table->foreign('risk_category_id', 'aof_risk_category_fk')->references('id')->on('risk_categories')->nullOnDelete();
+            $table->foreign('workflow_instance_id', 'aof_workflow_instance_fk')->references('id')->on('workflow_instances')->nullOnDelete();
         });
 
         WorkflowAuditTriggers::create();
@@ -251,10 +240,7 @@ return new class extends Migration
         Schema::table('account_opening_requests', function (Blueprint $table): void {
             $table->dropForeign('aof_risk_category_fk');
             $table->dropForeign('aof_workflow_instance_fk');
-            $table->dropColumn(['risk_category_id', 'workflow_instance_id']);
         });
-
-        EnumColumn::change('account_opening_requests', 'status', self::OLD_STATUSES, 'draft');
 
         Schema::dropIfExists('workflow_observation_replies');
         Schema::dropIfExists('workflow_observations');
@@ -270,8 +256,6 @@ return new class extends Migration
 
         Schema::table('users', function (Blueprint $table): void {
             $table->dropForeign('users_designation_fk');
-            $table->dropUnique('users_seed_key_unique');
-            $table->dropColumn(['designation_id', 'seed_key']);
         });
 
         Schema::dropIfExists('risk_categories');

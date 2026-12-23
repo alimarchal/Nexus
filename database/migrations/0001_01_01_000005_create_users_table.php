@@ -14,6 +14,13 @@ return new class extends Migration
         Schema::create('users', function (Blueprint $table) {
             $table->id();
             $table->foreignId('branch_id')->nullable()->constrained();
+            $table->foreignId('region_id')->nullable()->constrained()->nullOnDelete();
+            // The foreign keys of the next three are added where their tables are created.
+            $table->foreignId('division_id')->nullable();
+            $table->foreignId('designation_id')->nullable();
+            $table->string('seed_key', 80)->nullable()->unique('users_seed_key_unique')->comment('Stable key of a user created by a migration');
+            $table->foreignId('head_office_id')->nullable();
+            $table->boolean('is_president_office')->default(false);
             $table->string('name');
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();

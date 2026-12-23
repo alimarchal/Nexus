@@ -4,9 +4,6 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
 
 return new class extends Migration
 {
@@ -34,29 +31,19 @@ return new class extends Migration
             $table->unique('district_id');
         });
 
+        Schema::table('aksics', function (Blueprint $table) {
+            $table->foreign('aksic_rule_id')->references('id')->on('aksic_rules')->nullOnDelete()->cascadeOnUpdate();
+        });
+
         $this->seedDefaultRules();
-        $this->seedPermissions();
     }
 
     public function down(): void
     {
+        Schema::table('aksics', function (Blueprint $table) {
+            $table->dropForeign(['aksic_rule_id']);
+        });
         Schema::dropIfExists('aksic_rules');
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        foreach (['view aksic rules', 'create aksic rules', 'edit aksic rules', 'delete aksic rules'] as $permissionName) {
-            $permission = Permission::where('name', $permissionName)->first();
-
-            if ($permission) {
-                foreach ($permission->roles as $role) {
-                    $role->revokePermissionTo($permission);
-                }
-
-                $permission->delete();
-            }
-        }
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 
     private function seedDefaultRules(): void
@@ -103,22 +90,5 @@ return new class extends Migration
                 ],
             );
         }
-    }
-
-    private function seedPermissions(): void
-    {
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
-
-        $permissions = ['view aksic rules', 'create aksic rules', 'edit aksic rules', 'delete aksic rules'];
-
-        foreach ($permissions as $permissionName) {
-            Permission::firstOrCreate(['name' => $permissionName]);
-        }
-
-        foreach (['head-office', 'super-admin'] as $roleName) {
-            Role::where('name', $roleName)->first()?->givePermissionTo($permissions);
-        }
-
-        app()[PermissionRegistrar::class]->forgetCachedPermissions();
     }
 };

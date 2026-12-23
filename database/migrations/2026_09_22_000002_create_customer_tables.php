@@ -81,7 +81,7 @@ return new class extends Migration
             $table->uuid('id')->primary();
 
             /* ---- #03 CIF header ---- */
-            $table->string('cif_number', 20)->unique()->comment('Client/Relationship ID -- AOF p.1 aur CIF header');
+            $table->string('cif_number', 40)->unique()->comment('Client/Relationship ID -- AOF p.1 aur CIF header');
             $table->foreignId('branch_id')->constrained('branches')->restrictOnDelete()
                 ->comment('Branch Code -- mojooda branches table');
             $table->date('cif_date')->comment('CIF header ka "Date" box');
@@ -96,7 +96,7 @@ return new class extends Migration
             $table->string('category_code_description', 200)->nullable()->comment('Form box: "Category Code & Desc."');
             $table->foreignUuid('economic_sector_id')->nullable()->constrained()->nullOnDelete()
                 ->comment('Economic Sector Code');
-
+            $table->string('economic_sector_code', 10)->nullable()->comment('Entity AOF: Economic Sector Code typed by the user (replaces the dropdown)');
             /* ---- #10 Zakat Exemption ---- */
             $table->boolean('is_zakat_exempt')->default(false)->comment('Zakat Exemption: Yes / No');
             $table->foreignUuid('zakat_exemption_reason_id')->nullable()->constrained()->nullOnDelete();
@@ -195,7 +195,7 @@ return new class extends Migration
             $table->string('marital_status_other', 80)->nullable()->comment('Others => "(Please Specify)"');
             $table->foreignUuid('education_level_id')->nullable()->constrained()->nullOnDelete()->comment('Education');
             $table->string('education_other', 80)->nullable();
-            $table->date('date_of_birth')->comment('*Date of Birth');
+            $table->date('date_of_birth')->nullable();
             $table->foreignUuid('birth_country_id')->nullable()->constrained('countries')->nullOnDelete()
                 ->comment('Country of Birth');
             $table->string('birth_city', 100)->nullable()->comment('City of Birth');
@@ -409,8 +409,8 @@ return new class extends Migration
             ]);
             $table->string('house_office_no', 100)->nullable()->comment('House/Office No.');
             $table->string('street_area', 150)->nullable()->comment('Street/Area');
-            $table->string('tehsil_district', 120)->nullable()->comment('Tehsil/District');
-            $table->string('nearest_landmark', 150)->nullable()->comment('Nearest Landmark');
+            $table->string('tehsil_district', 255)->nullable()->comment('Tehsil/District');
+            $table->string('nearest_landmark', 255)->nullable()->comment('Nearest Landmark');
             $table->string('city', 100)->nullable()->comment('City');
             $table->foreignUuid('country_id')->nullable()->constrained()->nullOnDelete()->comment('Country');
             $table->string('postal_code', 20)->nullable()->comment('Postal Code');
@@ -569,8 +569,8 @@ return new class extends Migration
             $table->string('identification_number', 50)->nullable()
                 ->comment('CNIC/CRC/NICOP/POC/Alient Registration Card No.');
             $table->string('address', 255)->nullable()->comment('Address');
-            $table->string('tehsil_district', 120)->nullable()->comment('Tehsil/District');
-            $table->string('nearest_landmark', 150)->nullable()->comment('Nearest Landmark');
+            $table->string('tehsil_district', 255)->nullable()->comment('Tehsil/District');
+            $table->string('nearest_landmark', 255)->nullable()->comment('Nearest Landmark');
             $table->string('city', 100)->nullable()->comment('City');
             $table->foreignUuid('country_id')->nullable()->constrained()->nullOnDelete()->comment('Country');
             $table->string('postal_code', 20)->nullable()->comment('Post Code');
