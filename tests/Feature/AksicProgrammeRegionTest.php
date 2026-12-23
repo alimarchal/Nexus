@@ -12,26 +12,46 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 /*
- * The region table groups cases by the borrower's district region, not by the booking branch's region.
+ * A case is counted in the region of its branch. The borrower's district decides only the quota. The Bank can fix
+ * another region for a single case.
  */
-test('a case is counted under its borrower district region, not the booking branch region', function (): void {
+beforeEach(function (): void {
     config(['cache.default' => 'array']);
     Cache::flush();
     Permission::firstOrCreate(['name' => OfficeAccess::VIEW_ALL_PERMISSION]);
-    $user = User::factory()->create();
-    $user->assignRole(Role::firstOrCreate(['name' => 'head-office'])->givePermissionTo(OfficeAccess::VIEW_ALL_PERMISSION));
+    $this->viewer = User::factory()->create();
+    $this->viewer->assignRole(Role::firstOrCreate(['name' => 'head-office'])->givePermissionTo(OfficeAccess::VIEW_ALL_PERMISSION));
 
-    $regionA = Region::create(['name' => 'Region A']);
-    $regionB = Region::create(['name' => 'Region B']);
-    $branchInA = Branch::factory()->create(['region_id' => $regionA->id]);
-    $districtInB = District::factory()->create(['region_id' => $regionB->id]);
-    $districtInA = District::factory()->create(['region_id' => $regionA->id]);
+    $this->regionA = Region::create(['name' => 'Region A']);
+    $this->regionB = Region::create(['name' => 'Mirpur']);
+    $this->branchInA = Branch::factory()->create(['region_id' => $this->regionA->id]);
+    $this->districtInB = District::factory()->create(['region_id' => $this->regionB->id]);
+});
 
-    Aksic::factory()->count(2)->create(['branch_id' => $branchInA->id, 'district_id' => $districtInB->id, 'status' => 'Pending']);
-    Aksic::factory()->create(['branch_id' => $branchInA->id, 'district_id' => $districtInA->id, 'status' => 'Pending']);
+test('a case is counted in its branch region while its district stays the borrower district', function (): void {
+    Aksic::factory()->count(2)->create(['branch_id' => $this->branchInA->id, 'district_id' => $this->districtInB->id, 'status' => 'Pending']);
 
-    $regions = collect((new AksicProgrammeService)->status($user)['regions'])->keyBy('name');
+    $status = (new AksicProgrammeService)->status($this->viewer);
+    $regions = collect($status['regions'])->keyBy('name');
 
-    expect($regions['Region B']['cases'])->toBe(2)
-        ->and($regions['Region A']['cases'])->toBe(1);
+    expect($regions['Region A']['cases'])->toBe(2)
+        ->and($regions['Mirpur']['cases'])->toBe(0)
+        ->and(collect($status['districts'])->firstWhere('name', $this->districtInB->name)['cases'])->toBe(2);
+});
+
+test('case 414 is always counted in Mirpur, in the region table, the region filter and new claims', function (): void {
+    $fixed = Aksic::factory()->create(['application_no' => '414', 'branch_id' => $this->branchInA->id, 'district_id' => $this->districtInB->id, 'status' => 'Pending']);
+    Aksic::factory()->create(['branch_id' => $this->branchInA->id, 'district_id' => $this->districtInB->id, 'status' => 'Pending']);
+
+    (require database_path('migrations/2026_12_23_000001_count_aksic_cases_in_their_branch_region.php'))->up();
+
+    $service = new AksicProgrammeService;
+    $regions = collect($service->status($this->viewer)['regions'])->keyBy('name');
+    $cases = fn (int $regionId): int => $service->dashboard($this->viewer, ['region_id' => $regionId, 'district_id' => null])['kpis']['cases'];
+
+    expect($regions['Mirpur']['cases'])->toBe(1)
+        ->and($regions['Region A']['cases'])->toBe(1)
+        ->and($cases($this->regionB->id))->toBe(1)
+        ->and($cases($this->regionA->id))->toBe(1)
+        ->and($fixed->refresh()->countedRegionId())->toBe($this->regionB->id);
 });
