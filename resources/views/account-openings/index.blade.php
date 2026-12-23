@@ -402,11 +402,11 @@
                                 <tr>
                                     <th scope="col" class="ak-c ak-sticky-1">#</th>
                                     <th scope="col" class="ak-sticky-2" aria-sort="{{ $ariaSort('request_number') }}"><a href="{{ $sortUrl('request_number') }}">Request <span aria-hidden="true">{{ $sortMark('request_number') }}</span></a></th>
-                                    <th scope="col">Customer</th>
+                                    <th scope="col" aria-sort="{{ $ariaSort('customer') }}"><a href="{{ $sortUrl('customer') }}">Customer <span aria-hidden="true">{{ $sortMark('customer') }}</span></a></th>
                                     <th scope="col">Form / category</th>
                                     <th scope="col">Account</th>
                                     <th scope="col" class="ak-c" aria-sort="{{ $ariaSort('request_date') }}"><a href="{{ $sortUrl('request_date') }}">Dated <span aria-hidden="true">{{ $sortMark('request_date') }}</span></a></th>
-                                    <th scope="col" aria-sort="{{ $ariaSort('status') }}"><a href="{{ $sortUrl('status') }}">Status <span aria-hidden="true">{{ $sortMark('status') }}</span></a></th>
+                                    <th scope="col" aria-sort="{{ $sortField === 'due_on' ? $ariaSort('due_on') : $ariaSort('status') }}"><a href="{{ $sortUrl('status') }}">Status <span aria-hidden="true">{{ $sortMark('status') }}</span></a> · <a href="{{ $sortUrl('due_on') }}" data-sort="due_on">Due <span aria-hidden="true">{{ $sortMark('due_on') }}</span></a></th>
                                     @if ($tab === 'declined') <th scope="col">Why and by whom</th> @endif
                                     <th scope="col" class="ak-sticky-end print:hidden"><span class="sr-only">Actions</span></th>
                                 </tr>
